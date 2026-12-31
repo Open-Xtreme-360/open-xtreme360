@@ -1,0 +1,42 @@
+# On a PC this builds the core and its tests; with xsdk's toolchain file, as tools/build.sh does, the console's .xex files.
+cmake_minimum_required(VERSION 3.25)
+project(xtreme360 C CXX ASM)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_C_STANDARD 17)
+set(warnings -Wall -Wextra -Werror)
+
+add_library(cjson STATIC third_party/cjson/cJSON.c)
+target_include_directories(cjson SYSTEM PUBLIC third_party/cjson)
+
+add_library(core STATIC src/core/library.cpp src/core/package.cpp src/core/theme.cpp src/core/xex.cpp)
+target_include_directories(core PUBLIC src)
+target_link_libraries(core PRIVATE cjson)
+target_compile_options(core PRIVATE ${warnings})
+
+if(XSDK)
+	set(IMGUI third_party/imgui-xenon)
+	add_library(imgui STATIC ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/imgui_tables.cpp
+		${IMGUI}/imgui_widgets.cpp ${IMGUI}/backends/imgui_impl_xsdk.cpp)
+	target_include_directories(imgui SYSTEM PUBLIC ${IMGUI} ${IMGUI}/backends)
+	target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS IMGUI_DISABLE_DEMO_WINDOWS)
+
+	add_executable(probe src/probe/main.cpp src/probe/console.cpp)
+	target_link_libraries(probe PRIVATE core imgui)
+	target_compile_options(probe PRIVATE ${warnings})
+	xsdk_add_xex(probe TITLE_ID 0x58333650 NAME "Xtreme360 Probe" VERSION 0.0.1.0)
+
+	# Between hud.xex and ximecore.xex, where kernel 17559 keeps no module of its own.
+	add_library(xtremepad OBJECT plugin/xtremepad.c)
+	target_compile_options(xtremepad PRIVATE ${warnings})
+	xsdk_add_plugin(xtremepad BASE 0x91440000)
+else()
+	enable_testing()
+	add_executable(test_core tests/test_core.cpp)
+	target_link_libraries(test_core PRIVATE core)
+	target_compile_options(test_core PRIVATE ${warnings} -fsanitize=address,undefined)
+	target_compile_options(core PRIVATE -fsanitize=address,undefined)
+	target_link_options(test_core PRIVATE -fsanitize=address,undefined)
+	add_test(NAME core COMMAND test_core)
+endif()

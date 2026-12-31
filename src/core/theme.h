@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <cstdint>
+#include <string>
+#include <string_view>
+
+namespace x360 {
+
+// A theme.json, the file people share. Colors are 0xRRGGBB.
+struct Theme {
+	std::string name = "Xtreme360";
+	uint32_t accent = 0x4CCB6C;
+	uint32_t background_top = 0x151918;
+	uint32_t background_bottom = 0x151918;
+	uint32_t surface = 0x222827;
+	int corner_radius = 16; // pixels at 720p, 0 to 32
+	int shadow = 40;        // strength, 0 to 100
+
+	bool operator==(const Theme &) const = default;
+};
+
+// Never fails: a missing or invalid value keeps the default one, and out of range numbers go to the nearest valid.
+Theme parse_theme(std::string_view json);
+std::string write_theme(const Theme &theme);
+
+// Black or white, whichever reads better on the color.
+uint32_t text_color_on(uint32_t color);
+
+} // namespace x360
