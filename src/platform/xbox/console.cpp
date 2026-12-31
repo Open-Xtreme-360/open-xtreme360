@@ -254,7 +254,7 @@ bool sign_in(uint64_t profile)
 {
 	using Logon = uint32_t (*)(const uint64_t *profiles, uint32_t flags, void *overlapped);
 	constexpr uint32_t ADD = 0x4, NO_DIALOG = 0x20, ALLOW_MESSAGE = 0x400;
-	constexpr uint64_t NO_ONE = ~uint64_t{ 0 };
+	constexpr uint64_t NO_ONE = 0;
 	static const auto logon = find_export<Logon>("xam.xex", ORDINAL_USER_LOGON);
 	const uint64_t profiles[4] = { profile, NO_ONE, NO_ONE, NO_ONE };
 	const uint32_t result = logon ? logon(profiles, ADD | NO_DIALOG | ALLOW_MESSAGE, nullptr) : ~0u;
