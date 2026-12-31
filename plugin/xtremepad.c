@@ -1,39 +1,77 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The resident plugin that will drive controllers while games run. For now it only proves that it stays alive when
-// titles change: it writes a line every few seconds, then unloads itself. It patches nothing.
+// The resident plugin: it stays loaded while games run, counts play time and lets other controllers work. The launcher
+// loads it and tells it what to do through xtremepad_link; it's never in DashLaunch's list.
+#include "plugin.h"
 
-#include <stdint.h>
+enum { KERNEL_BUILD = 17559 };
 
-#include "xsdk/kernel.h"
-#include "xsdk/plugin.h"
-
-enum {
-	KERNEL_BUILD = 17559,
-	SECONDS_BETWEEN_LINES = 5,
-	LINES = 120, // ten minutes
+XtremepadLink xtremepad_link __attribute__((aligned(16), section(".data"))) = {
+	.magic = { 'x', 't', 'r', 'e', 'm', 'e', 'p', 'a', 'd', ' ', 'l', 'i', 'n', 'k', ' ', '1' },
+	.version = XTREMEPAD_VERSION,
+	.state = XTREMEPAD_STARTING,
 };
 
-// A log here works wherever the plugin was loaded from; the drive's root always exists.
-static const char LOG_PATH[] = "\\Device\\Harddisk0\\Partition1\\xtremepad.log";
-
-static void sleep_seconds(int32_t seconds)
+void *find_export(const char *module, uint32_t ordinal)
 {
-	int64_t interval = -(int64_t)seconds * 10000000;
+	HANDLE handle = 0;
+	void *address = NULL;
+	if (XexGetModuleHandle(module, &handle) != 0 || !NT_SUCCESS(XexGetProcedureAddress(handle, ordinal, &address)))
+		return NULL;
+	return address;
+}
+
+void sleep_ms(uint32_t milliseconds)
+{
+	const int64_t interval = -(int64_t)milliseconds * 10000;
 	KeDelayExecutionThread(0, 0, &interval);
+}
+
+void write_code(uint32_t *at, uint32_t instruction)
+{
+	*(volatile uint32_t *)at = instruction;
+	__asm__ volatile("dcbst 0, %0; sync; icbi 0, %0; sync; isync" : : "r"(at) : "memory");
+}
+
+// Turns on or off what changed in what the launcher wants.
+static void follow_wanted(void)
+{
+	const uint32_t wanted = xtremepad_link.quit ? 0 : xtremepad_link.wanted;
+	const uint32_t active = xtremepad_link.active;
+	if ((wanted & XTREMEPAD_UNLOCK) && !((active | xtremepad_link.refused) & XTREMEPAD_UNLOCK)) {
+		if (unlock_on()) {
+			xtremepad_link.active |= XTREMEPAD_UNLOCK;
+			usb_offer_again();
+		} else
+			xtremepad_link.refused |= XTREMEPAD_UNLOCK;
+	} else if (!(wanted & XTREMEPAD_UNLOCK) && (active & XTREMEPAD_UNLOCK)) {
+		unlock_off();
+		xtremepad_link.active &= ~(uint32_t)XTREMEPAD_UNLOCK;
+	}
 }
 
 void plugin_main(HANDLE module)
 {
 	(void)module;
-	xsdk_plugin_log_open(LOG_PATH);
-	xsdk_plugin_log("xtremepad: loaded, kernel %u", (unsigned)XboxKrnlVersion->build);
-	if (XboxKrnlVersion->build != KERNEL_BUILD) {
-		xsdk_plugin_log("xtremepad: only kernel %u is supported, unloading", (unsigned)KERNEL_BUILD);
-		return;
+	const bool supported = XboxKrnlVersion->build == KERNEL_BUILD;
+	if (supported)
+		(void)usb_open();
+	xtremepad_link.state = supported ? XTREMEPAD_READY : XTREMEPAD_UNSUPPORTED;
+	while (supported && !xtremepad_link.quit) {
+		// Ten times a second, so that a change in Settings shows at once.
+		for (int i = 0; i < 10 && !xtremepad_link.quit; i++) {
+			follow_wanted();
+			sleep_ms(100);
+		}
+		playtime_tick();
+		usb_tick();
+		xtremepad_link.beats++;
 	}
-	for (int32_t line = 1; line <= LINES; line++) {
-		sleep_seconds(SECONDS_BETWEEN_LINES);
-		xsdk_plugin_log("xtremepad: alive for %d s", (int)(line * SECONDS_BETWEEN_LINES));
-	}
-	xsdk_plugin_log("xtremepad: done, unloading");
+	follow_wanted();
+	while (supported && !usb_close())
+		sleep_ms(1000);
+	xtremepad_link.state = supported ? XTREMEPAD_GONE : XTREMEPAD_UNSUPPORTED;
+	// The launcher still reads this, and any call into the code that was changed has long returned.
+	while (!supported && !xtremepad_link.quit)
+		sleep_ms(200);
+	sleep_ms(500);
 }

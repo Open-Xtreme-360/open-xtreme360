@@ -113,6 +113,8 @@ public:
 	Request update(uint16_t pressed);
 	bool update_ready() const { return update_.state == UpdateStatus::Available; }
 	const Settings &settings() const { return settings_; }
+	// After they stopped the console.
+	void turn_off_other_pads() { settings_.other_pads = false; }
 	const Theme &theme() const { return theme_; }
 	void draw(const Status &status, float width, float seconds);
 

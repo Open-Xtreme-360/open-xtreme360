@@ -18,6 +18,7 @@ A free, open source launcher for Xbox 360 consoles with RGH or JTAG: simple, fas
 - Copy, move, rename and delete between the hard drive, the internal memory and USB, with system folders protected
 - An FTP server, off by default
 - Updates from the launcher itself, with their signature checked (from 0.0.2 on)
+- Play time for each game (from 0.0.3 on)
 - Search through games, apps and options
 - Accent, corners, shadow and background to choose, in a theme file you can share
 - Temperatures, memory and free space, with a warning if the internal memory is failing
@@ -28,7 +29,6 @@ A free, open source launcher for Xbox 360 consoles with RGH or JTAG: simple, fas
 ## What's left for v1
 
 - Xbox One/Series, GameSir and generic USB controllers, with automatic detection and a button mapper
-- Play time
 
 ## Screens
 

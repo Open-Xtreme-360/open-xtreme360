@@ -18,6 +18,7 @@ Launcher livre para Xbox 360 com RGH ou JTAG: simples, rápido e personalizável
 - Copiar, mover, renomear e excluir entre HD, memória interna e USB, com as pastas do sistema protegidas
 - Servidor FTP, desligado por padrão
 - Atualização pelo próprio launcher, com assinatura conferida (a partir da 0.0.2)
+- Tempo de jogo de cada jogo (a partir da 0.0.3)
 - Pesquisa em jogos, apps e opções
 - Cores, cantos, sombra e fundo ajustáveis, em um arquivo de tema que dá para compartilhar
 - Temperaturas, memória e espaço, com aviso se a memória interna estiver com defeito
@@ -28,7 +29,6 @@ Launcher livre para Xbox 360 com RGH ou JTAG: simples, rápido e personalizável
 ## O que falta para a v1
 
 - Controles Xbox One/Series, GameSir e genéricos por USB, com detecção automática e mapeador
-- Tempo de jogo
 
 ## Telas
 

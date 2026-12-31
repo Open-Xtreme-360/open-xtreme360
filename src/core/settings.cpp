@@ -64,6 +64,7 @@ Settings parse_settings(std::string_view text)
 		settings.language = language->valuestring;
 	read(json.get(), "ftp", settings.ftp);
 	read(json.get(), "check_updates", settings.check_updates);
+	read(json.get(), "other_pads", settings.other_pads);
 	return settings;
 }
 
@@ -88,6 +89,7 @@ std::string write_settings(const Settings &settings)
 	cJSON_AddStringToObject(json.get(), "language", settings.language.c_str());
 	cJSON_AddBoolToObject(json.get(), "ftp", settings.ftp);
 	cJSON_AddBoolToObject(json.get(), "check_updates", settings.check_updates);
+	cJSON_AddBoolToObject(json.get(), "other_pads", settings.other_pads);
 	const std::unique_ptr<char, decltype(&cJSON_free)> text(cJSON_Print(json.get()), cJSON_free);
 	return text ? text.get() : "";
 }

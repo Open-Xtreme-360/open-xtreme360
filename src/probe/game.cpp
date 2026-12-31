@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A game to test with: packed as Games on Demand by tools/make_god.py, it shows that the package mounted and started,
-// and whether the plugin still runs beside it. B goes back to whoever launched it.
+// and whether the plugin still runs beside it. B, or 75 seconds, goes back to whoever launched it.
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -20,6 +20,7 @@ constexpr uint32_t CONTROLLERS = 4;
 constexpr uint32_t BEGIN_TIMEOUT_MS = 1000;
 constexpr uint32_t CLEAR_ARGB = 0xFF123A2B;
 constexpr uint32_t LOG_FRAMES = 60;
+constexpr uint32_t LAST_FRAME = 75 * 60; // ends by itself, so play time can be tried with no one at the console
 // Its own .xex is on a read-only package, so its log goes to the HD's root, as the plugin's does.
 constexpr char LOG_PATH[] = "hdd:/xtreme360-game.log";
 constexpr char PLUGIN_LOG_PATH[] = "hdd:/xtremepad.log";
@@ -92,7 +93,7 @@ int main()
 	uint16_t held = 0xFFFF;
 	for (uint32_t frame = 0;; frame++) {
 		const uint16_t now = buttons();
-		if (now & ~held & INPUT_GAMEPAD_B)
+		if (now & ~held & INPUT_GAMEPAD_B || frame == LAST_FRAME)
 			break;
 		held = now;
 		if (frame % LOG_FRAMES == LOG_FRAMES - 1) {

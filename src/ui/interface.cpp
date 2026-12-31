@@ -212,7 +212,9 @@ std::vector<Interface::Option> Interface::options(Tab tab)
 		return { choice("option_files_view", { "files_by_place", "files_by_folder" }, s.files_by_folder),
 			choice("option_sort", { "option_size", "sort_name" }, s.files_by_name),
 			choice("option_system_partitions", { "state_hidden", "state_visible" }, s.system_partitions) };
-	case Setup: return { choice("option_update_check", { "state_no", "state_yes" }, s.check_updates) };
+	case Setup:
+		return { choice("option_other_pads", { "state_no", "state_yes" }, s.other_pads),
+			choice("option_update_check", { "state_no", "state_yes" }, s.check_updates) };
 	default: return {};
 	}
 }

@@ -26,6 +26,7 @@ constexpr uint32_t ORDINAL_PROFILE_CREATE_ENUMERATOR = 0x231;
 constexpr uint32_t ORDINAL_PROFILE_ENUMERATE = 0x232;
 constexpr uint32_t ORDINAL_XEX_LOAD_IMAGE = 0x199;
 constexpr uint32_t ORDINAL_CONTENT_OPEN_FILE = 0x269;
+constexpr uint32_t ORDINAL_INPUT_CAPABILITIES_EX = 0x2AD;
 
 constexpr char PACKAGE_LINK[] = "\\??\\xtpack:";
 constexpr char PACKAGE_DRIVE[] = "xtgame";
@@ -297,6 +298,19 @@ void leave_to_firmware(Firmware action)
 }
 
 std::string launch_original_menu() { return launch_xex("\\Device\\Flash\\dash.xex"); }
+
+std::optional<PadIdentity> identify_pad(uint32_t user)
+{
+	using GetCapabilities = uint32_t (*)(uint32_t one, uint32_t user, uint32_t flags, void *capabilities);
+	static const auto get = find_export<GetCapabilities>("xam.xex", ORDINAL_INPUT_CAPABILITIES_EX);
+	// More room than the 32 bytes it's known to fill, in case.
+	uint32_t words[32] = {};
+	if (!get || get(1, user, 0, words) != ERROR_SUCCESS)
+		return std::nullopt;
+	PadIdentity identity;
+	std::copy_n(words, std::size(identity.words), identity.words);
+	return identity;
+}
 
 std::optional<Memory> read_memory()
 {

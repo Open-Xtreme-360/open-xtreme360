@@ -28,6 +28,7 @@ struct Settings {
 	std::string language = {}; // such as "pt-BR"; empty follows the console's
 	bool ftp = false;
 	bool check_updates = true; // once each time it opens
+	bool other_pads = true;    // lets controllers that aren't the original's work
 
 	bool operator==(const Settings &) const = default;
 };

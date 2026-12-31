@@ -24,12 +24,14 @@
 #include "core/library_worker.h"
 #include "core/mailbox.h"
 #include "core/navigation.h"
+#include "core/playtime.h"
 #include "core/storage_check.h"
 #include "imgui.h"
 #include "imgui_impl_xsdk.h"
 #include "platform/xbox/avatar_shim.h"
 #include "platform/xbox/console.h"
 #include "platform/xbox/https.h"
+#include "platform/xbox/resident.h"
 #include "services/ftp.h"
 #include "services/updater.h"
 #include "ui/assets.h"
@@ -55,6 +57,10 @@ constexpr char COVERS_FOLDER[] = "game:/covers";
 constexpr size_t COVERS_MAX = 64, WIDE_MAX = 4; // 8 and 3 MB of the console's 512
 constexpr char THEME_FILE[] = "game:/theme.json";
 constexpr char PROFILE_FILE[] = "game:/profile.txt";
+constexpr char PLAYED_FILE[] = "game:/playing.txt", PLAYED_NAME[] = "\\playing.txt";
+// There while the resident plugin starts. If it's still there the next time, the console stopped in the middle.
+constexpr char RESIDENT_MARK[] = "game:/xtremepad.starting";
+constexpr uint32_t RESIDENT_SURE_SECONDS = 5;
 constexpr char PROGRAM_FILE[] = "game:/default.xex", PREVIOUS_FILE[] = "game:/previous.xex";
 constexpr char RELEASES_URL[] = "https://api.github.com/repos/msntsroot/xtreme360/releases?per_page=10";
 constexpr char SHOT_FILE[] = "hdd:/xtreme360-shot.tga";
@@ -82,6 +88,17 @@ std::atomic<int64_t> last_upload = 0; // seconds since 1970, 0 once its games we
 x360::Mailbox<std::vector<uint16_t>> remote_presses;
 #endif
 std::atomic<int> want_check = 0; // 1 for the internal memory, 2 for the hard drive
+
+std::string resident_text(const XtremepadLink &link)
+{
+	char text[160];
+	snprintf(text, sizeof text, "resident: wanted %u, on %u, refused %u, parked %u, resets %u; found %08X, %08X %08X %08X",
+		static_cast<unsigned>(link.wanted),
+		static_cast<unsigned>(link.active), static_cast<unsigned>(link.refused),
+		static_cast<unsigned>(link.parked), static_cast<unsigned>(link.resets), static_cast<unsigned>(link.seen[0]),
+		static_cast<unsigned>(link.seen[1]), static_cast<unsigned>(link.seen[2]), static_cast<unsigned>(link.seen[3]));
+	return text;
+}
 
 float milliseconds_since(Clock::time_point start)
 {
@@ -182,6 +199,11 @@ private:
 	void refresh_status();
 	void refresh_profile();
 	void sign_in_last();
+	void log_pads(uint32_t came);
+	void start_resident();
+	void watch_resident();
+	void set_other_pads();
+	void take_play_time();
 	void answer(const x360::Request &request);
 	void scan();
 	void new_password();
@@ -210,6 +232,7 @@ private:
 		x360::Mailbox<std::pair<std::string, std::vector<x360::Game>>> found;
 		x360::Mailbox<std::vector<std::string>> images;
 		x360::Mailbox<std::string> new_cover;
+		x360::Mailbox<XtremepadLink *> resident;
 		std::atomic<bool> closing = false;
 	};
 	std::shared_ptr<Brought> brought_ = std::make_shared<Brought>();
@@ -230,6 +253,11 @@ private:
 	std::vector<uint16_t> presses_;
 #endif
 	std::string profile_id_;
+	XtremepadLink *resident_ = nullptr; // the plugin's memory, once it's loaded
+	uint32_t pads_were_ = 0; // a bit for each player with a controller
+	bool resident_marked_ = false;
+	bool resident_answered_ = false;
+	uint32_t resident_beats_ = 0, offers_seen_ = 0;
 	std::optional<x360::StorageChecker> checker_;
 	Clock::time_point check_started_, job_started_;
 	FrameTimes times_;
@@ -372,15 +400,33 @@ void Launcher::start_ftp()
 	ftp_ = std::make_shared<x360::FtpServer>(std::move(settings));
 }
 
+void Launcher::log_pads(uint32_t came)
+{
+	for (uint32_t i = 0; i < CONTROLLERS; i++) {
+		const auto identity = came & 1u << i ? identify_pad(i) : std::nullopt;
+		if (!identity)
+			continue;
+		std::string text = "controller " + std::to_string(i + 1) + ":";
+		char word[12];
+		for (const uint32_t value : identity->words) {
+			snprintf(word, sizeof word, " %08X", static_cast<unsigned>(value));
+			text += word;
+		}
+		log(text);
+	}
+}
+
 uint16_t Launcher::read_pads()
 {
 	x360::PadState pad;
+	uint32_t here = 0;
 	status_.pads.clear();
 	const auto larger = [](int16_t a, int16_t b) { return std::abs(int{ a }) > std::abs(int{ b }) ? a : b; };
 	for (uint32_t i = 0; i < CONTROLLERS; i++) {
 		INPUT_STATE input = {};
 		if (XamInputGetState(i, 0, &input) != ERROR_SUCCESS)
 			continue;
+		here |= 1u << i;
 		const auto &now = input.gamepad;
 		status_.pads.push_back({ "Xbox 360", now.buttons, now.left_trigger, now.right_trigger, now.thumb_lx, now.thumb_ly, now.thumb_rx, now.thumb_ry });
 		pad.buttons |= now.buttons;
@@ -388,6 +434,10 @@ uint16_t Launcher::read_pads()
 		pad.left_y = larger(now.thumb_ly, pad.left_y);
 		pad.right_x = larger(now.thumb_rx, pad.right_x);
 		pad.right_y = larger(now.thumb_ry, pad.right_y);
+	}
+	if (here != pads_were_) {
+		log_pads(here & ~pads_were_);
+		pads_were_ = here;
 	}
 	uint16_t pressed = navigation_.update(pad, static_cast<uint32_t>(
 		std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count()));
@@ -608,11 +658,84 @@ void Launcher::sign_in_last()
 	});
 }
 
+// Loads the plugin that counts play time and lets other controllers in, unless it stopped the console the last time.
+void Launcher::start_resident()
+{
+	resident_marked_ = !x360::load_file(RESIDENT_MARK, 16).empty();
+	if (resident_marked_) {
+		(void)remove(RESIDENT_MARK);
+		resident_marked_ = false;
+		interface_.turn_off_other_pads();
+		interface_.say("other_pads_off");
+		worker_->save_text(SETTINGS_FILE, x360::write_settings(interface_.settings()));
+		take_play_time();
+		return;
+	}
+	resident_marked_ = true;
+	worker_->post([brought = brought_] {
+		if (!brought->closing && x360::save_file(RESIDENT_MARK, "starting"))
+			brought->resident.put(load_resident());
+	});
+}
+
+void Launcher::watch_resident()
+{
+	if (const auto loaded = brought_->resident.take()) {
+		resident_ = *loaded;
+		resident_answered_ = true;
+		take_play_time();
+		set_other_pads();
+	}
+	if (resident_ && resident_->offered_count - offers_seen_ > XTREMEPAD_OFFERS)
+		offers_seen_ = resident_->offered_count - XTREMEPAD_OFFERS;
+	for (; resident_ && offers_seen_ != resident_->offered_count; offers_seen_++) {
+		const XtremepadOffer &offer = resident_->offered[offers_seen_ % XTREMEPAD_OFFERS];
+		char text[96];
+		snprintf(text, sizeof text, "usb: %08X, interface %08X; parked %u, resets %u", static_cast<unsigned>(offer.model),
+			static_cast<unsigned>(offer.kind), static_cast<unsigned>(resident_->parked), static_cast<unsigned>(resident_->resets));
+		log(text);
+	}
+	// It has run with everything on for a while, or there's none to wait for.
+	if (resident_marked_ && resident_answered_ && (!resident_ || resident_->beats - resident_beats_ >= RESIDENT_SURE_SECONDS)) {
+		resident_marked_ = false;
+		worker_->post([] { (void)remove(RESIDENT_MARK); });
+		if (resident_)
+			log(resident_text(*resident_));
+	}
+}
+
+void Launcher::set_other_pads()
+{
+	if (!resident_)
+		return;
+	resident_beats_ = resident_->beats;
+	resident_->wanted = interface_.settings().other_pads ? XTREMEPAD_UNLOCK : 0;
+}
+
+// What was played since the launcher last ran: from the plugin, or from the file it keeps if the console was turned off.
+void Launcher::take_play_time()
+{
+	std::optional<x360::Played> played;
+	if (resident_ && resident_->play_state != XTREMEPAD_IDLE) {
+		played = { resident_->game, resident_->play_seconds };
+		resident_->play_state = XTREMEPAD_IDLE;
+	} else {
+		played = x360::parse_played(x360::load_file(PLAYED_FILE, 1024));
+	}
+	worker_->post([] { (void)remove(PLAYED_FILE); });
+	if (!played)
+		return;
+	log("played: " + played->path + ": " + std::to_string(played->seconds) + " s");
+	if (const uint32_t minutes = x360::minutes_played(played->seconds))
+		change_game(played->path, [minutes](x360::Game &game) { game.play_minutes += minutes; });
+}
+
 // Does what the screens ask for, except starting a game.
 void Launcher::answer(const x360::Request &request)
 {
 	if (request.save_settings) {
 		worker_->save_text(SETTINGS_FILE, x360::write_settings(interface_.settings()));
+		set_other_pads();
 		if (interface_.settings().ftp && !ftp_)
 			start_ftp();
 		else if (!interface_.settings().ftp && ftp_)
@@ -676,6 +799,8 @@ void Launcher::answer(const x360::Request &request)
 		runner_->cancel();
 	if (request.power != x360::Power::None) {
 		stop_threads();
+		hold_resident(resident_);
+		(void)remove(RESIDENT_MARK);
 		if (request.power == x360::Power::OriginalMenu)
 			(void)launch_original_menu();
 		else
@@ -846,9 +971,22 @@ void Launcher::save_shot(uint32_t address) const
 void Launcher::start(const x360::Game &game)
 {
 	change_game(game.path, [](x360::Game &played) { played.last_played = time(nullptr); });
+	if (resident_ && game.path.size() < sizeof resident_->game) {
+		const std::string file = own_folder() + PLAYED_NAME;
+		snprintf(resident_->play_file, sizeof resident_->play_file, "%s", file.c_str());
+		snprintf(resident_->game, sizeof resident_->game, "%s", game.path.c_str());
+		resident_->play_seconds = 0;
+		resident_->play_state = XTREMEPAD_ARMED;
+	}
 	stop_threads();
+	hold_resident(resident_);
+	(void)remove(RESIDENT_MARK);
 	const std::string error = game.kind == x360::GameKind::Folder ? launch_xex(game.path) : launch_package(game.path);
 	xsdk_log_write("start: %s: %s", game.name.c_str(), error.c_str());
+	if (resident_) {
+		resident_->play_state = XTREMEPAD_IDLE;
+		resident_->hold = 0;
+	}
 	interface_.set_library(library_.games);
 	start_threads();
 }
@@ -864,6 +1002,7 @@ bool Launcher::run()
 	if (!clocks)
 		return false;
 	sign_in_last();
+	start_resident();
 	uint32_t frame = 0;
 	Clock::time_point last = Clock::now();
 	// Ending with the Xbox menu open freezes the console.
@@ -871,6 +1010,7 @@ bool Launcher::run()
 		const uint16_t pressed = read_pads();
 		take_results();
 		watch_update();
+		watch_resident();
 		if (frame % 60 == 0)
 			refresh_status();
 		const x360::Request request = interface_.update(pressed);
@@ -924,6 +1064,8 @@ bool Launcher::run()
 		frame++;
 	}
 	stop_threads();
+	hold_resident(resident_);
+	(void)remove(RESIDENT_MARK);
 	(void)launch_xex(updated_ ? PROGRAM_FILE : ExLoadedImageName);
 	return false;
 }

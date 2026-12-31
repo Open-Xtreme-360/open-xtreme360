@@ -19,7 +19,7 @@ set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
 add_subdirectory(third_party/mbedtls-xenon mbedtls EXCLUDE_FROM_ALL)
 
 add_library(core STATIC src/core/cover.cpp src/core/file.cpp src/core/files.cpp src/core/language.cpp src/core/library.cpp src/core/library_worker.cpp
-	src/core/navigation.cpp src/core/package.cpp src/core/saved_library.cpp src/core/search.cpp src/core/settings.cpp src/core/storage_check.cpp
+	src/core/navigation.cpp src/core/package.cpp src/core/playtime.cpp src/core/saved_library.cpp src/core/search.cpp src/core/settings.cpp src/core/storage_check.cpp
 	src/core/text.cpp src/core/theme.cpp
 	src/core/xex.cpp src/services/ftp.cpp src/services/http.cpp src/services/updater.cpp)
 target_include_directories(core PUBLIC src)
@@ -61,7 +61,8 @@ if(XSDK)
 	target_compile_options(probe PRIVATE ${warnings})
 	xsdk_add_xex(probe TITLE_ID 0x58333650 NAME "Xtreme360 Probe" VERSION 0.0.1.0)
 
-	add_executable(xtreme360 src/app/main.cpp src/platform/xbox/console.cpp src/platform/xbox/https.cpp src/platform/xbox/avatar_shim.c)
+	add_executable(xtreme360 src/app/main.cpp src/platform/xbox/console.cpp src/platform/xbox/https.cpp src/platform/xbox/resident.cpp
+		src/platform/xbox/avatar_shim.c)
 	target_link_libraries(xtreme360 PRIVATE ui xsdk_avatar CURL::libcurl mbedtls m)
 	target_compile_options(xtreme360 PRIVATE ${warnings})
 	target_compile_definitions(xtreme360 PRIVATE XTREME360_VERSION="${PROJECT_VERSION} beta" $<$<BOOL:${XTREME360_DEV}>:XTREME360_DEV>)
@@ -77,9 +78,15 @@ if(XSDK)
 		--out "${CMAKE_CURRENT_BINARY_DIR}/god" --image "${CMAKE_CURRENT_BINARY_DIR}/test_game.iso")
 
 	# Between hud.xex and ximecore.xex, where kernel 17559 keeps no module of its own.
-	add_library(xtremepad OBJECT plugin/xtremepad.c)
+	add_library(xtremepad OBJECT plugin/xtremepad.c plugin/playtime.c plugin/unlock.c plugin/usb.c)
+	target_include_directories(xtremepad PRIVATE src)
 	target_compile_options(xtremepad PRIVATE ${warnings})
 	xsdk_add_plugin(xtremepad BASE 0x91440000)
+	# The launcher carries it, so that an update brings both.
+	target_sources(xtreme360 PRIVATE src/platform/xbox/plugin.S)
+	set_source_files_properties(src/platform/xbox/plugin.S PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/xtremepad.xex"
+		COMPILE_OPTIONS "-Wa,-I,${CMAKE_CURRENT_BINARY_DIR}")
+	add_dependencies(xtreme360 xtremepad_xex)
 else()
 	enable_testing()
 	add_executable(test_core tests/test_core.cpp)

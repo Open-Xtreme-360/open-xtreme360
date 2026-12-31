@@ -26,6 +26,7 @@
 #include "core/library_worker.h"
 #include "core/navigation.h"
 #include "core/package.h"
+#include "core/playtime.h"
 #include "core/saved_library.h"
 #include "core/search.h"
 #include "core/settings.h"
@@ -551,6 +552,7 @@ static void test_settings()
 	settings.apps_list = true;
 	settings.apps_sort = SortOrder::LastPlayed;
 	settings.files_by_folder = settings.files_by_name = settings.system_partitions = settings.ftp = true;
+	settings.other_pads = settings.check_updates = false;
 	settings.language = "pt-BR";
 	CHECK(parse_settings(write_settings(settings)) == settings && parse_settings(write_settings({})) == Settings());
 	CHECK(parse_settings("{") == Settings() && parse_settings(R"({"ftp":1,"language":5,"games":[],"apps":7})") == Settings());
@@ -833,6 +835,15 @@ struct TestKey {
 	}
 };
 
+static void test_playtime()
+{
+	const auto played = parse_played("4210\nhdd:/Games/Left 4 Dead/default.xex\n");
+	CHECK(played && played->seconds == 4210 && played->path == "hdd:/Games/Left 4 Dead/default.xex");
+	for (const char *const text : { "", "\n", "12", "12\n", "12\n\n", "12\nhdd:/Games", "x\nhdd:/a\n", "-1\nhdd:/a\n", "12 \nhdd:/a\n", "99999999999\nhdd:/a\n", "1\na\nb\n" })
+		CHECK(!parse_played(text));
+	CHECK(minutes_played(29) == 0 && minutes_played(30) == 1 && minutes_played(3600) == 60 && minutes_played(3629) == 60);
+}
+
 static void test_updater()
 {
 	CHECK(parse_version("0.0.1 beta") == (Version{ 0, 0, 1 }) && parse_version("v1.12.3-beta") == (Version{ 1, 12, 3 }));
@@ -939,6 +950,7 @@ int main(int argc, char **argv)
 	test_library_worker();
 	test_bad_memory();
 	test_navigation();
+	test_playtime();
 	test_updater();
 	test_best_cover();
 	test_ftp_account();

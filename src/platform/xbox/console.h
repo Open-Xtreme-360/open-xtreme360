@@ -62,6 +62,12 @@ void leave_to_firmware(Firmware action);
 // The Xbox's own menu. Returns only if it failed, with the reason.
 std::string launch_original_menu();
 
+// What the console knows of a controller; words are XINPUT_CAPABILITIES_EX's, as they come. Empty if there's none there.
+struct PadIdentity {
+	uint32_t words[9] = {};
+};
+std::optional<PadIdentity> identify_pad(uint32_t user);
+
 struct Memory {
 	uint64_t total, used;
 };
