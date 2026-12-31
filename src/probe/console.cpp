@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 
 #include "xsdk/kernel.h"
 #include "xsdk/log.h"
@@ -80,6 +81,46 @@ std::optional<Temperatures> read_temperatures()
 			return std::nullopt;
 	}
 	return Temperatures{ values[0], values[1], values[2], values[3] };
+}
+
+std::vector<Storage> list_storage()
+{
+	constexpr struct {
+		const char *name, *device;
+	} DEVICES[] = {
+		{ "HD", "\\Device\\Harddisk0\\Partition1" },
+		{ "Interna (FlashMu)", "\\Device\\BuiltInMuSfc" },
+		{ "Interna (IntMu)", "\\Device\\BuiltInMuUsb\\Storage" },
+		{ "Interna (MmcMu)", "\\Device\\BuiltInMuMmc\\Storage" },
+		{ "USB 1", "\\Device\\Mass0" },
+		{ "USB 2", "\\Device\\Mass1" },
+		{ "USB 3", "\\Device\\Mass2" },
+	};
+	std::vector<Storage> found;
+	for (const auto &[name, device] : DEVICES) {
+		// A device's root opens only through a drive or with its closing backslash, so each gets a drive for the call.
+		const ANSI_STRING link = ansi("\\??\\xtdrive:");
+		const ANSI_STRING target = ansi(device);
+		(void)ObDeleteSymbolicLink(&link);
+		if (!NT_SUCCESS(ObCreateSymbolicLink(&link, &target)))
+			continue;
+		struct statvfs info;
+		if (statvfs("xtdrive:/", &info) == 0) {
+			const uint64_t unit = info.f_frsize;
+			found.push_back({ name, device, unit * info.f_blocks, unit * info.f_bavail });
+			xsdk_log_write("probe: storage %s, %s: %u of %u MB free", name, device,
+				static_cast<unsigned>(found.back().free_bytes >> 20), static_cast<unsigned>(found.back().total_bytes >> 20));
+		}
+		(void)ObDeleteSymbolicLink(&link);
+	}
+	return found;
+}
+
+std::string own_folder()
+{
+	const std::string image = ExLoadedImageName ? ExLoadedImageName : "";
+	const size_t slash = image.rfind('\\');
+	return slash == std::string::npos ? std::string() : image.substr(0, slash);
 }
 
 std::string launch_xex(const std::string &path)

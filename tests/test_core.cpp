@@ -122,6 +122,8 @@ static void test_library()
 	const fs::path root = fs::temp_directory_path() / "xtreme360-test-library";
 	fs::remove_all(root);
 	write(root / "Games/zebra/default.xex", make_xex(3));
+	write(root / "Games/Última/default.xex", make_xex(4));
+	write(root / "Games/ultra/default.xex", make_xex(5));
 	write(root / "Games/Broken/default.xex", Buffer(10));
 	fs::create_directories(root / "Games/Empty");
 	const fs::path content = root / "Content/0000000000000000";
@@ -131,50 +133,14 @@ static void test_library()
 	write(content / "00000002/000B0000/UPDATE", make_package(0xB0000, 2, u"Update"));
 
 	const auto games = scan_library({ { (root / "Games").string(), (root / "Missing").string() }, { content.string() } });
-	CHECK(games.size() == 3);
-	if (games.size() == 3) {
+	CHECK(games.size() == 5);
+	if (games.size() == 5) {
 		CHECK(games[0].name == "alpha" && games[0].kind == GameKind::GameOnDemand && games[0].title_id == 1);
 		CHECK(games[1].name == "EF01" && games[1].kind == GameKind::Arcade);
-		CHECK(games[2].name == "zebra" && games[2].kind == GameKind::Folder && games[2].path.ends_with("default.xex"));
+		CHECK(games[2].name == "Última" && games[3].name == "ultra");
+		CHECK(games[4].name == "zebra" && games[4].kind == GameKind::Folder && games[4].path.ends_with("default.xex"));
 	}
 	fs::remove_all(root);
-}
-
-static std::string order_of(std::vector<Game> games, SortOrder order, bool reversed)
-{
-	sort_games(games, order, reversed);
-	std::string names;
-	for (const Game &game : games)
-		names += game.name;
-	return names;
-}
-
-static void test_sort()
-{
-	std::vector<Game> games(4);
-	const char *const names[] = { "b", "A", "d", "C" };
-	const char *const categories[] = { "Race", "", "action", "Race" };
-	for (size_t i = 0; i < 4; i++) {
-		games[i].name = names[i];
-		games[i].category = categories[i];
-	}
-	games[0].last_played = 100;
-	games[2].last_played = 200;
-	games[1].times_played = 7;
-	games[3].times_played = 7;
-	games[0].size_bytes = 5'000'000'000;
-	games[3].size_bytes = 1;
-	CHECK(order_of(games, SortOrder::Name, false) == "AbCd" && order_of(games, SortOrder::Name, true) == "dCbA");
-	CHECK(order_of(games, SortOrder::Recent, false) == "dbAC" && order_of(games, SortOrder::Recent, true) == "bdAC");
-	CHECK(order_of(games, SortOrder::Category, false) == "dbCA" && order_of(games, SortOrder::Category, true) == "bCdA");
-	CHECK(order_of(games, SortOrder::MostPlayed, false) == "ACbd");
-	CHECK(order_of(games, SortOrder::Size, false) == "bCAd" && order_of(games, SortOrder::Size, true) == "CbAd");
-	games.resize(3);
-	games[0].name = "Zebra";
-	games[1].name = "Última";
-	games[2].name = "ultra";
-	CHECK(order_of(games, SortOrder::Name, false) == "ÚltimaultraZebra");
-	CHECK(next_order(SortOrder::Recent, -1) == SortOrder::Size && next_order(SortOrder::Size, 1) == SortOrder::Recent);
 }
 
 static void test_theme()
@@ -207,7 +173,6 @@ int main()
 	test_xex();
 	test_package();
 	test_library();
-	test_sort();
 	test_theme();
 	printf(failures ? "%d checks failed\n" : "all checks passed\n", failures);
 	return failures ? 1 : 0;

@@ -13,8 +13,8 @@ enum {
 	LINES = 120, // ten minutes
 };
 
-// The probe creates this folder before it loads the plugin.
-static const char LOG_PATH[] = "\\Device\\Harddisk0\\Partition1\\Apps\\Xtreme360\\xtremepad.log";
+// A log here works wherever the plugin was loaded from; the drive's root always exists.
+static const char LOG_PATH[] = "\\Device\\Harddisk0\\Partition1\\xtremepad.log";
 
 static void sleep_seconds(int32_t seconds)
 {

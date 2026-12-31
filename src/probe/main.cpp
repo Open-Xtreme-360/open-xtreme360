@@ -20,9 +20,8 @@ constexpr uint32_t BEGIN_TIMEOUT_MS = 5000;
 constexpr uint32_t CLEAR_ARGB = 0xFF151918;
 constexpr uint32_t CONTROLLERS = 4;
 constexpr uint32_t TEMPERATURE_FRAMES = 120;
-constexpr size_t ROWS = 12;
+constexpr size_t ROWS = 9;
 constexpr char PLUGIN_FILE[] = "xtremepad.xex";
-constexpr char PLUGIN_PATH[] = "\\Device\\Harddisk0\\Partition1\\Apps\\Xtreme360\\xtremepad.xex";
 
 const ImVec4 GREEN(0.30f, 0.80f, 0.42f, 1.0f);
 const ImVec4 RED(1.0f, 0.55f, 0.48f, 1.0f);
@@ -31,6 +30,7 @@ struct State {
 	std::vector<x360::Game> games;
 	size_t selected = 0;
 	std::optional<Temperatures> temperatures;
+	std::vector<Storage> storage;
 	std::string message;
 	bool message_good = true;
 	uint16_t held = 0;
@@ -68,7 +68,7 @@ bool read_input(State &state)
 	if (pressed & INPUT_GAMEPAD_DPAD_UP && state.selected > 0)
 		state.selected--;
 	if (pressed & INPUT_GAMEPAD_X) {
-		const std::string error = load_plugin(PLUGIN_FILE, PLUGIN_PATH);
+		const std::string error = load_plugin(PLUGIN_FILE, (own_folder() + "\\" + PLUGIN_FILE).c_str());
 		state.message_good = error.empty();
 		state.message = error.empty() ? "Plugin carregado. Abra um jogo e volte." : "Plugin: " + error;
 	}
@@ -94,6 +94,9 @@ void draw(const State &state, uint32_t width, uint32_t height)
 		ImGui::TextColored(state.present[i] ? GREEN : ImVec4(0.55f, 0.6f, 0.58f, 1), "Controle %u: %04X",
 			static_cast<unsigned>(i + 1), state.connected[i]);
 	}
+	for (const Storage &storage : state.storage)
+		ImGui::Text("%s: %.1f GB livres de %.1f GB", storage.name, static_cast<double>(storage.free_bytes) / 1e9,
+			static_cast<double>(storage.total_bytes) / 1e9);
 	ImGui::Dummy(ImVec2(0, 14));
 	ImGui::Text("%u jogos e apps encontrados", static_cast<unsigned>(state.games.size()));
 	const size_t first = state.selected < ROWS ? 0 : state.selected - ROWS + 1;
@@ -142,6 +145,8 @@ const x360::Game *run(State &state, uint32_t width, uint32_t height)
 int main()
 {
 	State state;
+	xsdk_log_write("probe: running from %s", own_folder().c_str());
+	state.storage = list_storage();
 	state.games = x360::scan_library({
 		{ "hdd:/Games", "hdd:/Apps", "hdd:/tools", "usb:/Games", "usb:/Apps" },
 		{ "hdd:/Content/0000000000000000" },

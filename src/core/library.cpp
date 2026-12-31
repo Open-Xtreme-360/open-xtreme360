@@ -92,58 +92,14 @@ std::string sort_key(const std::string &name)
 	return key;
 }
 
-int compare_text(const std::string &a, const std::string &b)
-{
-	return sort_key(a).compare(sort_key(b));
-}
-
 int compare_names(const Game &a, const Game &b)
 {
-	if (const int order = compare_text(a.name, b.name))
+	if (const int order = sort_key(a.name).compare(sort_key(b.name)))
 		return order;
 	return a.disc != b.disc ? a.disc - b.disc : a.path.compare(b.path);
 }
 
-// Below 0 if a goes first. A game without the value goes last either way round.
-template <typename Value> int compare_largest_first(Value a, Value b, bool reversed)
-{
-	if (a == b)
-		return 0;
-	if (a == 0 || b == 0)
-		return a == 0 ? 1 : -1;
-	return (a > b) != reversed ? -1 : 1;
-}
-
-int compare(const Game &a, const Game &b, SortOrder order, bool reversed)
-{
-	switch (order) {
-	case SortOrder::Recent: return compare_largest_first(a.last_played, b.last_played, reversed);
-	case SortOrder::MostPlayed: return compare_largest_first(a.times_played, b.times_played, reversed);
-	case SortOrder::Size: return compare_largest_first(a.size_bytes, b.size_bytes, reversed);
-	case SortOrder::Name: return reversed ? compare_names(b, a) : compare_names(a, b);
-	case SortOrder::Category:
-		if (a.category.empty() != b.category.empty())
-			return a.category.empty() ? 1 : -1;
-		return reversed ? compare_text(b.category, a.category) : compare_text(a.category, b.category);
-	}
-	return 0;
-}
-
 } // namespace
-
-void sort_games(std::vector<Game> &games, SortOrder order, bool reversed)
-{
-	std::sort(games.begin(), games.end(), [=](const Game &a, const Game &b) {
-		const int result = compare(a, b, order, reversed);
-		return result != 0 ? result < 0 : compare_names(a, b) < 0;
-	});
-}
-
-SortOrder next_order(SortOrder order, int step)
-{
-	constexpr int ORDERS = static_cast<int>(SortOrder::Size) + 1;
-	return static_cast<SortOrder>(((static_cast<int>(order) + step) % ORDERS + ORDERS) % ORDERS);
-}
 
 std::vector<Game> scan_library(const LibraryRoots &roots)
 {
@@ -157,7 +113,7 @@ std::vector<Game> scan_library(const LibraryRoots &roots)
 			scan_packages(root + "/" + title, "000D0000", GameKind::Arcade, buffer, games);
 		}
 	}
-	sort_games(games, SortOrder::Name, false);
+	std::sort(games.begin(), games.end(), [](const Game &a, const Game &b) { return compare_names(a, b) < 0; });
 	return games;
 }
 
