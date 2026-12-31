@@ -9,10 +9,12 @@
 #include "core/language.h"
 #include "core/library.h"
 #include "core/library_worker.h"
+#include "core/navigation.h"
 #include "core/package.h"
 #include "core/saved_library.h"
 #include "core/theme.h"
 #include "core/xex.h"
+#include "services/ftp.h"
 
 using namespace x360;
 namespace fs = std::filesystem;
@@ -373,6 +375,44 @@ static void test_library_worker()
 	fs::remove_all(root);
 }
 
+static void test_navigation()
+{
+	Navigation navigation;
+	PadState pad;
+	pad.left_y = -20000;
+	CHECK(navigation.update(pad, 1000) == BUTTON_DOWN && navigation.update(pad, 1016) == 0);
+	pad.left_y = -12000; // still past where it lets go
+	CHECK(navigation.update(pad, 1300) == 0 && navigation.update(pad, 1380) == BUTTON_DOWN && navigation.update(pad, 1400) == 0);
+	int count = 0;
+	for (uint32_t time = 1400; time < 3400; time += 16)
+		count += navigation.update(pad, time) == BUTTON_DOWN;
+	CHECK(count > 20 && count < 40);
+	pad.left_y = -9000;
+	CHECK(navigation.update(pad, 3400) == 0);
+	pad.left_y = -12000; // not far enough to count anew
+	CHECK(navigation.update(pad, 3500) == 0);
+	pad = {};
+	pad.right_x = 32767;
+	pad.right_y = 20000;
+	CHECK(navigation.update(pad, 3600) == BUTTON_RIGHT);
+	pad.right_x = -32768;
+	CHECK(navigation.update(pad, 3616) == BUTTON_LEFT);
+	pad = {};
+	pad.buttons = 0x1000 | BUTTON_UP;
+	CHECK(navigation.update(pad, 0xFFFFFFF0u) == pad.buttons && navigation.update(pad, 0x20) == 0);
+	CHECK(navigation.update(pad, 0x200) == BUTTON_UP); // only directions repeat, and the clock may start over
+}
+
+static void test_ftp_account()
+{
+	const auto account = parse_ftp_account(write_ftp_account({ "xtreme", "12345678\"é" }));
+	CHECK(account && account->user == "xtreme" && account->password == "12345678\"é");
+	for (const char *const text : { "", "{}", R"({"user":"xtreme"})", R"({"user":"xtreme","password":""})",
+			 R"({"user":"xtreme","password":"12345"})", R"({"user":"","password":"12345678"})",
+			 R"({"user":"xtreme","password":12345678})", R"({"user":"a\nb","password":"12345678"})" })
+		CHECK(!parse_ftp_account(text));
+}
+
 int main(int argc, char **argv)
 {
 	test_saved_library();
@@ -381,6 +421,8 @@ int main(int argc, char **argv)
 	test_library();
 	test_sort();
 	test_library_worker();
+	test_navigation();
+	test_ftp_account();
 	test_theme();
 	test_language();
 	if (argc > 1)

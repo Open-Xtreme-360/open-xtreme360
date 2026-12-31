@@ -116,6 +116,20 @@ std::vector<Storage> list_storage()
 	return found;
 }
 
+bool mount_internal_memory()
+{
+	const ANSI_STRING link = ansi("\\??\\xtmu:");
+	for (const char *const device : { "\\Device\\BuiltInMuMmc\\Storage", "\\Device\\BuiltInMuUsb\\Storage", "\\Device\\BuiltInMuSfc" }) {
+		const ANSI_STRING target = ansi(device);
+		(void)ObDeleteSymbolicLink(&link);
+		struct statvfs info;
+		if (NT_SUCCESS(ObCreateSymbolicLink(&link, &target)) && statvfs("xtmu:/", &info) == 0)
+			return true;
+	}
+	(void)ObDeleteSymbolicLink(&link);
+	return false;
+}
+
 std::string own_folder()
 {
 	const std::string image = ExLoadedImageName ? ExLoadedImageName : "";

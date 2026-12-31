@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "core/navigation.h"
+
+#include <cstdlib>
+
+namespace x360 {
+namespace {
+
+// A stick counts from halfway and lets go a little before it, so that one resting near the edge doesn't flicker.
+constexpr int PUSHED = 16000;
+constexpr int RELEASED = 11000;
+constexpr uint32_t FIRST_REPEAT_MS = 380;
+constexpr uint32_t REPEAT_MS = 110;
+constexpr uint32_t FAST_REPEAT_MS = 45;
+constexpr uint32_t FAST_AFTER = 8;
+constexpr uint16_t DIRECTIONS = BUTTON_UP | BUTTON_DOWN | BUTTON_LEFT | BUTTON_RIGHT;
+
+// The one direction a stick points in, or 0. A diagonal goes the way it leans most.
+uint16_t direction(int x, int y, uint16_t before)
+{
+	const bool vertical = std::abs(y) >= std::abs(x);
+	const int amount = vertical ? y : x;
+	const uint16_t way = vertical ? (y > 0 ? BUTTON_UP : BUTTON_DOWN) : (x > 0 ? BUTTON_RIGHT : BUTTON_LEFT);
+	return std::abs(amount) >= (before == way ? RELEASED : PUSHED) ? way : 0;
+}
+
+} // namespace
+
+uint16_t Navigation::update(const PadState &pad, uint32_t time_ms)
+{
+	const uint16_t left = direction(pad.left_x, pad.left_y, stick_);
+	stick_ = left ? left : direction(pad.right_x, pad.right_y, stick_);
+	const uint16_t now = pad.buttons | stick_;
+	auto pressed = static_cast<uint16_t>(now & ~held_);
+	const auto way = static_cast<uint16_t>(now & DIRECTIONS);
+	if (way != (held_ & DIRECTIONS)) {
+		next_ms_ = time_ms + FIRST_REPEAT_MS;
+		repeats_ = 0;
+	} else if (way && static_cast<int32_t>(time_ms - next_ms_) >= 0) {
+		pressed |= way;
+		next_ms_ = time_ms + (++repeats_ > FAST_AFTER ? FAST_REPEAT_MS : REPEAT_MS);
+	}
+	held_ = now;
+	return pressed;
+}
+
+} // namespace x360

@@ -23,6 +23,9 @@ struct Storage {
 // The storage that's plugged in, internal memory included, whichever kind this console has.
 std::vector<Storage> list_storage();
 
+// Names the internal memory xtmu: for the file calls. False if this console has none.
+bool mount_internal_memory();
+
 // The device folder this title runs from, without a closing backslash.
 std::string own_folder();
 

@@ -3,20 +3,29 @@
 // temperatures, finding games, starting a .xex, mounting and starting a package, and a plugin that outlives the title.
 
 #include <algorithm>
+#include <arpa/inet.h>
+#include <atomic>
 #include <chrono>
 #include <string>
+#include <unistd.h>
 #include <vector>
 
 #include "core/library.h"
 #include "core/library_worker.h"
+#include "core/navigation.h"
 #include "imgui.h"
 #include "imgui_impl_xsdk.h"
 #include "probe/console.h"
+#include "services/ftp.h"
 #include "xsdk/avatar.h"
 #include "xsdk/gpu.h"
 #include "xsdk/log.h"
+#include "xsdk/net.h"
 #include "xsdk/present.h"
 #include "xsdk/thread.h"
+
+// As large as they go, for the FTP server's transfers.
+const XsdkNetworkLimits xsdk_network_limits = { .stream_sockets = 0, .datagram_sockets = 0, .receive_kb = 63, .send_kb = 63 };
 
 namespace {
 
@@ -26,10 +35,14 @@ constexpr uint32_t BEGIN_TIMEOUT_MS = 5000;
 constexpr uint32_t CLEAR_ARGB = 0xFF151918;
 constexpr uint32_t CONTROLLERS = 4;
 constexpr uint32_t TEMPERATURE_FRAMES = 120;
-constexpr size_t ROWS = 8;
+constexpr size_t ROWS = 6;
 constexpr uint32_t REPORT_FRAMES = 600;
+constexpr uint32_t FTP_TEXT_FRAMES = 30;
 // The screen's thread starts on hardware thread 0. The library's gets the third core, which nothing else uses.
 constexpr uint32_t LIBRARY_THREAD = 4;
+// The FTP server's threads share the second core.
+constexpr uint32_t FTP_THREAD = 2;
+constexpr char ACCOUNT_FILE[] = "game:/ftp.json";
 constexpr char LIBRARY_FILE[] = "game:/library.json";
 constexpr char PLUGIN_FILE[] = "xtremepad.xex";
 
@@ -57,12 +70,16 @@ struct State {
 	Clock::time_point scan_started;
 	FrameTimes times;
 	std::string times_text;
+	x360::Navigation navigation;
+	x360::FtpAccount account;
+	std::optional<x360::FtpServer> ftp;
+	std::string ftp_text;
+	bool internal_memory = false;
 	size_t selected = 0;
 	std::optional<Temperatures> temperatures;
 	std::vector<Storage> storage;
 	std::string message;
 	bool message_good = true;
-	uint16_t held = 0;
 	uint16_t connected[CONTROLLERS] = {};
 	bool present[CONTROLLERS] = {};
 	const x360::Game *start = nullptr;
@@ -85,18 +102,85 @@ std::string load_pad_plugin()
 	return load_plugin(PLUGIN_FILE, (own_folder() + "\\" + PLUGIN_FILE).c_str());
 }
 
+// Set by SITE RESTART, which has a new version of this app start without anyone at the console.
+std::atomic<bool> restart = false;
+
+// The account's file, or a new one with a password only the screen shows.
+void load_account(State &state)
+{
+	if (const auto account = x360::parse_ftp_account(x360::load_file(ACCOUNT_FILE, 4096))) {
+		state.account = *account;
+		return;
+	}
+	uint64_t random = 0;
+	if (getentropy(&random, sizeof random) != 0) {
+		xsdk_log_write("probe: no random numbers, so no FTP");
+		return;
+	}
+	char password[16];
+	snprintf(password, sizeof password, "%08u", static_cast<unsigned>(random % 100000000));
+	state.account = { "xtreme", password };
+	if (!x360::save_file(ACCOUNT_FILE, x360::write_ftp_account(state.account)))
+		xsdk_log_write("probe: saving the FTP account failed");
+}
+
+void start_ftp(State &state)
+{
+	if (state.account.password.empty())
+		return;
+	x360::FtpSettings settings;
+	settings.account = state.account;
+	settings.drives = { { "Hdd1", "hdd:/" }, { "Usb0", "usb0:/" }, { "Usb1", "usb1:/" }, { "Usb2", "usb2:/" } };
+	if (state.internal_memory)
+		settings.drives.push_back({ "OnBoardMU", "xtmu:/" });
+	settings.on_thread = [] { (void)xsdk_thread_move(FTP_THREAD); };
+	settings.site = [](std::string_view command) {
+		if (command != "RESTART")
+			return false;
+		restart.store(true, std::memory_order_relaxed);
+		return true;
+	};
+	state.ftp.emplace(std::move(settings));
+}
+
+void update_ftp_text(State &state)
+{
+	if (!state.ftp) {
+		state.ftp_text = "FTP desligado (Start liga)";
+		return;
+	}
+	in_addr address = {};
+	char ip[INET_ADDRSTRLEN] = "";
+	if (!state.ftp->listening() || xsdk_net_address(&address) != 0 || !inet_ntop(AF_INET, &address, ip, sizeof ip)) {
+		state.ftp_text = "FTP: esperando a rede";
+		return;
+	}
+	char text[200];
+	snprintf(text, sizeof text, "FTP: %s  usuario %s  senha %s  (%u conectados, recebeu %u MB)", ip, state.account.user.c_str(),
+		state.account.password.c_str(), static_cast<unsigned>(state.ftp->clients()),
+		static_cast<unsigned>(state.ftp->bytes_received() >> 20));
+	state.ftp_text = text;
+}
+
 // Returns false to leave.
 bool read_input(State &state)
 {
-	uint16_t buttons = 0;
+	x360::PadState pad;
 	for (uint32_t i = 0; i < CONTROLLERS; i++) {
 		INPUT_STATE input = {};
 		state.present[i] = XamInputGetState(i, 0, &input) == ERROR_SUCCESS;
 		state.connected[i] = state.present[i] ? input.gamepad.buttons : 0;
-		buttons |= state.connected[i];
+		pad.buttons |= state.connected[i];
+		const auto larger = [](int16_t a, int16_t b) { return std::abs(int{ a }) > std::abs(int{ b }) ? a : b; };
+		if (state.present[i]) {
+			pad.left_x = larger(input.gamepad.thumb_lx, pad.left_x);
+			pad.left_y = larger(input.gamepad.thumb_ly, pad.left_y);
+			pad.right_x = larger(input.gamepad.thumb_rx, pad.right_x);
+			pad.right_y = larger(input.gamepad.thumb_ry, pad.right_y);
+		}
 	}
-	const uint16_t pressed = buttons & static_cast<uint16_t>(~state.held);
-	state.held = buttons;
+	const uint16_t pressed = state.navigation.update(pad, static_cast<uint32_t>(
+		std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count()));
 	if (pressed & INPUT_GAMEPAD_BACK)
 		return false;
 	if (pressed & INPUT_GAMEPAD_DPAD_DOWN && state.selected + 1 < state.library.games.size())
@@ -107,6 +191,13 @@ bool read_input(State &state)
 		const std::string error = load_pad_plugin();
 		state.message_good = error.empty();
 		state.message = error.empty() ? "Plugin carregado. Abra um jogo e volte." : "Plugin: " + error;
+	}
+	if (pressed & INPUT_GAMEPAD_START) {
+		if (state.ftp)
+			state.ftp.reset();
+		else
+			start_ftp(state);
+		update_ftp_text(state);
 	}
 	if (pressed & INPUT_GAMEPAD_Y && !state.avatar)
 		state.load_avatar = true;
@@ -180,6 +271,7 @@ void draw(const State &state, uint32_t width, uint32_t height)
 		ImGui::Text("%s: %.1f GB livres de %.1f GB", storage.name, static_cast<double>(storage.free_bytes) / 1e9,
 			static_cast<double>(storage.total_bytes) / 1e9);
 	ImGui::Text("%s", state.times_text.c_str());
+	ImGui::TextColored(state.ftp ? GREEN : ImVec4(0.55f, 0.6f, 0.58f, 1), "%s", state.ftp_text.c_str());
 	ImGui::Dummy(ImVec2(0, 8 * y));
 	ImGui::Text("%u jogos e apps encontrados", static_cast<unsigned>(state.library.games.size()));
 	const size_t first = state.selected < ROWS ? 0 : state.selected - ROWS + 1;
@@ -191,7 +283,7 @@ void draw(const State &state, uint32_t width, uint32_t height)
 	ImGui::Dummy(ImVec2(0, 14 * y));
 	if (!state.message.empty())
 		ImGui::TextColored(state.message_good ? GREEN : RED, "%s", state.message.c_str());
-	ImGui::Text("A abre   X carrega o plugin   Y mostra o avatar   Back sai");
+	ImGui::Text("A abre   X carrega o plugin   Y mostra o avatar   Start liga ou desliga o FTP   Back sai");
 	ImGui::End();
 }
 
@@ -259,7 +351,7 @@ const x360::Game *run(State &state, uint32_t width, uint32_t height)
 	FrameTimes &times = state.times;
 	for (uint32_t frame = 0;; frame++) {
 		const Clock::time_point start = Clock::now();
-		if (!read_input(state))
+		if (!read_input(state) || restart.load(std::memory_order_relaxed))
 			return nullptr;
 		if (state.start)
 			return state.start;
@@ -270,6 +362,8 @@ const x360::Game *run(State &state, uint32_t width, uint32_t height)
 		}
 		if (frame % TEMPERATURE_FRAMES == 0)
 			state.temperatures = read_temperatures();
+		if (frame % FTP_TEXT_FRAMES == 0)
+			update_ftp_text(state);
 
 		ImGui_ImplXsdk_NewFrame(width, height);
 		ImGui::NewFrame();
@@ -322,6 +416,9 @@ int main()
 		static_cast<double>(milliseconds_since(opened)));
 	start_worker(state);
 	state.storage = list_storage();
+	state.internal_memory = mount_internal_memory();
+	load_account(state);
+	start_ftp(state);
 
 	uint32_t width = 0;
 	uint32_t height = 0;
@@ -348,6 +445,8 @@ int main()
 		state.start = nullptr;
 		// The game gets the whole console: the scan stops, and the library's last save ends first.
 		state.worker.reset();
+		const bool serving = state.ftp.has_value();
+		state.ftp.reset();
 		// So every launch also shows whether the plugin outlives it.
 		const std::string error = load_pad_plugin();
 		xsdk_log_write("probe: plugin before the launch: %s", error.empty() ? "loaded" : error.c_str());
@@ -356,6 +455,14 @@ int main()
 		state.message_good = false;
 		xsdk_log_write("probe: %s: %s", game->name.c_str(), state.message.c_str());
 		start_worker(state);
+		if (serving)
+			start_ftp(state);
+	}
+	state.worker.reset();
+	state.ftp.reset();
+	if (restart) {
+		xsdk_log_write("probe: starting again");
+		xsdk_log_write("probe: %s", launch_xex(ExLoadedImageName).c_str());
 	}
 	ImGui_ImplXsdk_Shutdown();
 	ImGui::DestroyContext();

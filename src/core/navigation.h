@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <cstdint>
+
+namespace x360 {
+
+// The buttons' bits as the console gives them.
+enum : uint16_t { BUTTON_UP = 1, BUTTON_DOWN = 2, BUTTON_LEFT = 4, BUTTON_RIGHT = 8 };
+
+struct PadState {
+	uint16_t buttons = 0;
+	int16_t left_x = 0, left_y = 0, right_x = 0, right_y = 0; // up and right are positive
+};
+
+// Turns what a controller holds into presses. Either stick works as the directional pad, and a direction that's held
+// repeats, faster after a while, so that a long list goes by quickly.
+class Navigation {
+public:
+	// The buttons pressed since the last call, repeats included. time_ms may wrap around.
+	uint16_t update(const PadState &pad, uint32_t time_ms);
+
+private:
+	uint16_t held_ = 0;
+	uint16_t stick_ = 0;
+	uint32_t next_ms_ = 0;
+	uint32_t repeats_ = 0;
+};
+
+} // namespace x360
