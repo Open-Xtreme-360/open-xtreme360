@@ -8,6 +8,7 @@
 #include <iterator>
 
 #include "core/navigation.h"
+#include "core/text.h"
 #include "ui/art.h"
 #include "ui/style.h"
 
@@ -18,7 +19,12 @@ constexpr size_t RECENT = 3;
 
 bool is_app(const Game &game)
 {
-	return game.path.contains("/Apps/") || game.path.contains("/Emulators/") || game.path.contains("/tools/");
+	const std::string path = fold_text(game.path);
+	for (const char *const folder : { "/apps/", "/emulators/", "/homebrew/", "/tools/" }) {
+		if (path.contains(folder))
+			return true;
+	}
+	return false;
 }
 
 uint32_t art_seed(const Game &game)
@@ -360,7 +366,7 @@ void Interface::play(const Game &game, Request &request)
 
 void Interface::update_details(uint16_t pressed, Request &request)
 {
-	constexpr size_t LINES = 2;
+	constexpr size_t LINES = 3;
 	if (pressed & BUTTON_UP && details_line_ > 0)
 		details_line_--;
 	if (pressed & BUTTON_DOWN && details_line_ + 1 < LINES)
@@ -371,8 +377,25 @@ void Interface::update_details(uint16_t pressed, Request &request)
 		details_.clear();
 	else if (pressed & BUTTON_A && details_line_ == 0)
 		request.favorite = details_;
+	else if (pressed & BUTTON_A && details_line_ == 1)
+		request.list_images = true;
 	else if (pressed & BUTTON_A)
 		ask_delete(*game);
+}
+
+void Interface::set_images(const std::vector<std::string> &images)
+{
+	if (details_.empty() || covered())
+		return;
+	if (images.empty())
+		return say("cover_none");
+	Sheet sheet;
+	sheet.title = texts_.get("game_cover");
+	const auto choose = [game = details_](const std::string &image) { return [game, image](Request &request) { request.cover = { game, image }; }; };
+	sheet.items.push_back({ texts_.get("cover_automatic"), false, choose("") });
+	for (const std::string &image : images)
+		sheet.items.push_back({ image.substr(image.rfind('/') + 1), false, choose(image) });
+	open_sheet(std::move(sheet));
 }
 
 Request Interface::update(uint16_t pressed, uint16_t held)
@@ -549,7 +572,7 @@ void Interface::button(Canvas &canvas, const Box &box, const std::string &text, 
 // The game's own cover or a drawn one, cut to fit the box. A drawn one says which game it is, unless a name is near.
 void Interface::cover(Canvas &canvas, const Box &box, const Game &game, float corner, ImDrawFlags corners, bool name) const
 {
-	const std::optional<ImTextureRef> own = cover_ ? cover_(game) : std::nullopt;
+	const std::optional<ImTextureRef> own = own_art(game, Art::Cover);
 	const float shown = std::min(1.0f, box.h / box.w * 3 / 4), top = (1 - shown) * 0.45f;
 	const float across = std::min(1.0f, box.w / box.h * 4 / 3), left = (1 - across) / 2;
 	canvas.image(box, own ? *own : drawn_cover(art_seed(game)), corner, corners, { left, top }, { left + across, top + shown });
@@ -563,7 +586,7 @@ void Interface::cover(Canvas &canvas, const Box &box, const Game &game, float co
 void Interface::draw(const Status &status, float width, float seconds)
 {
 	Canvas canvas(width);
-	cover_ = status.cover;
+	art_ = status.art;
 	canvas.gradient({ 0, 0, 1280, 720 }, theme_.background_top, theme_.background_bottom);
 	const Game *const details = find(details_);
 	if (details) {
@@ -759,7 +782,12 @@ void Interface::draw_home(Canvas &canvas, const Status &, float seconds)
 			continue;
 		}
 		const bool large = i == 0;
-		cover(canvas, box, *game, radius(), 0, false);
+		if (const auto wide = large ? own_art(*game, Art::Wide) : std::nullopt) {
+			const float across = std::min(1.0f, box.w / box.h * 9 / 16);
+			canvas.image(box, *wide, radius(), 0, { (1 - across) / 2, 0 }, { (1 + across) / 2, 1 });
+		} else {
+			cover(canvas, box, *game, radius(), 0, false);
+		}
 		const float strip = large ? 92 : 62;
 		canvas.fill({ box.x, box.y + box.h - strip, box.w, strip }, DARK, 0.74f, radius(), ImDrawFlags_RoundCornersBottom);
 		const float middle = box.y + box.h - strip / 2;
@@ -797,13 +825,13 @@ void Interface::draw_details(Canvas &canvas, const Game &game, const Status &sta
 	cover(canvas, COVER, game, radius(), 0, false);
 	canvas.text(Font::DisplayExtraBold, 52, X, 146, INK, game.name, Align::Left, RIGHT - X);
 	draw_facts(canvas, game, status, X, 206, 312, 32);
-	const std::string lines[] = { texts_.get(game.favorite ? "game_unfavorite" : "game_favorite"), texts_.get("game_delete") };
+	const std::string lines[] = { texts_.get(game.favorite ? "game_unfavorite" : "game_favorite"), texts_.get("game_cover"), texts_.get("game_delete") };
 	for (size_t i = 0; i < std::size(lines); i++) {
-		const Box row = { X, 502 + static_cast<float>(i) * 62, 460, 54 };
+		const Box row = { X, 442 + static_cast<float>(i) * 62, 460, 54 };
 		const bool here = i == details_line_;
 		canvas.fill(row, here ? covered() ? raised() : theme_.accent : theme_.surface, 1, small_radius());
 		canvas.text(here ? Font::TextSemiBold : Font::Text, 20, row.x + 22, row.y + row.h / 2,
-			here && !covered() ? text_color_on(theme_.accent) : i ? WARM : INK, lines[i]);
+			here && !covered() ? text_color_on(theme_.accent) : i == 2 ? WARM : INK, lines[i]);
 	}
 }
 
@@ -875,7 +903,10 @@ void Interface::draw_sheet(Canvas &canvas, const Status &status, float seconds)
 	} else {
 		canvas.text(Font::DisplayExtraBold, 30, x, 54, INK, sheet_.title, Align::Left, width);
 	}
-	for (size_t i = 0; i < sheet_.items.size(); i++) {
+	// A long list moves so that what's selected stays in sight.
+	constexpr size_t ROWS = 8;
+	const size_t first = sheet_.selected < ROWS ? 0 : sheet_.selected - ROWS + 1;
+	for (size_t i = first; i < std::min(sheet_.items.size(), first + ROWS); i++) {
 		const SheetItem &item = sheet_.items[i];
 		const Box row = { x, y, width, 58 };
 		const bool here = i == sheet_.selected && sheet_.open;
@@ -982,7 +1013,7 @@ void Interface::draw_apps(Canvas &canvas, float seconds)
 		canvas.fill(box, theme_.surface, 1, radius());
 		const float size = rows ? 60 : 76, inset = rows ? 16 : 26;
 		const Box icon = { box.x + (rows ? 20 : 26), box.y + inset, size, size };
-		const std::optional<ImTextureRef> own = cover_ ? cover_(app) : std::nullopt;
+		const std::optional<ImTextureRef> own = own_art(app, Art::Cover);
 		if (own) {
 			// The middle of the cover, where its picture is.
 			canvas.image(icon, *own, small_radius() * 1.4f, 0, { 0.1f, 0.2f }, { 0.9f, 0.8f });
@@ -993,7 +1024,7 @@ void Interface::draw_apps(Canvas &canvas, float seconds)
 			canvas.fill(icon, COLORS[art_seed(app) % std::size(COLORS)], 1, small_radius() * 1.4f);
 			canvas.text(Font::DisplayExtraBold, size * 0.46f, icon.x + size / 2, icon.y + size / 2, 0x0D100F, app.name.substr(0, letter), Align::Center);
 		}
-		const std::string kind = texts_.get(app.path.contains("/Emulators/") ? "app_emulator" : "app_program");
+		const std::string kind = texts_.get(fold_text(app.path).contains("/emulators/") ? "app_emulator" : "app_program");
 		if (rows) {
 			canvas.text(Font::DisplayBold, 25, icon.x + size + 20, box.y + 34, INK, app.name, Align::Left, box.w - 400);
 			canvas.text(Font::Text, 18, icon.x + size + 20, box.y + 62, DIM, kind);
@@ -1029,8 +1060,11 @@ void Interface::draw_grid(Canvas &canvas, Grid &grid, const Status &status, floa
 	const float down = placement.view.y - (placement.sideways ? 0 : grid.scroll);
 
 	if (layout == Layout::Showcase) {
-		const std::optional<ImTextureRef> own = cover_ ? cover_(chosen) : std::nullopt;
-		canvas.image({ 0, 0, 1280, 720 }, own ? *own : drawn_cover(art_seed(chosen)), 0, 0, { 0, 0.3f }, { 1, 0.72f }, 0.2f);
+		const std::optional<ImTextureRef> wide = own_art(chosen, Art::Wide), own = own_art(chosen, Art::Cover);
+		if (wide)
+			canvas.image({ 0, 0, 1280, 720 }, *wide, 0, 0, { 0, 0 }, { 1, 1 }, 0.3f);
+		else
+			canvas.image({ 0, 0, 1280, 720 }, own ? *own : drawn_cover(art_seed(chosen)), 0, 0, { 0, 0.3f }, { 1, 0.72f }, 0.2f);
 		constexpr Box COVER = { LEFT, 108, 252, 336 };
 		canvas.shadow(COVER, radius(), theme_.shadow);
 		cover(canvas, COVER, chosen, radius(), 0, false);

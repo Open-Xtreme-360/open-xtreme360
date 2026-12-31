@@ -236,5 +236,8 @@
 	"system_storage": "Storage",
 	"system_used": "{0} of {1} MB",
 	"system_version": "Version {0}",
-	"pad_test_note": "Press A or right to test the buttons."
+	"pad_test_note": "Press A or right to test the buttons.",
+	"game_cover": "Change cover",
+	"cover_automatic": "Automatic",
+	"cover_none": "No images. Put a .jpg or .png in the root of a USB drive."
 }

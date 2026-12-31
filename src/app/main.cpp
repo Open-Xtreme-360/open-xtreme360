@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -17,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/cover.h"
 #include "core/file.h"
 #include "core/files.h"
 #include "core/library_worker.h"
@@ -47,6 +49,8 @@ using Clock = std::chrono::steady_clock;
 constexpr char ACCOUNT_FILE[] = "game:/ftp.json";
 constexpr char LIBRARY_FILE[] = "game:/library.json";
 constexpr char SETTINGS_FILE[] = "game:/settings.json";
+constexpr char COVERS_FOLDER[] = "game:/covers";
+constexpr size_t COVERS_MAX = 64, WIDE_MAX = 4; // 8 and 3 MB of the console's 512
 constexpr char THEME_FILE[] = "game:/theme.json";
 constexpr char PROFILE_FILE[] = "game:/profile.txt";
 constexpr char SHOT_FILE[] = "hdd:/xtreme360-shot.tga";
@@ -174,6 +178,9 @@ private:
 	void answer(const x360::Request &request);
 	void scan();
 	void new_password();
+	std::optional<ImTextureRef> art(const x360::Game &game, x360::Art kind);
+	void take_cover();
+	void forget_cover(const std::string &path);
 	void load_avatar();
 	void take_avatar();
 	void draw_avatar();
@@ -193,9 +200,19 @@ private:
 		x360::Mailbox<Readings> readings;
 		x360::Mailbox<std::pair<std::string, std::vector<x360::FileEntry>>> folders[2];
 		x360::Mailbox<std::pair<std::string, std::vector<x360::Game>>> found;
+		x360::Mailbox<std::vector<std::string>> images;
+		x360::Mailbox<std::string> new_cover;
 		std::atomic<bool> closing = false;
 	};
 	std::shared_ptr<Brought> brought_ = std::make_shared<Brought>();
+	struct CoverPicture {
+		XsdkTexture texture = {};
+		bool ready = false;
+		uint32_t used = 0; // the last frame that drew it
+	};
+	std::map<std::string, CoverPicture> art_[2]; // for each kind, by the game's path
+	std::optional<x360::CoverLoader> cover_loader_;
+	uint32_t frame_ = 0;
 	uint16_t held_ = 0;
 	bool reading_ = false;
 	std::vector<std::string> scanned_; // the drives with games, as they were when last looked through
@@ -235,6 +252,7 @@ Launcher::Launcher()
 	internal_memory_ = mount_internal_memory();
 	bad_memory_ = internal_memory_ && x360::has_bad_storage(INTERNAL_CHECK);
 	status_.version = XTREME360_VERSION;
+	status_.art = [this](const x360::Game &game, x360::Art kind) { return art(game, kind); };
 	if (const auto account = x360::parse_ftp_account(x360::load_file(ACCOUNT_FILE, 4096))) {
 		account_ = *account;
 	} else {
@@ -271,6 +289,7 @@ void Launcher::start_threads()
 	brought_ = std::make_shared<Brought>();
 	reading_ = false;
 	scanned_.clear();
+	cover_loader_.emplace(COVERS_FOLDER, [] { (void)xsdk_thread_move(DISK_THREAD); });
 	worker_.emplace(LIBRARY_FILE, [] { (void)xsdk_thread_move(DISK_THREAD); });
 	start_ftp();
 }
@@ -279,6 +298,7 @@ void Launcher::start_threads()
 void Launcher::stop_threads()
 {
 	brought_->closing = true;
+	cover_loader_.reset();
 	runner_.reset();
 	worker_.reset();
 	checker_.reset();
@@ -474,6 +494,10 @@ void Launcher::take_results()
 	}
 	if (auto found = brought_->found.take())
 		interface_.set_found(found->first, std::move(found->second));
+	if (const auto images = brought_->images.take())
+		interface_.set_images(*images);
+	if (const auto path = brought_->new_cover.take())
+		forget_cover(*path);
 	if (runner_) {
 		const x360::FileProgress progress = runner_->progress();
 		interface_.set_progress(progress);
@@ -514,6 +538,8 @@ void Launcher::refresh_status()
 	status_.ftp_address.clear();
 	if (ftp_ && ftp_->listening() && xsdk_net_address(&address) == 0 && inet_ntop(AF_INET, &address, ip, sizeof ip))
 		status_.ftp_address = ip;
+	if (cover_loader_ && xsdk_net_address(&address) == 0)
+		cover_loader_->go_online();
 	status_.ftp_user = account_.user;
 	status_.ftp_password = account_.password;
 	status_.bad_memory = bad_memory_;
@@ -606,6 +632,25 @@ void Launcher::answer(const x360::Request &request)
 		job_started_ = Clock::now();
 		runner_.emplace(*request.job, [] { (void)xsdk_thread_move(DISK_THREAD); });
 	}
+	if (request.list_images) {
+		std::vector<std::string> folders = { COVERS_FOLDER };
+		for (const std::string &root : scanned_) {
+			folders.push_back(root);
+			folders.push_back(root + "Covers");
+		}
+		worker_->post([brought = brought_, folders = std::move(folders)] { brought->images.put(x360::list_images(folders)); });
+	}
+	if (request.cover) {
+		const auto game = std::find_if(library_.games.begin(), library_.games.end(), [&](const auto &one) { return one.path == request.cover->first; });
+		if (game != library_.games.end()) {
+			worker_->post([brought = brought_, game = x360::Game(*game), image = request.cover->second] {
+				(void)mkdir(COVERS_FOLDER, 0777);
+				if (!x360::set_cover(COVERS_FOLDER, game, image))
+					xsdk_log_write("cover: %s can't be used", image.c_str());
+				brought->new_cover.put(game.path);
+			});
+		}
+	}
 	if (request.cancel_job && runner_)
 		runner_->cancel();
 	if (request.power != x360::Power::None) {
@@ -616,6 +661,66 @@ void Launcher::answer(const x360::Request &request)
 			leave_to_firmware(request.power == x360::Power::Restart ? Firmware::Restart : Firmware::PowerOff);
 		// It didn't work.
 		start_threads();
+	}
+}
+
+// Asks for it the first time, so it shows some frames later.
+std::optional<ImTextureRef> Launcher::art(const x360::Game &game, x360::Art kind)
+{
+	const auto [at, is_new] = art_[static_cast<int>(kind)].try_emplace(game.path);
+	if (is_new && cover_loader_)
+		cover_loader_->want(game, kind);
+	CoverPicture &picture = at->second;
+	picture.used = frame_;
+	return picture.ready ? std::optional(ImTextureRef(static_cast<ImTextureID>(reinterpret_cast<intptr_t>(&picture.texture)))) : std::nullopt;
+}
+
+// One a frame at most, which takes the place of the one drawn longest ago.
+void Launcher::take_cover()
+{
+	// Past this many frames the GPU is done with a picture.
+	constexpr uint32_t IDLE_FRAMES = 4;
+	const auto loaded = cover_loader_ ? cover_loader_->take() : std::nullopt;
+	if (!loaded)
+		return;
+	const bool wide = loaded->art == x360::Art::Wide;
+	log((wide ? "wide picture: " : "cover: ") + loaded->path + (loaded->levels.empty() ? ": none, " : ": ") + std::to_string(loaded->milliseconds) + " ms");
+	std::map<std::string, CoverPicture> &pictures = art_[wide];
+	const auto at = pictures.find(loaded->path);
+	if (at == pictures.end() || at->second.ready || loaded->levels.empty())
+		return;
+	if (static_cast<size_t>(std::count_if(pictures.begin(), pictures.end(), [](const auto &one) { return one.second.ready; })) >= (wide ? WIDE_MAX : COVERS_MAX)) {
+		auto oldest = pictures.end();
+		for (auto one = pictures.begin(); one != pictures.end(); ++one) {
+			if (one->second.ready && one->second.used + IDLE_FRAMES < frame_ && (oldest == pictures.end() || one->second.used < oldest->second.used))
+				oldest = one;
+		}
+		if (oldest == pictures.end())
+			return;
+		xsdk_texture_free(&oldest->second.texture);
+		pictures.erase(oldest);
+	}
+	const x360::ArtSize size = x360::size_of(loaded->art);
+	const uint32_t width = static_cast<uint32_t>(size.width), levels = static_cast<uint32_t>(size.levels);
+	XsdkTexture &texture = at->second.texture;
+	if (!NT_SUCCESS(xsdk_texture_create(&texture, XSDK_FORMAT_DXT1, width, static_cast<uint32_t>(size.height), levels, true)))
+		return;
+	for (uint32_t level = 0; level < levels; level++)
+		xsdk_texture_upload(&texture, level, loaded->levels[level].data(), (width >> level) / 4 * 8);
+	at->second.ready = true;
+}
+
+void Launcher::forget_cover(const std::string &path)
+{
+	for (auto &pictures : art_) {
+		const auto at = pictures.find(path);
+		if (at == pictures.end())
+			continue;
+		if (at->second.ready) {
+			(void)xsdk_gpu_wait(xsdk_gpu_fence(), BEGIN_TIMEOUT_MS);
+			xsdk_texture_free(&at->second.texture);
+		}
+		pictures.erase(at);
 	}
 }
 
@@ -764,6 +869,8 @@ bool Launcher::run()
 		}
 		if (avatar_loaded_.exchange(false))
 			take_avatar();
+		frame_ = frame;
+		take_cover();
 		if (status_.has_avatar)
 			draw_avatar();
 		ImGui_ImplXsdk_NewFrame(width_, height_);

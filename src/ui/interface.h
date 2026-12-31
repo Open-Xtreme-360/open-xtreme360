@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/cover.h"
 #include "core/files.h"
 #include "core/language.h"
 #include "core/library.h"
@@ -55,8 +56,8 @@ struct Status {
 	std::string version;
 	std::string ftp_address; // empty while there's none
 	std::string ftp_user, ftp_password;
-	// The game's own cover, three wide by four high; nothing if it has none or it isn't loaded yet.
-	std::function<std::optional<ImTextureRef>(const Game &)> cover;
+	// The game's own cover or wide picture; nothing if it has none or it isn't loaded yet.
+	std::function<std::optional<ImTextureRef>(const Game &, Art)> art;
 };
 
 enum class Power { None, OriginalMenu, Restart, Off };
@@ -75,6 +76,8 @@ struct Request {
 	std::string find;                              // the drive to look for games in
 	std::optional<FileJob> job;
 	bool cancel_job = false;
+	bool list_images = false; // those to choose a cover from
+	std::optional<std::pair<std::string, std::string>> cover; // a game's path and its new cover's, empty for the automatic one
 };
 
 struct LanguageFile {
@@ -91,6 +94,8 @@ public:
 	// Keeps what's selected on the same game, if it's still there.
 	void set_library(const std::vector<Game> &games);
 	void set_drives(const std::vector<Drive> &drives);
+	// The answer to list_images.
+	void set_images(const std::vector<std::string> &images);
 	// What a Request's list and find brought.
 	void set_folder(int side, const std::string &folder, std::vector<FileEntry> entries);
 	void set_found(const std::string &drive, std::vector<Game> games);
@@ -214,6 +219,7 @@ private:
 	void focus(Canvas &canvas, const Box &box, float corner) const;
 	void meter(Canvas &canvas, const Box &box, float share, uint32_t color) const;
 	void button(Canvas &canvas, const Box &box, const std::string &text, bool on) const;
+	std::optional<ImTextureRef> own_art(const Game &game, Art art) const { return art_ ? art_(game, art) : std::nullopt; }
 	void cover(Canvas &canvas, const Box &box, const Game &game, float corner, ImDrawFlags corners, bool name) const;
 	void draw_bar(Canvas &canvas, const Status &status) const;
 	void draw_hints(Canvas &canvas, const Status &status) const;
@@ -323,7 +329,7 @@ private:
 	Keyboard keyboard_;
 	bool in_results_ = false;
 	size_t result_ = 0;
-	std::function<std::optional<ImTextureRef>(const Game &)> cover_;
+	std::function<std::optional<ImTextureRef>(const Game &, Art)> art_;
 };
 
 } // namespace x360

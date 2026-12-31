@@ -7,8 +7,9 @@
 | [Open Avatar Lib](https://github.com/F4b1-/open-avatar-lib), which draws the profile's avatar from the console's own files | `third_party/open-avatar-lib` (submodule) | MIT |
 | [Red Hat Display and Red Hat Text](https://github.com/RedHatOfficial/RedHatFont) | `assets/fonts` | OFL-1.1 (`assets/fonts/OFL.txt`) |
 | [cJSON](https://github.com/DaveGamble/cJSON) 1.7.19 | `third_party/cjson` | MIT |
+| [stb_image](https://github.com/nothings/stb) 2.30 | `third_party/stb` | MIT or public domain |
 
-Each component keeps its own license text in its folder; cJSON's is at the top of its source files.
+Each component keeps its own license text in its folder; cJSON's is at the top of its source files and stb_image's at the end.
 
 Facts, without code, came from:
 

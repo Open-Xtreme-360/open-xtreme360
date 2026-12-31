@@ -10,13 +10,17 @@ set(warnings -Wall -Wextra -Werror)
 add_library(cjson STATIC third_party/cjson/cJSON.c)
 target_include_directories(cjson SYSTEM PUBLIC third_party/cjson)
 
-add_library(core STATIC src/core/file.cpp src/core/files.cpp src/core/language.cpp src/core/library.cpp src/core/library_worker.cpp
+add_library(stb STATIC third_party/stb/stb_image.c)
+target_include_directories(stb SYSTEM PUBLIC third_party/stb)
+target_compile_definitions(stb PUBLIC STBI_ONLY_PNG STBI_ONLY_JPEG STBI_NO_STDIO STBI_NO_HDR STBI_NO_LINEAR STBI_NO_THREAD_LOCALS)
+
+add_library(core STATIC src/core/cover.cpp src/core/file.cpp src/core/files.cpp src/core/language.cpp src/core/library.cpp src/core/library_worker.cpp
 	src/core/navigation.cpp src/core/package.cpp src/core/saved_library.cpp src/core/search.cpp src/core/settings.cpp src/core/storage_check.cpp
 	src/core/text.cpp src/core/theme.cpp
-	src/core/xex.cpp src/services/ftp.cpp)
+	src/core/xex.cpp src/services/ftp.cpp src/services/http.cpp)
 target_include_directories(core PUBLIC src)
 find_package(Threads REQUIRED)
-target_link_libraries(core PRIVATE cjson PUBLIC Threads::Threads)
+target_link_libraries(core PRIVATE cjson stb PUBLIC Threads::Threads)
 target_compile_options(core PRIVATE ${warnings})
 
 set(IMGUI third_party/imgui-xenon)
@@ -71,7 +75,7 @@ else()
 	target_compile_options(test_core PRIVATE ${warnings} -fsanitize=address,undefined)
 	target_compile_options(core PRIVATE -fsanitize=address,undefined)
 	target_link_options(test_core PRIVATE -fsanitize=address,undefined)
-	add_test(NAME core COMMAND test_core "${CMAKE_CURRENT_SOURCE_DIR}/lang")
+	add_test(NAME core COMMAND test_core "${CMAKE_CURRENT_SOURCE_DIR}/lang" "${CMAKE_CURRENT_SOURCE_DIR}/assets/test/game.png")
 	target_compile_options(ui PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fsanitize=address,undefined>)
 	add_executable(ui_preview tests/ui_preview.cpp)
 	target_link_libraries(ui_preview PRIVATE ui)

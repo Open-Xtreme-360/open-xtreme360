@@ -6,8 +6,12 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #include <vector>
 
+#include "core/cover.h"
 #include "core/file.h"
 #include "core/files.h"
 #include "core/language.h"
@@ -639,6 +643,120 @@ static void test_files()
 	fs::remove_all(root);
 }
 
+// How far a block's colors are from the pixels it stands for, at worst.
+int worst_color(const Image &image, const std::vector<uint16_t> &blocks)
+{
+	int worst = 0;
+	for (int y = 0; y < image.height; y++) {
+		for (int x = 0; x < image.width; x++) {
+			const uint16_t *const block = &blocks[static_cast<size_t>(y / 4 * (image.width / 4) + x / 4) * 4];
+			const int which = (block[2 + y % 4 / 2] >> (2 * (y % 2 * 4 + x % 4))) & 3;
+			const uint32_t pixel = image.pixels[static_cast<size_t>(y * image.width + x)];
+			for (const auto &[shift, bits, at] : { std::array{ 11, 5, 16 }, std::array{ 5, 6, 8 }, std::array{ 0, 5, 0 } }) {
+				const int most = (1 << bits) - 1, a = (block[0] >> shift & most) * 255 / most, b = (block[1] >> shift & most) * 255 / most;
+				const int value = which == 0 ? a : which == 1 ? b : which == 2 ? (2 * a + b) / 3 : (a + 2 * b) / 3;
+				worst = std::max(worst, std::abs(value - static_cast<int>(pixel >> at & 255)));
+			}
+		}
+	}
+	return worst;
+}
+
+void test_cover(const std::string &png)
+{
+	Image shades = { 64, 32, {} };
+	for (uint32_t y = 0; y < 32; y++) {
+		for (uint32_t x = 0; x < 64; x++)
+			shades.pixels.push_back(0xFF000000 | x * 4 << 16 | (x * 2 + y * 2) << 8 | 40);
+	}
+	const auto levels = compress(shades, 3);
+	CHECK(levels.size() == 3 && levels[0].size() == 64 * 32 / 4 && levels[2].size() == 16 * 8 / 4);
+	CHECK(worst_color(shades, levels[0]) <= 12);
+
+	const std::string file = load_file(png, 1 << 20);
+	const Bytes bytes(reinterpret_cast<const uint8_t *>(file.data()), file.size());
+	const auto cover = make_cover(bytes);
+	CHECK(cover && cover->width == 384 && cover->pixels.size() == 384 * 512);
+	CHECK(!make_cover({}) && !make_cover(bytes.first(20)));
+	for (size_t i = 0; i < 400; i++) {
+		std::vector<uint8_t> broken(bytes.begin(), bytes.begin() + static_cast<std::ptrdiff_t>(bytes.size() * (i % 7 + 1) / 7));
+		broken[i * 7919 % broken.size()] ^= static_cast<uint8_t>(1 + i);
+		(void)make_cover(broken);
+	}
+
+	const fs::path root = fs::temp_directory_path() / "xtreme360-covers", before = fs::current_path();
+	fs::remove_all(root);
+	fs::create_directories(root / "covers");
+	fs::create_directories(root / "Rally");
+	fs::current_path(root);
+	Game rally = { .title_id = 0x45410830, .name = "Rally", .path = "Rally/default.xex" };
+	const auto load = [&] {
+		CoverLoader loader("covers", nullptr, { "" });
+		loader.want(rally);
+		std::optional<Cover> got;
+		while (!(got = loader.take()))
+			std::this_thread::yield();
+		CHECK(got->path == rally.path);
+		return got->levels.size();
+	};
+	CHECK(cover_name(rally) == "45410830" && load() == 0);
+	std::ofstream("Rally/Shot.PNG", std::ios::binary) << file;
+	std::ofstream("Rally/bad.png") << "no";
+	const std::vector<std::string> images = list_images({ "covers", "Rally", "none" });
+	CHECK(images.size() == 2);
+	CHECK(set_cover("covers", rally, "Rally/Shot.PNG") && load() == 5);
+	CHECK(!set_cover("covers", rally, "Rally/bad.png") && load() == 5);
+	CHECK(set_cover("covers", rally, "") && load() == 0);
+	std::ofstream("Rally/cover.png", std::ios::binary) << file;
+	CHECK(load() == 5);
+	fs::remove("Rally/cover.png");
+
+	// The network's: found, kept, not found and cut short.
+	const int server = socket(AF_INET, SOCK_STREAM, 0);
+	sockaddr_in address = {};
+	address.sin_family = AF_INET;
+	address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+	socklen_t size = sizeof address;
+	CHECK(bind(server, reinterpret_cast<sockaddr *>(&address), size) == 0 && listen(server, 4) == 0);
+	getsockname(server, reinterpret_cast<sockaddr *>(&address), &size);
+	std::vector<std::string> asked;
+	std::thread serving([&] {
+		const std::string length = "Content-Length: " + std::to_string(file.size()) + "\r\n\r\n";
+		for (const std::string &answer : { "HTTP/1.1 200 OK\r\n" + length + file, "HTTP/1.1 200 OK\r\n" + length + file.substr(9),
+				 std::string("HTTP/1.1 404 Not Found\r\n\r\nno") }) {
+			const int one = accept(server, nullptr, nullptr);
+			char text[1024];
+			const ssize_t count = recv(one, text, sizeof text, 0);
+			asked.emplace_back(text, count > 0 ? static_cast<size_t>(count) : 0);
+			(void)send(one, answer.data(), answer.size(), MSG_NOSIGNAL);
+			close(one);
+		}
+	});
+	const auto load_online = [&](Art art, size_t answers) {
+		CoverLoader loader("covers", nullptr, { "127.0.0.1", ntohs(address.sin_port) });
+		loader.go_online();
+		loader.want(rally, art);
+		size_t levels = 0;
+		while (answers) {
+			if (const auto got = loader.take())
+				levels = got->levels.size(), answers--;
+			std::this_thread::yield();
+		}
+		return levels;
+	};
+	CHECK(load_online(Art::Cover, 2) == 5 && load_online(Art::Cover, 1) == 5);
+	CHECK(load_online(Art::Wide, 2) == 0 && !fs::exists("covers/45410830.wide"));
+	CHECK(load_online(Art::Wide, 2) == 0 && fs::exists("covers/45410830.wide") && load_online(Art::Wide, 1) == 0);
+	serving.join();
+	close(server);
+	CHECK(asked.size() == 3 && asked[0].starts_with("GET /content/images/66acd000-77fe-1000-9115-d80245410830/1033/boxartlg.jpg HTTP/1.0\r\n"));
+
+	rally.title_id = 0xFFFE07D1;
+	CHECK(cover_name(rally).starts_with("app-"));
+	fs::current_path(before);
+	fs::remove_all(root);
+}
+
 int main(int argc, char **argv)
 {
 	test_settings();
@@ -657,6 +775,8 @@ int main(int argc, char **argv)
 	test_language();
 	if (argc > 1)
 		test_language_files(argv[1]);
+	if (argc > 2)
+		test_cover(argv[2]);
 	printf(failures ? "%d checks failed\n" : "all checks passed\n", failures);
 	return failures ? 1 : 0;
 }
