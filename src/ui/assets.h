@@ -12,6 +12,8 @@ X360_ASSET(display_extra_bold)
 X360_ASSET(display_bold)
 X360_ASSET(text_regular)
 X360_ASSET(text_semi_bold)
+X360_ASSET(update_key)
+X360_ASSET(certificates)
 X360_ASSET(lang_en)
 X360_ASSET(lang_pt_br)
 

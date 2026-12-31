@@ -27,6 +27,7 @@ struct Settings {
 	bool system_partitions = false;
 	std::string language = {}; // such as "pt-BR"; empty follows the console's
 	bool ftp = false;
+	bool check_updates = true; // once each time it opens
 
 	bool operator==(const Settings &) const = default;
 };

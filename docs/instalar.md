@@ -2,7 +2,7 @@
 
 [English](install.md)
 
-**Esta é a primeira versão beta.** Ela foi testada em um só console: Xbox 360 Corona 4 GB com RGH, kernel 17559. Pode
+**Esta é uma versão beta.** Ela foi testada em um só console: Xbox 360 Corona 4 GB com RGH, kernel 17559. Pode
 ter erros. Guarde o launcher que você usa hoje até ter certeza de que gostou deste.
 
 ## O que você precisa
@@ -14,7 +14,7 @@ ter erros. Guarde o launcher que você usa hoje até ter certeza de que gostou d
 
 ## 1. Baixe
 
-1. Abra a [página de versões](https://github.com/msntsroot/xtreme360/releases) e baixe `Xtreme360-0.0.1-beta.zip`.
+1. Abra a [página de versões](https://github.com/msntsroot/xtreme360/releases) e baixe o `.zip` da versão mais nova.
 2. Extraia o arquivo. Aparece uma pasta chamada `Xtreme360`, com o `default.xex` dentro.
 
 No fim, o console deve ficar assim:
@@ -89,19 +89,23 @@ desligado, e a tela mostra o endereço, o usuário e a senha, criada só para o 
 
 ## Capas
 
-O launcher baixa a capa e o fundo de cada jogo uma vez e guarda em `Xtreme360\covers`. Eles vêm de
-`download.xbox.com`, e o que sai do console é só o código do jogo.
+O launcher baixa a capa de cada jogo uma vez e guarda em `Xtreme360\covers`. Ela vem do
+[XboxUnity](https://xboxunity.net), e o que sai do console é só o código do jogo.
 
-**Esse download ainda não foi confirmado em um console**, porque o DashLaunch costuma bloquear esse endereço. Se as capas
-não aparecerem, a opção responsável é `livestrong = true`, no `launch.ini`. Com `livestrong = false`, os endereços da
-Microsoft que não são da Xbox Live ficam liberados. Deixe `liveblock = true`, que é o que bloqueia a Xbox Live.
+O fundo largo do último jogo vem de `download.xbox.com`, que o DashLaunch costuma bloquear. Se ele não aparecer, a opção
+responsável é `livestrong = true`, no `launch.ini`. Com `livestrong = false`, os endereços da Microsoft que não são da
+Xbox Live ficam liberados. Deixe `liveblock = true`, que é o que bloqueia a Xbox Live.
 
 Também dá para escolher a imagem: coloque um `.jpg` ou `.png` na raiz do pendrive e use **Detalhes > Trocar capa**.
 
 ## Atualizar
 
-Nesta versão a atualização é manual. Troque o `Xtreme360\default.xex` pelo da versão nova. Suas configurações, seu tema e
-suas capas continuam na pasta.
+A partir da 0.0.2, o launcher procura uma versão nova no GitHub cada vez que abre, e avisa. Para instalar, entre em
+**Ajustes > Sistema** e aperte A. Ele só aceita arquivos assinados pelo projeto, e guarda a versão anterior em
+`Xtreme360\previous.xex`. Para não procurar sozinho, aperte START em Ajustes.
+
+**Da 0.0.1 para a próxima, a troca é manual:** substitua o `Xtreme360\default.xex` pelo da versão nova. Suas configurações,
+seu tema e suas capas continuam na pasta.
 
 ## Remover
 
@@ -114,6 +118,8 @@ suas capas continuam na pasta.
 |---|---|
 | Não abre | Confira se a pasta foi copiada inteira e se o console é RGH ou JTAG |
 | O console liga e volta para outro lugar | Confira o caminho em `Default`, com `Hdd:` e sem o número 1 |
+| "Formato não aceito" em um pendrive | Formate em FAT32 no computador. Isso apaga o que está nele |
+| A atualização pede para acertar a data | Acerte a data e a hora nas configurações do Xbox |
 | Nenhum jogo aparece | Confira se cada jogo está em uma pasta dentro de `Games` |
 | Imagem pequena ou borrada | Nas configurações do Xbox, escolha 1080p ou 720p; em 1080i a imagem perde qualidade |
 | Aviso de memória com defeito em Ajustes > Sistema | Salve os jogos no HD, e não na memória interna |

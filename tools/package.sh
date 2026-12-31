@@ -19,9 +19,24 @@ cp third_party/open-avatar-lib/LICENSE "$L/open-avatar-lib.txt"
 cp assets/fonts/OFL.txt "$L/fonts-OFL.txt"
 sed -n '1,/^\*\//p' third_party/cjson/cJSON.c | head -22 > "$L/cJSON.txt"
 sed -n '/^This software is available under 2 licenses/,$p' third_party/stb/stb_image.h > "$L/stb_image.txt"
+cp third_party/curl-xenon/COPYING "$L/curl.txt"
+cp third_party/mbedtls-xenon/LICENSE "$L/mbedtls.txt"
 cp "$CACHE"/work/src/newlib-*/COPYING.NEWLIB "$L/newlib.txt"
 
 cd dist
 zip -qr -X "Xtreme360-$VERSION.zip" Xtreme360
-sha256sum "Xtreme360-$VERSION.zip" > SHA256SUMS.txt
+# What the launcher updates itself from. It only takes what this key signed, so the key never leaves its owner's computer.
+KEY="${XTREME360_KEY:-$HOME/.config/xtreme360/update-key.pem}"
+FILES=("Xtreme360-$VERSION.zip")
+if [ -f "$KEY" ]; then
+	cp Xtreme360/default.xex Xtreme360.xex
+	printf '{"app":"xtreme360","version":"%s","file":"Xtreme360.xex","size":%s,"sha256":"%s"}\n' "${VERSION%-beta}" "$(stat -c %s Xtreme360.xex)" \
+		"$(sha256sum Xtreme360.xex | cut -d' ' -f1)" > update.json
+	openssl dgst -sha256 -sign "$KEY" -out update.json.sig update.json
+	openssl dgst -sha256 -verify ../keys/update.pub.pem -signature update.json.sig update.json
+	FILES+=(Xtreme360.xex update.json update.json.sig)
+else
+	echo "No key at $KEY: packed without what the launcher updates itself from."
+fi
+sha256sum "${FILES[@]}" > SHA256SUMS.txt
 cat SHA256SUMS.txt

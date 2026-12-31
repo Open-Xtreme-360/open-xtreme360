@@ -6,9 +6,12 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <sys/stat.h>
+
+#include <cJSON.h>
 
 #include "core/file.h"
 #include "core/files.h"
@@ -438,8 +441,44 @@ std::optional<Cover> CoverLoader::take()
 	return cover;
 }
 
+constexpr int OK = 200, NOT_FOUND = 404;
 constexpr int TRIES = 3;
 constexpr std::chrono::seconds RETRY(5);
+
+std::string best_cover(std::string_view text)
+{
+	const std::unique_ptr<cJSON, decltype(&cJSON_Delete)> json(cJSON_ParseWithLength(text.data(), text.size()), cJSON_Delete);
+	std::string best;
+	std::pair<int, int> best_rank = { -1, -1 };
+	const cJSON *one;
+	cJSON_ArrayForEach(one, cJSON_GetObjectItemCaseSensitive(json.get(), "Covers")) {
+		const auto get = [&](const char *name) {
+			const cJSON *const value = cJSON_GetObjectItemCaseSensitive(one, name);
+			return std::string(cJSON_IsString(value) ? value->valuestring : "");
+		};
+		const std::string id = get("CoverID");
+		const std::pair<int, int> rank = { get("Official") == "1", atoi(get("Rating").c_str()) };
+		if (!id.empty() && id.find_first_not_of("0123456789") == std::string::npos && rank > best_rank) {
+			best = id;
+			best_rank = rank;
+		}
+	}
+	return best;
+}
+
+HttpAnswer CoverLoader::unity_cover(const std::string &id) const
+{
+	constexpr size_t LIST_BYTES_MAX = 512 * 1024;
+	const HttpAnswer list = source_.fetch({ "https://xboxunity.net/Resources/Lib/CoverInfo.php?titleid=" + id, LIST_BYTES_MAX, &stop_ });
+	if (list.status != OK)
+		return { list.status, "" };
+	const std::string best = best_cover(list.body);
+	if (best.empty())
+		return { NOT_FOUND, "" };
+	std::string folder = id;
+	std::transform(folder.begin(), folder.end(), folder.begin(), [](unsigned char c) { return static_cast<char>(toupper(c)); });
+	return source_.fetch({ "https://assets.xboxunity.net/web/Covers/" + folder + "/" + best + "/Cover.jpg", FILE_BYTES_MAX, &stop_ });
+}
 
 Cover CoverLoader::prepare(const Wanted &wanted, bool online)
 {
@@ -449,15 +488,23 @@ Cover CoverLoader::prepare(const Wanted &wanted, bool online)
 	if (online) {
 		char id[9];
 		snprintf(id, sizeof id, "%08x", static_cast<unsigned>(game.title_id));
-		const HttpAnswer answer = http_get(source_.host, source_.port, std::string(STORE) + id + (art == Art::Cover ? "/1033/boxartlg.jpg" : "/background.jpg"),
-			FILE_BYTES_MAX, &stop_);
-		constexpr int OK = 200, NOT_FOUND = 404;
-		if (answer.status == OK)
-			image = make(art, answer.body, BANNER);
-		if (image || answer.status == NOT_FOUND) {
+		HttpAnswer answer;
+		if (art == Art::Cover && source_.fetch) {
+			answer = unity_cover(id);
+			if (answer.status == OK)
+				image = make(art, answer.body);
+		}
+		const bool unreachable = !image && art == Art::Cover && source_.fetch && answer.status == 0;
+		if (!image) {
+			answer = http_get(source_.host, source_.port, std::string(STORE) + id + (art == Art::Cover ? "/1033/boxartlg.jpg" : "/background.jpg"),
+				FILE_BYTES_MAX, &stop_);
+			if (answer.status == OK)
+				image = make(art, answer.body, BANNER);
+		}
+		if (image || (answer.status == NOT_FOUND && !unreachable)) {
 			(void)mkdir(folder_.c_str(), 0777);
 			(void)save_file(kept_name(folder_, game, art), image ? answer.body : "");
-		} else if (answer.status == 0 && tries + 1 < TRIES) {
+		} else if ((answer.status == 0 || unreachable) && tries + 1 < TRIES) {
 			wanted_online_.insert(wanted_online_.begin(), { game, art, tries + 1 });
 			const std::lock_guard lock(mutex_);
 			online_from_ = std::chrono::steady_clock::now() + RETRY;

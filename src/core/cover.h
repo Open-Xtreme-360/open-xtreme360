@@ -13,6 +13,7 @@
 
 #include "core/bytes.h"
 #include "core/library.h"
+#include "services/http.h"
 
 namespace x360 {
 
@@ -29,12 +30,16 @@ struct Image {
 	std::vector<uint32_t> pixels; // 0xAARRGGBB
 };
 
-// Where the console's store kept every game's art, by title ID: only that ID is sent.
+// Where games' art comes from, by title ID: only that ID is sent.
 struct ArtSource {
+	Fetch fetch; // for XboxUnity's covers, scans of the whole box that people send in; none without it
+	// The console's store, which has a smaller cover and is the only one with a wide picture.
 	std::string host = "download.xbox.com"; // empty to not look
 	uint16_t port = 80;
 };
 
+// The best of XboxUnity's list of a game's covers: an official one, then the best rated. Empty if there's none.
+std::string best_cover(std::string_view json);
 // Cuts a PNG or JPEG to sixteen by nine.
 std::optional<Image> make_wide(Bytes file);
 // A PNG or JPEG as a cover: one that's nearly the shape is cut to fit, a whole box's wrap gives its front, and an icon
@@ -81,6 +86,7 @@ private:
 	};
 	void run(void (*on_start)());
 	Cover prepare(const Wanted &wanted, bool online);
+	HttpAnswer unity_cover(const std::string &id) const;
 
 	const std::string folder_;
 	const ArtSource source_;

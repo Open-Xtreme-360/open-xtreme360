@@ -7,6 +7,7 @@
 namespace x360 {
 namespace {
 
+constexpr uint32_t USB_TINT = 0x3D8BFF;
 constexpr float TOP = 108, HEIGHT = 512, PLACES = 300, LIST = 384, ROW = 56, FOLDER_ROW = 48;
 constexpr size_t ROWS = 6, FOLDER_ROWS = 8;
 
@@ -130,7 +131,7 @@ void Interface::want_files(Request &request)
 	}
 	const Drive *const drive = place();
 	const bool busy = progress_ && !progress_->finished;
-	if (!settings_.files_by_folder && drive && is_usb(*drive) && finding_.empty() && !found_.contains(drive->root) && !busy) {
+	if (!settings_.files_by_folder && drive && is_usb(*drive) && !drive->unreadable && finding_.empty() && !found_.contains(drive->root) && !busy) {
 		finding_ = drive->root;
 		request.find = drive->root;
 	}
@@ -274,7 +275,7 @@ void Interface::update_folders(uint16_t pressed, Request &request)
 		}
 	} else if (pressed & BUTTON_A && count && !pane.loading) {
 		if (pane.folder.empty())
-			open(drives_[pane.selected].root, "");
+			drives_[pane.selected].unreadable ? say("drive_unreadable_note") : open(drives_[pane.selected].root, "");
 		else if (pane.entries[pane.selected].folder)
 			open(join_path(pane.folder, pane.entries[pane.selected].name), "");
 		else
@@ -363,6 +364,9 @@ void Interface::draw_places(Canvas &canvas, float seconds)
 		const Box box = { LEFT, TOP + static_cast<float>(i) * (height + gap), PLACES, height };
 		canvas.shadow(box, radius(), theme_.shadow);
 		canvas.fill(box, theme_.surface, 1, radius());
+		// What can be unplugged stands apart from what's the console's.
+		if (is_usb(drive))
+			canvas.fill(box, USB_TINT, 0.3f, radius());
 		constexpr const char *ROLES[] = { "place_internal", "place_games", "place_copy", "place_copy", "place_system" };
 		canvas.text(Font::DisplayBold, 22, box.x + 18, box.y + height * 0.22f, INK, drive_name(drive));
 		canvas.text(Font::Text, 16, box.x + PLACES - 18, box.y + height * 0.23f, DIM, texts_.get(ROLES[drive.kind]), Align::Right);
@@ -383,7 +387,7 @@ void Interface::draw_places(Canvas &canvas, float seconds)
 	canvas.shadow(pane, radius(), theme_.shadow);
 	canvas.fill(pane, theme_.surface, 1, radius());
 	const std::vector<PlaceRow> &list = place_rows_;
-	const bool usb = is_usb(drive), looking = usb && !found_.contains(drive.root);
+	const bool usb = is_usb(drive), looking = usb && !drive.unreadable && !found_.contains(drive.root);
 	std::string title, note, foot;
 	size_t marked = 0, ready = 0;
 	uint64_t bytes = 0, all = 0;
@@ -396,7 +400,10 @@ void Interface::draw_places(Canvas &canvas, float seconds)
 		}
 	}
 	const Drive *const target = hard_drive();
-	if (looking) {
+	if (drive.unreadable) {
+		title = texts_.get("drive_unreadable_title");
+		note = texts_.get("drive_unreadable_note");
+	} else if (looking) {
 		title = texts_.get("files_looking");
 	} else if (usb) {
 		title = texts_.get(ready ? "files_ready" : "files_none_new", { std::to_string(ready) });

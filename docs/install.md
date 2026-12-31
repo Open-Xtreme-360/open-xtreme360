@@ -2,7 +2,7 @@
 
 [Português](instalar.md)
 
-**This is the first beta.** It has been tested on a single console: a Corona 4 GB Xbox 360 with RGH, kernel 17559. Expect
+**This is a beta.** It has been tested on a single console: a Corona 4 GB Xbox 360 with RGH, kernel 17559. Expect
 bugs, and keep the launcher you use today until you're sure you like this one.
 
 ## What you need
@@ -14,7 +14,7 @@ bugs, and keep the launcher you use today until you're sure you like this one.
 
 ## 1. Download
 
-1. Open the [releases page](https://github.com/msntsroot/xtreme360/releases) and download `Xtreme360-0.0.1-beta.zip`.
+1. Open the [releases page](https://github.com/msntsroot/xtreme360/releases) and download the newest version's `.zip`.
 2. Extract it. You get a folder named `Xtreme360` with `default.xex` inside.
 
 In the end the console should look like this:
@@ -89,19 +89,23 @@ off by default, and the screen shows the address, the user and the password, mad
 
 ## Covers
 
-The launcher downloads each game's cover and background once and keeps them in `Xtreme360\covers`. They come from
-`download.xbox.com`, and all that leaves the console is the game's ID.
+The launcher downloads each game's cover once and keeps it in `Xtreme360\covers`. It comes from
+[XboxUnity](https://xboxunity.net), and all that leaves the console is the game's ID.
 
-**That download hasn't been confirmed on a console yet**, as DashLaunch often blocks that address. If no covers show, the
-option behind it is `livestrong = true` in `launch.ini`. With `livestrong = false`, Microsoft's addresses other than Xbox
-Live's are let through. Keep `liveblock = true`, which is what blocks Xbox Live.
+The last game's wide background comes from `download.xbox.com`, which DashLaunch often blocks. If it doesn't show, the option
+behind it is `livestrong = true` in `launch.ini`. With `livestrong = false`, Microsoft's addresses other than Xbox Live's are
+let through. Keep `liveblock = true`, which is what blocks Xbox Live.
 
 You can also choose the picture: put a `.jpg` or `.png` in the root of a USB drive and use **Details > Change cover**.
 
 ## Updating
 
-In this version you update by hand. Replace `Xtreme360\default.xex` with the new version's. Your settings, theme and covers
-stay in the folder.
+From 0.0.2 on, the launcher looks for a new version on GitHub each time it opens, and tells you. To install it, go to
+**Settings > System** and press A. It only takes files signed by the project, and keeps the version before it as
+`Xtreme360\previous.xex`. To stop it from looking by itself, press START in Settings.
+
+**From 0.0.1 to the next one, you replace it by hand:** put the new version's `Xtreme360\default.xex` over the old one. Your
+settings, theme and covers stay in the folder.
 
 ## Removing
 
@@ -114,6 +118,8 @@ stay in the folder.
 |---|---|
 | It doesn't open | Check that the whole folder was copied and that the console is an RGH or JTAG |
 | The console starts somewhere else | Check the path in `Default`, with `Hdd:` and without the 1 |
+| "Format not supported" on a USB drive | Format it as FAT32 on a computer. That erases what's on it |
+| The update asks for the date | Set the date and time in the Xbox's settings |
 | No games show | Check that each game is in a folder inside `Games` |
 | A small or blurry picture | In the Xbox's settings, choose 1080p or 720p; at 1080i the picture loses quality |
 | A failing memory warning in Settings > System | Save games on the hard drive, not on the internal memory |

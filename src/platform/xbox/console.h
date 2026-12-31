@@ -28,7 +28,8 @@ struct Space {
 	uint64_t total, free;
 };
 // Of a drive's root, as the kernel names it: \\Device\\Mass0\\. Nothing if the drive isn't there, which isn't logged.
-std::optional<Space> read_space(const char *root);
+// unreadable tells a drive that's there in a format the console doesn't read.
+std::optional<Space> read_space(const char *root, bool *unreadable = nullptr);
 
 bool mount_internal_memory();
 // Names the console's own system files xtflash:, only to look at.

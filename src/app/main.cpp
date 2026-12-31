@@ -29,7 +29,9 @@
 #include "imgui_impl_xsdk.h"
 #include "platform/xbox/avatar_shim.h"
 #include "platform/xbox/console.h"
+#include "platform/xbox/https.h"
 #include "services/ftp.h"
+#include "services/updater.h"
 #include "ui/assets.h"
 #include "ui/interface.h"
 #include "xsdk/gpu.h"
@@ -53,6 +55,8 @@ constexpr char COVERS_FOLDER[] = "game:/covers";
 constexpr size_t COVERS_MAX = 64, WIDE_MAX = 4; // 8 and 3 MB of the console's 512
 constexpr char THEME_FILE[] = "game:/theme.json";
 constexpr char PROFILE_FILE[] = "game:/profile.txt";
+constexpr char PROGRAM_FILE[] = "game:/default.xex", PREVIOUS_FILE[] = "game:/previous.xex";
+constexpr char RELEASES_URL[] = "https://api.github.com/repos/msntsroot/xtreme360/releases?per_page=10";
 constexpr char SHOT_FILE[] = "hdd:/xtreme360-shot.tga";
 constexpr char INTERNAL_FOLDER[] = "xtmu:/Xtreme360";
 constexpr char INTERNAL_CHECK[] = "xtmu:/Xtreme360/check";
@@ -133,7 +137,10 @@ Readings read_console(bool internal_memory, bool system_partition)
 	using x360::Drive;
 	Readings readings;
 	const auto add = [&](Drive::Kind kind, int number, const char *root, const char *device) {
-		const auto space = read_space(device);
+		bool unreadable = false;
+		const auto space = read_space(device, kind == Drive::Usb ? &unreadable : nullptr);
+		if (unreadable)
+			readings.drives.push_back({ kind, number, root, 0, 0, true });
 		if (!space)
 			return;
 		if (kind == Drive::Usb && space->total >= DISK_BYTES)
@@ -180,6 +187,7 @@ private:
 	void new_password();
 	std::optional<ImTextureRef> art(const x360::Game &game, x360::Art kind);
 	void take_cover();
+	void watch_update();
 	void forget_cover(const std::string &path);
 	void load_avatar();
 	void take_avatar();
@@ -212,8 +220,10 @@ private:
 	};
 	std::map<std::string, CoverPicture> art_[2]; // for each kind, by the game's path
 	std::optional<x360::CoverLoader> cover_loader_;
+	std::optional<x360::Updater> updater_;
+	bool looked_for_update_ = false;
+	bool updated_ = false;
 	uint32_t frame_ = 0;
-	uint16_t held_ = 0;
 	bool reading_ = false;
 	std::vector<std::string> scanned_; // the drives with games, as they were when last looked through
 #ifdef XTREME360_DEV
@@ -289,7 +299,13 @@ void Launcher::start_threads()
 	brought_ = std::make_shared<Brought>();
 	reading_ = false;
 	scanned_.clear();
-	cover_loader_.emplace(COVERS_FOLDER, [] { (void)xsdk_thread_move(DISK_THREAD); });
+	x360::ArtSource source;
+	source.fetch = https_get;
+	cover_loader_.emplace(COVERS_FOLDER, [] { (void)xsdk_thread_move(DISK_THREAD); }, std::move(source));
+	// Started from another file, such as the previous version, that one isn't what's replaced.
+	const bool usual = std::string_view(ExLoadedImageName ? ExLoadedImageName : "").ends_with("\\default.xex");
+	updater_.emplace(x360::UpdateSettings{ XTREME360_VERSION, RELEASES_URL, std::string(x360::assets::update_key()), PROGRAM_FILE,
+		usual ? PREVIOUS_FILE : "", https_get, [] { (void)xsdk_thread_move(DISK_THREAD); } });
 	worker_.emplace(LIBRARY_FILE, [] { (void)xsdk_thread_move(DISK_THREAD); });
 	start_ftp();
 }
@@ -299,6 +315,7 @@ void Launcher::stop_threads()
 {
 	brought_->closing = true;
 	cover_loader_.reset();
+	updater_.reset();
 	runner_.reset();
 	worker_.reset();
 	checker_.reset();
@@ -372,7 +389,6 @@ uint16_t Launcher::read_pads()
 		pad.right_x = larger(now.thumb_rx, pad.right_x);
 		pad.right_y = larger(now.thumb_ry, pad.right_y);
 	}
-	uint16_t pressed_remotely = 0;
 	uint16_t pressed = navigation_.update(pad, static_cast<uint32_t>(
 		std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count()));
 #ifdef XTREME360_DEV
@@ -380,12 +396,10 @@ uint16_t Launcher::read_pads()
 		presses_.insert(presses_.end(), more->begin(), more->end());
 	static uint32_t frame = 0;
 	if (++frame % 12 == 0 && !presses_.empty()) {
-		pressed_remotely = presses_.front();
-		pressed |= pressed_remotely;
+		pressed |= presses_.front();
 		presses_.erase(presses_.begin());
 	}
 #endif
-	held_ = pad.buttons | pressed_remotely;
 	return pressed;
 }
 
@@ -475,7 +489,7 @@ void Launcher::take_results()
 		interface_.set_drives(readings->drives);
 		std::vector<std::string> roots;
 		for (const x360::Drive &drive : readings->drives) {
-			if (drive.kind != x360::Drive::Internal && drive.kind != x360::Drive::System)
+			if (drive.kind != x360::Drive::Internal && drive.kind != x360::Drive::System && !drive.unreadable)
 				roots.push_back(drive.root);
 		}
 		if (roots != scanned_) {
@@ -538,8 +552,11 @@ void Launcher::refresh_status()
 	status_.ftp_address.clear();
 	if (ftp_ && ftp_->listening() && xsdk_net_address(&address) == 0 && inet_ntop(AF_INET, &address, ip, sizeof ip))
 		status_.ftp_address = ip;
-	if (cover_loader_ && xsdk_net_address(&address) == 0)
+	if (cover_loader_ && xsdk_net_address(&address) == 0) {
 		cover_loader_->go_online();
+		if (!std::exchange(looked_for_update_, true) && interface_.settings().check_updates)
+			updater_->check();
+	}
 	status_.ftp_user = account_.user;
 	status_.ftp_password = account_.password;
 	status_.bad_memory = bad_memory_;
@@ -611,6 +628,10 @@ void Launcher::answer(const x360::Request &request)
 		ftp_.reset();
 		start_ftp();
 	}
+	if (request.check_update)
+		updater_->check();
+	if (request.install_update)
+		updater_->install();
 	if (request.check_memory)
 		want_check = 1;
 	if (request.sign_in)
@@ -662,6 +683,17 @@ void Launcher::answer(const x360::Request &request)
 		// It didn't work.
 		start_threads();
 	}
+}
+
+void Launcher::watch_update()
+{
+	const x360::UpdateStatus update = updater_->status();
+	const bool was_ready = interface_.update_ready();
+	interface_.set_update(update);
+	if (!was_ready && interface_.update_ready())
+		interface_.say("update_found", { update.version });
+	if (update.state == x360::UpdateStatus::Installed)
+		restart = updated_ = true;
 }
 
 // Asks for it the first time, so it shows some frames later.
@@ -838,9 +870,10 @@ bool Launcher::run()
 	while (!restart || menu_open_) {
 		const uint16_t pressed = read_pads();
 		take_results();
+		watch_update();
 		if (frame % 60 == 0)
 			refresh_status();
-		const x360::Request request = interface_.update(pressed, held_);
+		const x360::Request request = interface_.update(pressed);
 		answer(request);
 		if (request.play) {
 			const x360::Game game = *request.play;
@@ -891,7 +924,7 @@ bool Launcher::run()
 		frame++;
 	}
 	stop_threads();
-	(void)launch_xex(ExLoadedImageName);
+	(void)launch_xex(updated_ ? PROGRAM_FILE : ExLoadedImageName);
 	return false;
 }
 

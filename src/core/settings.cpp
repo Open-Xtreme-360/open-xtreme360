@@ -63,6 +63,7 @@ Settings parse_settings(std::string_view text)
 	if (cJSON_IsString(language) && strlen(language->valuestring) <= LANGUAGE_BYTES_MAX)
 		settings.language = language->valuestring;
 	read(json.get(), "ftp", settings.ftp);
+	read(json.get(), "check_updates", settings.check_updates);
 	return settings;
 }
 
@@ -86,6 +87,7 @@ std::string write_settings(const Settings &settings)
 	cJSON_AddBoolToObject(files, "system_partitions", settings.system_partitions);
 	cJSON_AddStringToObject(json.get(), "language", settings.language.c_str());
 	cJSON_AddBoolToObject(json.get(), "ftp", settings.ftp);
+	cJSON_AddBoolToObject(json.get(), "check_updates", settings.check_updates);
 	const std::unique_ptr<char, decltype(&cJSON_free)> text(cJSON_Print(json.get()), cJSON_free);
 	return text ? text.get() : "";
 }

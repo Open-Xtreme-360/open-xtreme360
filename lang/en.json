@@ -239,5 +239,21 @@
 	"pad_test_note": "Press A or right to test the buttons.",
 	"game_cover": "Change cover",
 	"cover_automatic": "Automatic",
-	"cover_none": "No images. Put a .jpg or .png in the root of a USB drive."
+	"cover_none": "No images. Put a .jpg or .png in the root of a USB drive.",
+	"option_update_check": "Look for updates when it opens",
+	"update_look": "Look for updates",
+	"update_now": "Update",
+	"update_looking": "Looking for updates…",
+	"update_found": "Version {0} is available in Settings > System.",
+	"update_title": "Update to version {0}",
+	"update_note": "The launcher downloads it and opens again. This version is kept as a backup.",
+	"update_downloading": "Downloading version {0}: {1}%",
+	"update_opening": "Opening version {0}…",
+	"update_no_network": "GitHub didn't answer. Check the network and try again.",
+	"update_bad_clock": "Set the Xbox's date and time, then try again.",
+	"update_untrusted": "Update refused: it isn't the original file.",
+	"update_not_saved": "The update couldn't be saved. Nothing was changed.",
+	"drive_unreadable": "Format not supported",
+	"drive_unreadable_title": "The Xbox can't read this drive",
+	"drive_unreadable_note": "On a computer, format it as FAT32. That erases what's on it."
 }

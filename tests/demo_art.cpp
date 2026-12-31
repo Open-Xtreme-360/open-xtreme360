@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "ui/art.h"
+#include "demo_art.h"
 
 #include <algorithm>
 #include <cmath>

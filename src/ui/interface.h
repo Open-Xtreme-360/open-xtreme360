@@ -16,6 +16,7 @@
 #include "core/search.h"
 #include "core/settings.h"
 #include "core/theme.h"
+#include "services/updater.h"
 #include "ui/canvas.h"
 #include "ui/keyboard.h"
 #include "ui/layout.h"
@@ -28,6 +29,7 @@ struct Drive {
 	int number = 0;   // of a USB drive, from 1
 	std::string root; // such as "usb0:/"
 	uint64_t total_bytes = 0, free_bytes = 0;
+	bool unreadable = false; // it's there, in a format the console doesn't read
 };
 
 struct Pad {
@@ -70,6 +72,8 @@ struct Request {
 	bool save_theme = false;
 	bool new_password = false;
 	bool check_memory = false;
+	bool check_update = false;
+	bool install_update = false;
 	bool sign_in = false; // the console's own choice of profile
 	Power power = Power::None;
 	std::vector<std::pair<int, std::string>> list; // sides and the folders they're to show
@@ -101,12 +105,13 @@ public:
 	void set_found(const std::string &drive, std::vector<Game> games);
 	// Of the job that's running; nothing when there's none.
 	void set_progress(std::optional<FileProgress> progress);
+	void set_update(const UpdateStatus &update) { update_ = update; }
 	// Shows a text, by its key, for a few seconds.
 	void say(const char *key, std::initializer_list<std::string_view> values = {});
 
 	// Takes the buttons just pressed.
-	// What's held is the controllers' own buttons, without the sticks, which count as directions among those pressed.
-	Request update(uint16_t pressed, uint16_t held = 0xFFFF);
+	Request update(uint16_t pressed);
+	bool update_ready() const { return update_.state == UpdateStatus::Available; }
 	const Settings &settings() const { return settings_; }
 	const Theme &theme() const { return theme_; }
 	void draw(const Status &status, float width, float seconds);
@@ -220,7 +225,7 @@ private:
 	void meter(Canvas &canvas, const Box &box, float share, uint32_t color) const;
 	void button(Canvas &canvas, const Box &box, const std::string &text, bool on) const;
 	std::optional<ImTextureRef> own_art(const Game &game, Art art) const { return art_ ? art_(game, art) : std::nullopt; }
-	void cover(Canvas &canvas, const Box &box, const Game &game, float corner, ImDrawFlags corners, bool name) const;
+	void cover(Canvas &canvas, const Box &box, const Game &game, float corner, ImDrawFlags corners, bool name, float strip = 0) const;
 	void draw_bar(Canvas &canvas, const Status &status) const;
 	void draw_hints(Canvas &canvas, const Status &status) const;
 	void draw_home(Canvas &canvas, const Status &status, float seconds);
@@ -253,6 +258,7 @@ private:
 	void draw_language(Canvas &canvas) const;
 	void draw_network(Canvas &canvas, const Status &status) const;
 	void draw_system(Canvas &canvas, const Status &status) const;
+	std::string version_text(const std::string &running) const;
 
 	// files.cpp
 	void update_files(uint16_t pressed, Request &request);
@@ -320,6 +326,7 @@ private:
 	Pane panes_[2];
 	int side_ = 0;
 	std::optional<FileProgress> progress_;
+	UpdateStatus update_;
 
 	SearchIndex index_;
 	std::vector<Result> entries_;

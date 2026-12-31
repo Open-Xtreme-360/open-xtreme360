@@ -5,6 +5,9 @@
 | [xsdk](https://github.com/xenosworks/xsdk) | `third_party/xsdk` (submodule) | MIT |
 | [imgui-xenon](https://github.com/xenosworks/imgui-xenon), Dear ImGui with an Xbox 360 backend | `third_party/imgui-xenon` (submodule) | MIT |
 | [Open Avatar Lib](https://github.com/F4b1-/open-avatar-lib), which draws the profile's avatar from the console's own files | `third_party/open-avatar-lib` (submodule) | MIT |
+| [curl-xenon](https://github.com/xenosworks/curl-xenon), curl for the console | `third_party/curl-xenon` (submodule) | curl |
+| [mbedtls-xenon](https://github.com/xenosworks/mbedtls-xenon), Mbed TLS for the console | `third_party/mbedtls-xenon` (submodule) | Apache-2.0 or GPL-2.0-or-later |
+| [Mozilla's list of certificate authorities](https://curl.se/docs/caextract.html) | `third_party/mbedtls-xenon/programs/xsdk/cacert.pem` | MPL-2.0 |
 | [Red Hat Display and Red Hat Text](https://github.com/RedHatOfficial/RedHatFont) | `assets/fonts` | OFL-1.1 (`assets/fonts/OFL.txt`) |
 | [cJSON](https://github.com/DaveGamble/cJSON) 1.7.19 | `third_party/cjson` | MIT |
 | [stb_image](https://github.com/nothings/stb) 2.30 | `third_party/stb` | MIT or public domain |

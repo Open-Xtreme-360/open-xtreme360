@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The Search tab: finds games, apps, settings and each screen's options as the letters go in.
 #include "core/navigation.h"
-#include "ui/art.h"
 #include "ui/interface.h"
 #include "ui/style.h"
 

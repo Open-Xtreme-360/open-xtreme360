@@ -9,7 +9,6 @@
 
 #include "core/navigation.h"
 #include "core/text.h"
-#include "ui/art.h"
 #include "ui/style.h"
 
 namespace x360 {
@@ -26,6 +25,8 @@ bool is_app(const Game &game)
 	}
 	return false;
 }
+
+constexpr uint32_t NO_COVER = 0x3A3F40, NO_COVER_ICON = 0x868D8E;
 
 uint32_t art_seed(const Game &game)
 {
@@ -211,6 +212,7 @@ std::vector<Interface::Option> Interface::options(Tab tab)
 		return { choice("option_files_view", { "files_by_place", "files_by_folder" }, s.files_by_folder),
 			choice("option_sort", { "option_size", "sort_name" }, s.files_by_name),
 			choice("option_system_partitions", { "state_hidden", "state_visible" }, s.system_partitions) };
+	case Setup: return { choice("option_update_check", { "state_no", "state_yes" }, s.check_updates) };
 	default: return {};
 	}
 }
@@ -405,12 +407,12 @@ void Interface::set_images(const std::vector<std::string> &images)
 	open_sheet(std::move(sheet));
 }
 
-Request Interface::update(uint16_t pressed, uint16_t held)
+Request Interface::update(uint16_t pressed)
 {
 	Request request;
 	if (testing()) {
-		// Every other button only lights up, the left stick included.
-		if (pressed & BUTTON_B || pressed & held & BUTTON_LEFT)
+		// Every other button only lights up.
+		if (pressed & BUTTON_B)
 			inside_ = false;
 		return request;
 	}
@@ -511,7 +513,10 @@ std::string Interface::drive_name(const Drive &drive) const
 	return texts_.get("settings_system");
 }
 
-std::string Interface::free_text(const Drive &drive) const { return texts_.get("files_free", { bytes_text(drive.free_bytes) }); }
+std::string Interface::free_text(const Drive &drive) const 
+{
+	return drive.unreadable ? texts_.get("drive_unreadable") : texts_.get("files_free", { bytes_text(drive.free_bytes) });
+}
 
 std::string Interface::time_text(const Game &game) const
 {
@@ -577,17 +582,26 @@ void Interface::button(Canvas &canvas, const Box &box, const std::string &text, 
 }
 
 // The game's own cover or a drawn one, cut to fit the box. A drawn one says which game it is, unless a name is near.
-void Interface::cover(Canvas &canvas, const Box &box, const Game &game, float corner, ImDrawFlags corners, bool name) const
+void Interface::cover(Canvas &canvas, const Box &box, const Game &game, float corner, ImDrawFlags corners, bool name, float strip) const
 {
 	const std::optional<ImTextureRef> own = own_art(game, Art::Cover);
+	const float size = std::clamp(box.w * 0.12f, 13.0f, 24.0f);
+	if (!own) {
+		// Alike for every game without one, with the icon in the middle of what the name leaves.
+		if (name)
+			strip = size * 2.2f;
+		canvas.fill(box, NO_COVER, 1, corner, corners);
+		const float free = box.h - strip, scale = std::min(box.w, free) * 0.34f / 24;
+		canvas.path_outline(ICON_NOTHING, { box.x + box.w / 2 - 12 * scale, box.y + free / 2 - 12 * scale, scale, scale }, NO_COVER_ICON, std::clamp(scale * 1.7f, 1.4f, 5.0f));
+		if (!name)
+			return;
+		canvas.fill({ box.x, box.y + free, box.w, strip }, DARK, 0.74f, std::min(corner, strip / 2), ImDrawFlags_RoundCornersBottom);
+		canvas.text(Font::TextSemiBold, size, box.x + size * 0.7f, box.y + box.h - strip / 2, INK, game.name, Align::Left, box.w - size * 1.4f);
+		return;
+	}
 	const float shown = std::min(1.0f, box.h / box.w * 3 / 4), top = (1 - shown) * 0.45f;
 	const float across = std::min(1.0f, box.w / box.h * 4 / 3), left = (1 - across) / 2;
-	canvas.image(box, own ? *own : drawn_cover(art_seed(game)), corner, corners, { left, top }, { left + across, top + shown });
-	if (own || !name)
-		return;
-	const float size = std::clamp(box.w * 0.12f, 13.0f, 24.0f), strip = size * 2.2f;
-	canvas.fill({ box.x, box.y + box.h - strip, box.w, strip }, DARK, 0.74f, std::min(corner, strip / 2), ImDrawFlags_RoundCornersBottom);
-	canvas.text(Font::TextSemiBold, size, box.x + size * 0.7f, box.y + box.h - strip / 2, INK, game.name, Align::Left, box.w - size * 1.4f);
+	canvas.image(box, *own, corner, corners, { left, top }, { left + across, top + shown });
 }
 
 void Interface::draw(const Status &status, float width, float seconds)
@@ -728,7 +742,7 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 			hint("A", GREEN, "action_open");
 			hint("X", BLUE, "action_copy");
 			hint("Y", YELLOW, "action_more");
-		} else if (const Drive *const drive = place()) {
+		} else if (const Drive *const drive = place(); drive && !drive->unreadable) {
 			const bool usb = drive->kind == Drive::Usb || drive->kind == Drive::External;
 			if (!in_place_)
 				hint("A", GREEN, "action_open");
@@ -747,6 +761,10 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 			hint("A", GREEN, "action_choose");
 		else if (section_ == Controllers && !status.pads.empty())
 			hint("A", GREEN, "pad_test");
+		if (section_ == System && update_.state == UpdateStatus::Available)
+			hint("A", GREEN, "update_now");
+		else if (section_ == System && (update_.state <= UpdateStatus::Current || update_.state == UpdateStatus::Failed) && update_.state != UpdateStatus::Checking)
+			hint("A", GREEN, "update_look");
 		if (section_ == System)
 			hint("X", BLUE, status.bad_memory ? "system_check_again" : "system_check");
 		break;
@@ -760,7 +778,7 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 	}
 	if (tab_ != Home)
 		hint("B", RED, "action_back");
-	if (tab_ <= Files)
+	if (tab_ <= Setup)
 		hint("START", GRAY, "options");
 	hint("BACK", GRAY, "menu");
 	// A copy goes on whatever the screen.
@@ -789,13 +807,13 @@ void Interface::draw_home(Canvas &canvas, const Status &, float seconds)
 			continue;
 		}
 		const bool large = i == 0;
+		const float strip = large ? 92 : 62;
 		if (const auto wide = box.w > box.h ? own_art(*game, Art::Wide) : std::nullopt) {
 			const float shape = box.w / box.h * 9 / 16, across = std::min(1.0f, shape), down = std::min(1.0f, 1 / shape);
 			canvas.image(box, *wide, radius(), 0, { (1 - across) / 2, (1 - down) / 3 }, { (1 + across) / 2, (1 - down) / 3 + down });
 		} else {
-			cover(canvas, box, *game, radius(), 0, false);
+			cover(canvas, box, *game, radius(), 0, false, strip);
 		}
-		const float strip = large ? 92 : 62;
 		canvas.fill({ box.x, box.y + box.h - strip, box.w, strip }, DARK, 0.74f, radius(), ImDrawFlags_RoundCornersBottom);
 		const float middle = box.y + box.h - strip / 2;
 		if (large) {
@@ -863,7 +881,7 @@ void Interface::draw_panel(Canvas &canvas, float seconds)
 		return;
 	draw_side(canvas, panel_shown_);
 	const float x = 1280 - PANEL * panel_shown_ + 32;
-	const char *const NAMES[] = { "tab_home", "tab_games", "tab_apps", "tab_files" };
+	const char *const NAMES[] = { "tab_home", "tab_games", "tab_apps", "tab_files", "tab_settings" };
 	canvas.text(Font::DisplayExtraBold, 30, x, 54, INK, texts_.get("options_title", { texts_.get(NAMES[tab_]) }), Align::Left, PANEL - 64);
 	for (size_t i = 0; i < lines.size(); i++) {
 		const Option &line = lines[i];
@@ -1070,8 +1088,8 @@ void Interface::draw_grid(Canvas &canvas, Grid &grid, const Status &status, floa
 		const std::optional<ImTextureRef> wide = own_art(chosen, Art::Wide), own = own_art(chosen, Art::Cover);
 		if (wide)
 			canvas.image({ 0, 0, 1280, 720 }, *wide, 0, 0, { 0, 0 }, { 1, 1 }, 0.3f);
-		else
-			canvas.image({ 0, 0, 1280, 720 }, own ? *own : drawn_cover(art_seed(chosen)), 0, 0, { 0, 0.3f }, { 1, 0.72f }, 0.2f);
+		else if (own)
+			canvas.image({ 0, 0, 1280, 720 }, *own, 0, 0, { 0, 0.3f }, { 1, 0.72f }, 0.2f);
 		constexpr Box COVER = { LEFT, 108, 252, 336 };
 		canvas.shadow(COVER, radius(), theme_.shadow);
 		cover(canvas, COVER, chosen, radius(), 0, false);

@@ -11,7 +11,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: git submodule update --init --depth 1 third_party/imgui-xenon
+      - run: git submodule update --init --depth 1 third_party/imgui-xenon third_party/mbedtls-xenon
+      - run: git -C third_party/mbedtls-xenon submodule update --init --depth 1
       - run: command -v g++-14 || (sudo apt-get update && sudo apt-get install -y g++-14)
       - run: tools/test.sh
         env:

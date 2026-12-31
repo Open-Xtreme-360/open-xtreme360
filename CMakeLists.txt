@@ -1,6 +1,6 @@
 # On a PC this builds the core and its tests; with xsdk's toolchain file, as tools/build.sh does, the console's .xex files.
 cmake_minimum_required(VERSION 3.25)
-project(xtreme360 VERSION 0.0.1 LANGUAGES C CXX ASM)
+project(xtreme360 VERSION 0.0.2 LANGUAGES C CXX ASM)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -14,13 +14,17 @@ add_library(stb STATIC third_party/stb/stb_image.c)
 target_include_directories(stb SYSTEM PUBLIC third_party/stb)
 target_compile_definitions(stb PUBLIC STBI_ONLY_PNG STBI_ONLY_JPEG STBI_NO_STDIO STBI_NO_HDR STBI_NO_LINEAR STBI_NO_THREAD_LOCALS)
 
+set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+add_subdirectory(third_party/mbedtls-xenon mbedtls EXCLUDE_FROM_ALL)
+
 add_library(core STATIC src/core/cover.cpp src/core/file.cpp src/core/files.cpp src/core/language.cpp src/core/library.cpp src/core/library_worker.cpp
 	src/core/navigation.cpp src/core/package.cpp src/core/saved_library.cpp src/core/search.cpp src/core/settings.cpp src/core/storage_check.cpp
 	src/core/text.cpp src/core/theme.cpp
-	src/core/xex.cpp src/services/ftp.cpp src/services/http.cpp)
+	src/core/xex.cpp src/services/ftp.cpp src/services/http.cpp src/services/updater.cpp)
 target_include_directories(core PUBLIC src)
 find_package(Threads REQUIRED)
-target_link_libraries(core PRIVATE cjson stb PUBLIC Threads::Threads)
+target_link_libraries(core PRIVATE cjson stb mbedcrypto PUBLIC Threads::Threads)
 target_compile_options(core PRIVATE ${warnings})
 
 set(IMGUI third_party/imgui-xenon)
@@ -28,10 +32,10 @@ add_library(imgui STATIC ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/img
 target_include_directories(imgui SYSTEM PUBLIC ${IMGUI})
 target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS IMGUI_DISABLE_DEMO_WINDOWS)
 
-file(GLOB assets CONFIGURE_DEPENDS assets/fonts/*.ttf lang/*.json)
+file(GLOB assets CONFIGURE_DEPENDS assets/fonts/*.ttf lang/*.json keys/*.pem)
 set_source_files_properties(src/ui/assets.S PROPERTIES OBJECT_DEPENDS "${assets}"
 	COMPILE_OPTIONS "-Wa,-I,${CMAKE_CURRENT_SOURCE_DIR}")
-add_library(ui STATIC src/ui/art.cpp src/ui/assets.S src/ui/canvas.cpp src/ui/files.cpp src/ui/finder.cpp
+add_library(ui STATIC src/ui/assets.S src/ui/canvas.cpp src/ui/files.cpp src/ui/finder.cpp
 	src/ui/interface.cpp src/ui/keyboard.cpp src/ui/layout.cpp src/ui/setup.cpp)
 target_link_libraries(ui PUBLIC core imgui)
 target_compile_options(ui PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${warnings}>)
@@ -44,13 +48,21 @@ if(XSDK)
 	add_subdirectory(third_party/open-avatar-lib avatar EXCLUDE_FROM_ALL)
 	target_compile_options(xsdk_avatar PRIVATE $<$<COMPILE_LANGUAGE:C>:-include${CMAKE_CURRENT_SOURCE_DIR}/src/platform/xbox/avatar_shim.h> -DXTREME360_AVATAR_LIBRARY)
 
+	# With mbedtls-xenon's own targets, which carry the configuration it's built with.
+	set(MBEDTLS_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/mbedtls-xenon/include" CACHE PATH "")
+	set(MBEDTLS_LIBRARY mbedtls CACHE STRING "")
+	set(MBEDX509_LIBRARY mbedx509 CACHE STRING "")
+	set(MBEDCRYPTO_LIBRARY mbedcrypto CACHE STRING "")
+	set(CURL_DISABLE_INSTALL ON CACHE BOOL "" FORCE)
+	add_subdirectory(third_party/curl-xenon curl EXCLUDE_FROM_ALL)
+
 	add_executable(probe src/probe/main.cpp src/platform/xbox/console.cpp src/platform/xbox/avatar_shim.c)
 	target_link_libraries(probe PRIVATE core imgui xsdk_avatar m)
 	target_compile_options(probe PRIVATE ${warnings})
 	xsdk_add_xex(probe TITLE_ID 0x58333650 NAME "Xtreme360 Probe" VERSION 0.0.1.0)
 
-	add_executable(xtreme360 src/app/main.cpp src/platform/xbox/console.cpp src/platform/xbox/avatar_shim.c)
-	target_link_libraries(xtreme360 PRIVATE ui xsdk_avatar m)
+	add_executable(xtreme360 src/app/main.cpp src/platform/xbox/console.cpp src/platform/xbox/https.cpp src/platform/xbox/avatar_shim.c)
+	target_link_libraries(xtreme360 PRIVATE ui xsdk_avatar CURL::libcurl mbedtls m)
 	target_compile_options(xtreme360 PRIVATE ${warnings})
 	target_compile_definitions(xtreme360 PRIVATE XTREME360_VERSION="${PROJECT_VERSION} beta" $<$<BOOL:${XTREME360_DEV}>:XTREME360_DEV>)
 	xsdk_add_xex(xtreme360 TITLE_ID 0x58333630 NAME "Xtreme360" VERSION ${PROJECT_VERSION}.0)
@@ -71,13 +83,13 @@ if(XSDK)
 else()
 	enable_testing()
 	add_executable(test_core tests/test_core.cpp)
-	target_link_libraries(test_core PRIVATE core)
+	target_link_libraries(test_core PRIVATE core mbedcrypto)
 	target_compile_options(test_core PRIVATE ${warnings} -fsanitize=address,undefined)
 	target_compile_options(core PRIVATE -fsanitize=address,undefined)
 	target_link_options(test_core PRIVATE -fsanitize=address,undefined)
 	add_test(NAME core COMMAND test_core "${CMAKE_CURRENT_SOURCE_DIR}/lang" "${CMAKE_CURRENT_SOURCE_DIR}/assets/test/game.png")
 	target_compile_options(ui PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fsanitize=address,undefined>)
-	add_executable(ui_preview tests/ui_preview.cpp)
+	add_executable(ui_preview tests/ui_preview.cpp tests/demo_art.cpp)
 	target_link_libraries(ui_preview PRIVATE ui)
 	target_compile_options(ui_preview PRIVATE ${warnings} -O2 -fsanitize=address,undefined)
 	target_link_options(ui_preview PRIVATE -fsanitize=address,undefined)

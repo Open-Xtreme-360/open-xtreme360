@@ -6,7 +6,7 @@
 
 namespace x360 {
 
-// A drawn cover for a game that has none: always the same one for the same game. Each is drawn at its first use.
+// A cover for each of the made-up games, always the same one for the same seed. Each is drawn at its first use.
 ImTextureRef drawn_cover(uint32_t seed);
 
 } // namespace x360

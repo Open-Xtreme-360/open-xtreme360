@@ -6,6 +6,8 @@
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
+#include <map>
+#include <string>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <utility>
@@ -122,8 +124,9 @@ std::vector<Storage> list_storage()
 	return found;
 }
 
-std::optional<Space> read_space(const char *root)
+std::optional<Space> read_space(const char *root, bool *unreadable)
 {
+	constexpr auto UNRECOGNIZED_VOLUME = static_cast<NTSTATUS>(0xC000014F);
 	constexpr uint32_t CASE_INSENSITIVE = 0x40;
 	const ANSI_STRING name = ansi(root);
 	OBJECT_ATTRIBUTES attributes = {};
@@ -131,8 +134,15 @@ std::optional<Space> read_space(const char *root)
 	attributes.attributes = CASE_INSENSITIVE;
 	IO_STATUS_BLOCK io_status;
 	HANDLE handle = 0;
-	if (!NT_SUCCESS(NtCreateFile(&handle, GENERIC_READ | SYNCHRONIZE, &attributes, &io_status, nullptr, FILE_ATTRIBUTE_NORMAL,
-			FILE_SHARE_READ | FILE_SHARE_WRITE, FILE_OPEN, FILE_SYNCHRONOUS_IO_NONALERT)))
+	const NTSTATUS opened = NtCreateFile(&handle, GENERIC_READ | SYNCHRONIZE, &attributes, &io_status, nullptr, FILE_ATTRIBUTE_NORMAL,
+		FILE_SHARE_READ | FILE_SHARE_WRITE, FILE_OPEN, FILE_SYNCHRONOUS_IO_NONALERT);
+	if (unreadable) {
+		*unreadable = opened == UNRECOGNIZED_VOLUME;
+		static std::map<std::string, NTSTATUS> last;
+		if (const auto [at, is_new] = last.try_emplace(root, opened); is_new || std::exchange(at->second, opened) != opened)
+			xsdk_log_write("drive: %s: 0x%08X", root, static_cast<unsigned>(opened));
+	}
+	if (!NT_SUCCESS(opened))
 		return std::nullopt;
 	FILE_FS_SIZE_INFORMATION size = {};
 	const NTSTATUS status = NtQueryVolumeInformationFile(handle, &io_status, &size, sizeof size, FILE_FS_SIZE_INFORMATION_CLASS);

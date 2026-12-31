@@ -9,7 +9,14 @@
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <map>
 #include <vector>
+
+#include <mbedtls/ctr_drbg.h>
+#include <mbedtls/ecp.h>
+#include <mbedtls/entropy.h>
+#include <mbedtls/pk.h>
+#include <mbedtls/sha256.h>
 
 #include "core/cover.h"
 #include "core/file.h"
@@ -26,6 +33,7 @@
 #include "core/theme.h"
 #include "core/xex.h"
 #include "services/ftp.h"
+#include "services/updater.h"
 
 using namespace x360;
 namespace fs = std::filesystem;
@@ -691,7 +699,7 @@ void test_cover(const std::string &png)
 	fs::current_path(root);
 	Game rally = { .title_id = 0x45410830, .name = "Rally", .path = "Rally/default.xex" };
 	const auto load = [&] {
-		CoverLoader loader("covers", nullptr, { "" });
+		CoverLoader loader("covers", nullptr, { {}, "" });
 		loader.want(rally);
 		std::optional<Cover> got;
 		while (!(got = loader.take()))
@@ -733,7 +741,7 @@ void test_cover(const std::string &png)
 		}
 	});
 	const auto load_online = [&](Art art, size_t answers) {
-		CoverLoader loader("covers", nullptr, { "127.0.0.1", ntohs(address.sin_port) });
+		CoverLoader loader("covers", nullptr, { {}, "127.0.0.1", ntohs(address.sin_port) });
 		loader.go_online();
 		loader.want(rally, art);
 		size_t levels = 0;
@@ -751,10 +759,163 @@ void test_cover(const std::string &png)
 	close(server);
 	CHECK(asked.size() == 3 && asked[0].starts_with("GET /content/images/66acd000-77fe-1000-9115-d80245410830/1033/boxartlg.jpg HTTP/1.0\r\n"));
 
+	// XboxUnity comes first; while it can't be reached, having none elsewhere isn't the last word.
+	fs::remove_all("covers");
+	bool unity_there = false;
+	std::vector<std::string> urls;
+	const auto load_unity = [&] {
+		CoverLoader loader("covers", nullptr, { [&](const Get &get) {
+			urls.push_back(get.url);
+			return !unity_there ? HttpAnswer{} : HttpAnswer{ 200, get.url.ends_with(".jpg") ? file : "{\"Covers\":[{\"CoverID\":\"7\"}]}" };
+		}, "127.0.0.1", 1 });
+		loader.go_online();
+		loader.want(rally);
+		std::optional<Cover> got;
+		for (int answers = 0; answers < 2; answers += got ? 1 : 0) {
+			got = loader.take();
+			std::this_thread::yield();
+			if (got && answers == 1)
+				return got->levels.size();
+		}
+		return size_t{ 0 };
+	};
+	CHECK(load_unity() == 0 && !fs::exists("covers/45410830.web"));
+	unity_there = true;
+	urls.clear();
+	CHECK(load_unity() == 5 && fs::exists("covers/45410830.web"));
+	CHECK(urls.size() == 2 && urls[1] == "https://assets.xboxunity.net/web/Covers/45410830/7/Cover.jpg");
+
 	rally.title_id = 0xFFFE07D1;
 	CHECK(cover_name(rally).starts_with("app-"));
 	fs::current_path(before);
 	fs::remove_all(root);
+}
+
+// A key made for the test, in the place of the one that signs releases.
+struct TestKey {
+	mbedtls_entropy_context entropy;
+	mbedtls_ctr_drbg_context random;
+	mbedtls_pk_context key;
+	std::string pem;
+	TestKey()
+	{
+		mbedtls_entropy_init(&entropy);
+		mbedtls_ctr_drbg_init(&random);
+		mbedtls_pk_init(&key);
+		unsigned char text[512];
+		CHECK(mbedtls_ctr_drbg_seed(&random, mbedtls_entropy_func, &entropy, nullptr, 0) == 0);
+		CHECK(mbedtls_pk_setup(&key, mbedtls_pk_info_from_type(MBEDTLS_PK_ECKEY)) == 0);
+		CHECK(mbedtls_ecp_gen_key(MBEDTLS_ECP_DP_SECP256R1, mbedtls_pk_ec(key), mbedtls_ctr_drbg_random, &random) == 0);
+		CHECK(mbedtls_pk_write_pubkey_pem(&key, text, sizeof text) == 0);
+		pem = reinterpret_cast<const char *>(text);
+	}
+	~TestKey()
+	{
+		mbedtls_pk_free(&key);
+		mbedtls_ctr_drbg_free(&random);
+		mbedtls_entropy_free(&entropy);
+	}
+	std::string sign(const std::string &text)
+	{
+		unsigned char hash[32], signature[MBEDTLS_PK_SIGNATURE_MAX_SIZE];
+		size_t size = 0;
+		CHECK(mbedtls_sha256(reinterpret_cast<const unsigned char *>(text.data()), text.size(), hash, 0) == 0);
+		CHECK(mbedtls_pk_sign(&key, MBEDTLS_MD_SHA256, hash, sizeof hash, signature, sizeof signature, &size, mbedtls_ctr_drbg_random, &random) == 0);
+		return { reinterpret_cast<const char *>(signature), size };
+	}
+};
+
+static void test_updater()
+{
+	CHECK(parse_version("0.0.1 beta") == (Version{ 0, 0, 1 }) && parse_version("v1.12.3-beta") == (Version{ 1, 12, 3 }));
+	CHECK(!parse_version("") && !parse_version("1.2") && !parse_version("1..2") && !parse_version("1.-2.3") && !parse_version("99999999999.0.0"));
+	CHECK(!newest_release("") && !newest_release("{}") && !newest_release("[]") && !newest_release("[{\"tag_name\":\"v9.0.0\"}]"));
+	CHECK(sha256("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+
+	const fs::path before = fs::current_path(), root = fs::temp_directory_path() / "xtreme360-updater-test";
+	fs::remove_all(root);
+	fs::create_directories(root);
+	fs::current_path(root);
+	TestKey key, other;
+	const std::string program = "XEX2 the new one", old = "XEX2 the old one";
+	const auto describe = [&](const std::string &version, const std::string &app = "xtreme360") {
+		return "{\"app\":\"" + app + "\",\"version\":\"" + version + "\",\"file\":\"Xtreme360.xex\",\"size\":" + std::to_string(program.size())
+			+ ",\"sha256\":\"" + sha256(program) + "\"}";
+	};
+	const auto release = [](const std::string &tag, const std::string &folder) {
+		std::string files;
+		for (const char *const name : { "update.json", "update.json.sig", "Xtreme360.xex" })
+			files += (files.empty() ? "" : ",") + ("{\"name\":\"" + std::string(name) + "\",\"browser_download_url\":\"" + folder + name + "\"}");
+		return "{\"tag_name\":\"" + tag + "\",\"assets\":[" + files + "]}";
+	};
+	std::map<std::string, std::string> site;
+	// Looks, installs if there's something to, and says how it ended.
+	const auto run = [&](const std::string &running) {
+		std::ofstream("default.xex", std::ios::binary) << old;
+		fs::remove("previous.xex");
+		Updater updater({ running, "list", key.pem, "default.xex", "previous.xex", [&](const Get &get) {
+			const auto file = site.find(get.url);
+			if (file == site.end() || file->second.size() > get.bytes_max)
+				return HttpAnswer{};
+			if (get.received)
+				*get.received = file->second.size();
+			return HttpAnswer{ 200, file->second };
+		} });
+		const auto wait = [&] {
+			while (updater.status().state == UpdateStatus::Checking || updater.status().state == UpdateStatus::Downloading)
+				std::this_thread::yield();
+		};
+		updater.install(); // nothing to install yet
+		CHECK(updater.status().state == UpdateStatus::Idle);
+		updater.check();
+		wait();
+		CHECK(load_file("default.xex", 100) == old);
+		if (updater.status().state == UpdateStatus::Available) {
+			updater.install();
+			wait();
+		}
+		return updater.status();
+	};
+	const auto refused = [&](const std::string &running, UpdateStatus::Error error) {
+		const UpdateStatus status = run(running);
+		return status.state == UpdateStatus::Failed && status.error == error && load_file("default.xex", 100) == old;
+	};
+	const auto publish = [&](const std::string &description, const std::string &signature) {
+		site = { { "list", "[" + release("v0.0.1-beta", "a/") + "," + release("v0.0.3-beta", "c/") + "," + release("v0.0.2-beta", "b/")
+			+ ",{\"tag_name\":\"v0.0.4\",\"assets\":[]}]" }, { "c/update.json", description }, { "c/update.json.sig", signature }, { "c/Xtreme360.xex", program } };
+	};
+	CHECK(refused("0.0.1 beta", UpdateStatus::Network));
+	const std::string good = describe("0.0.3");
+	publish(good, key.sign(good));
+	const UpdateStatus done = run("0.0.2 beta");
+	CHECK(done.state == UpdateStatus::Installed && done.version == "0.0.3" && load_file("default.xex", 100) == program && load_file("previous.xex", 100) == old);
+	CHECK(run("0.0.3 beta").state == UpdateStatus::Current && run("0.1.0").state == UpdateStatus::Current && load_file("default.xex", 100) == old);
+	site["c/Xtreme360.xex"][5] ^= 1;
+	CHECK(refused("0.0.1", UpdateStatus::Untrusted) && !fs::exists("previous.xex"));
+	site["c/Xtreme360.xex"] = program.substr(1);
+	CHECK(refused("0.0.1", UpdateStatus::Untrusted));
+	site.erase("c/Xtreme360.xex");
+	CHECK(refused("0.0.1", UpdateStatus::Network));
+	publish(good, other.sign(good));
+	CHECK(refused("0.0.1", UpdateStatus::Untrusted));
+	publish(good, "");
+	CHECK(refused("0.0.1", UpdateStatus::Untrusted));
+	publish(good + " ", key.sign(good));
+	CHECK(refused("0.0.1", UpdateStatus::Untrusted));
+	// An old version, or something else, under a new release's name.
+	for (const std::string &wrong : { describe("0.0.2"), describe("0.0.3", "other"), std::string("{}"), std::string("no") }) {
+		publish(wrong, key.sign(wrong));
+		CHECK(refused("0.0.1", UpdateStatus::Untrusted));
+	}
+	fs::current_path(before);
+	fs::remove_all(root);
+}
+
+static void test_best_cover()
+{
+	CHECK(best_cover("").empty() && best_cover("{\"Covers\":[]}").empty() && best_cover("{\"Covers\":[{\"CoverID\":\"../1\"}]}").empty());
+	CHECK(best_cover("{\"Covers\":[{\"CoverID\":\"1\",\"Rating\":\"5\",\"Official\":\"0\"},{\"CoverID\":\"2\",\"Rating\":\"3\",\"Official\":\"1\"},"
+		"{\"CoverID\":\"3\",\"Rating\":\"4\",\"Official\":\"1\"},{\"CoverID\":\"4\"}]}") == "3");
 }
 
 int main(int argc, char **argv)
@@ -770,6 +931,8 @@ int main(int argc, char **argv)
 	test_library_worker();
 	test_bad_memory();
 	test_navigation();
+	test_updater();
+	test_best_cover();
 	test_ftp_account();
 	test_theme();
 	test_language();

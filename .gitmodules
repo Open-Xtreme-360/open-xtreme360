@@ -8,3 +8,9 @@
 [submodule "third_party/open-avatar-lib"]
 	path = third_party/open-avatar-lib
 	url = https://github.com/F4b1-/open-avatar-lib.git
+[submodule "third_party/curl-xenon"]
+	path = third_party/curl-xenon
+	url = https://github.com/xenosworks/curl-xenon.git
+[submodule "third_party/mbedtls-xenon"]
+	path = third_party/mbedtls-xenon
+	url = https://github.com/xenosworks/mbedtls-xenon.git

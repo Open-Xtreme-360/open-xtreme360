@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "core/navigation.h"
+#include "demo_art.h"
 #include "ui/assets.h"
 #include "ui/interface.h"
 
@@ -140,7 +141,7 @@ static std::vector<Game> make_library(size_t games, size_t apps)
 		game.title_id = static_cast<uint32_t>(i * 7919);
 		game.last_played = i < 5 ? 1798750000 - static_cast<int64_t>(i) * 40000 : 0;
 		game.play_minutes = i < 5 ? static_cast<uint32_t>(1100 - i * 260) : 0;
-		game.size_bytes = i % 4 == 3 ? 0 : 6'200'000'000 - i * 311'000'000;
+		game.size_bytes = i % 4 == 3 ? 0 : 6'200'000'000 - i % 19 * 311'000'000;
 		game.favorite = i % 5 == 1;
 		game.kind = static_cast<GameKind>(i % 3);
 		library.push_back(game);
@@ -164,12 +165,16 @@ int main(int argc, char **argv)
 	status.heat = Heat{ 58.4f, 55.1f, 49 };
 	status.memory_total = 512u << 20;
 	status.memory_used = 214u << 20;
-	status.version = "0.0.1 beta";
+	status.version = "0.0.2 beta";
 	status.ftp_address = "192.168.0.10";
 	status.ftp_user = "xtreme";
 	status.ftp_password = "12345678";
+	bool covers = true;
+	status.art = [&](const Game &game, Art art) {
+		return covers && art == Art::Cover ? std::optional(drawn_cover(game.title_id / 7919)) : std::nullopt;
+	};
 	status.pads = { { .name = "Xbox 360", .buttons = BUTTON_A, .left_x = 20000 } };
-	const std::vector<Drive> drives = {
+	std::vector<Drive> drives = {
 		{ Drive::Internal, 0, "xtmu:/", 3'400'000'000, 3'200'000'000 },
 		{ Drive::HardDrive, 0, "hdd:/", 500'000'000'000, 412'000'000'000 },
 		{ Drive::Usb, 1, "usb0:/", 32'000'000'000, 2'100'000'000 },
@@ -190,12 +195,14 @@ int main(int argc, char **argv)
 			interface.set_found(request.find, std::move(found));
 		}
 	};
+	UpdateStatus shown_update;
 	const auto shot = [&](const char *name, size_t games, size_t apps, std::initializer_list<uint16_t> presses, int width, Theme theme = {}, Settings settings = {}) {
 		if (argc > 2 && std::none_of(argv + 2, argv + argc, [&](const char *wanted) { return std::string_view(wanted) == name; }))
 			return;
 		Interface interface(theme, languages(), "pt-BR", settings);
 		interface.set_drives(drives);
 		interface.set_library(make_library(games, apps));
+		interface.set_update(shown_update);
 		Picture picture{ width, width * 9 / 16 };
 		for (const uint16_t press : presses) {
 			answer(interface, interface.update(press));
@@ -232,12 +239,15 @@ int main(int argc, char **argv)
 	shot("menu", 14, 5, { BUTTON_BACK, DOWN }, 1280);
 	shot("delete", 14, 5, { RB, BUTTON_Y, DOWN, DOWN, A }, 1280);
 	shot("files", 14, 3, { RB, RB, RB, DOWN, DOWN, RIGHT, DOWN }, 1280);
+	drives.push_back({ Drive::Usb, 2, "usb1:/", 0, 0, true });
+	shot("files-unreadable", 14, 3, { RB, RB, RB, DOWN, DOWN, DOWN }, 1280);
+	drives.pop_back();
 	shot("files-hdd", 14, 3, { RB, RB, RB, DOWN, RIGHT }, 1280);
 	shot("folders", 14, 3, { RB, RB, RB, DOWN, A, RIGHT, A, DOWN }, 1280, {}, { .files_by_folder = true });
 	shot("file-actions", 14, 3, { RB, RB, RB, DOWN, DOWN, A, DOWN, BUTTON_Y }, 1280, {}, { .files_by_folder = true });
 	shot("rename", 14, 3, { RB, RB, RB, DOWN, DOWN, A, DOWN, BUTTON_Y, DOWN, DOWN, A, A }, 1280, {}, { .files_by_folder = true });
 	shot("controllers", 14, 3, { LB, LB }, 1280);
-	shot("pad-test", 14, 3, { LB, LB, A, RB, DOWN }, 1280);
+	shot("pad-test", 14, 3, { LB, LB, A, RB, DOWN, BUTTON_LEFT }, 1280);
 	shot("look", 14, 3, { LB, LB, DOWN, A, DOWN }, 1280);
 	shot("picker", 14, 3, { LB, LB, DOWN, A, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, A, RB, RB, RB, RB, RB, RB, RB, RB }, 1280);
 	shot("picker-ground", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT, RIGHT, RIGHT, RIGHT, A }, 1280);
@@ -247,6 +257,22 @@ int main(int argc, char **argv)
 	status.bad_memory = true;
 	shot("system-bad", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN }, 1280);
 	status.bad_memory = false;
+	const auto shot_update = [&](const char *name, UpdateStatus update, std::initializer_list<uint16_t> presses) {
+		shown_update = update;
+		shot(name, 14, 3, presses, 1280);
+		shown_update = {};
+	};
+	shot_update("update", { UpdateStatus::Available, UpdateStatus::None, "0.0.3", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN, A });
+	shot_update("update-ready", { UpdateStatus::Available, UpdateStatus::None, "0.0.3", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN });
+	shot_update("update-on", { UpdateStatus::Downloading, UpdateStatus::None, "0.0.3", 42 }, { LB, LB, DOWN, DOWN, DOWN, DOWN });
+	shot_update("update-refused", { UpdateStatus::Failed, UpdateStatus::Untrusted, "", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN });
+	covers = false;
+	shot("home-bare", 14, 3, {}, 1280);
+	shot("games-bare", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT }, 1280);
+	shot("mosaic-bare", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT }, 1280, {}, { .layout = Layout::Mosaic });
+	shot("showcase-bare", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT }, 1280, {}, { .layout = Layout::Showcase });
+	shot("list-bare", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_DOWN }, 1280, {}, { .layout = Layout::List });
+	covers = true;
 	shot("search", 14, 3, { LB }, 1280);
 	shot("search-typed", 14, 3, { LB, DOWN, DOWN, DOWN, A, BUTTON_UP, RIGHT, RIGHT, A }, 1920);
 

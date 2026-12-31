@@ -239,5 +239,21 @@
 	"pad_test_note": "Aperte A ou direita para testar os botões.",
 	"game_cover": "Trocar capa",
 	"cover_automatic": "Automática",
-	"cover_none": "Nenhuma imagem. Coloque um .jpg ou .png na raiz do pendrive."
+	"cover_none": "Nenhuma imagem. Coloque um .jpg ou .png na raiz do pendrive.",
+	"option_update_check": "Procurar atualização ao abrir",
+	"update_look": "Procurar atualização",
+	"update_now": "Atualizar",
+	"update_looking": "Procurando atualização…",
+	"update_found": "A versão {0} está disponível em Ajustes > Sistema.",
+	"update_title": "Atualizar para a versão {0}",
+	"update_note": "O launcher baixa a versão nova e abre de novo. A atual fica guardada.",
+	"update_downloading": "Baixando a versão {0}: {1}%",
+	"update_opening": "Abrindo a versão {0}…",
+	"update_no_network": "O GitHub não respondeu. Confira a rede e tente de novo.",
+	"update_bad_clock": "Acerte a data e a hora do Xbox e tente de novo.",
+	"update_untrusted": "Atualização recusada: o arquivo não é o original.",
+	"update_not_saved": "Não deu para gravar a atualização. Nada mudou.",
+	"drive_unreadable": "Formato não aceito",
+	"drive_unreadable_title": "O Xbox não lê este pendrive",
+	"drive_unreadable_note": "No computador, formate em FAT32. Isso apaga o que está nele."
 }

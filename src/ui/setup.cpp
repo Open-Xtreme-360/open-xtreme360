@@ -102,6 +102,13 @@ void Interface::update_setup(uint16_t pressed, Request &request)
 		request.check_memory = true;
 		return;
 	}
+	if (section_ == System && pressed & BUTTON_A) {
+		if (update_.state == UpdateStatus::Available)
+			ask(texts_.get("update_title", { update_.version }), texts_.get("update_note"), texts_.get("update_now"), [](Request &r) { r.install_update = true; });
+		else
+			request.check_update = true;
+		return;
+	}
 	if (!inside_)
 		return;
 	if (pressed & BUTTON_B) {
@@ -539,6 +546,20 @@ void Interface::draw_network(Canvas &canvas, const Status &status) const
 	row(511, "ftp_password", status.ftp_password, inside_ && network_line_ == 1);
 }
 
+std::string Interface::version_text(const std::string &running) const
+{
+	constexpr const char *ERRORS[] = { "", "update_no_network", "update_bad_clock", "update_untrusted", "update_not_saved" };
+	switch (update_.state) {
+	case UpdateStatus::Checking: return texts_.get("system_version", { running }) + ". " + texts_.get("update_looking");
+	case UpdateStatus::Current: return texts_.get("system_up_to_date", { running });
+	case UpdateStatus::Available: return texts_.get("system_update_available", { running, update_.version });
+	case UpdateStatus::Downloading: return texts_.get("update_downloading", { update_.version, std::to_string(update_.percent) });
+	case UpdateStatus::Installed: return texts_.get("update_opening", { update_.version });
+	case UpdateStatus::Failed: return texts_.get(ERRORS[update_.error]);
+	default: return texts_.get("system_version", { running });
+	}
+}
+
 void Interface::draw_system(Canvas &canvas, const Status &status) const
 {
 	const bool bad = status.bad_memory;
@@ -587,7 +608,7 @@ void Interface::draw_system(Canvas &canvas, const Status &status) const
 		// Yellow warns that it's filling up.
 		meter(canvas, { x, y + 20, width, 12 }, list[i].share, list[i].bad ? WARM : list[i].share >= 0.9f ? STAR : theme_.accent);
 	}
-	canvas.text(Font::Text, 20, INSIDE, 578, INK, texts_.get("system_version", { status.version }));
+	canvas.text(Font::Text, 20, INSIDE, 578, INK, version_text(status.version));
 	if (status.checking_memory)
 		canvas.text(Font::Text, 20, RIGHT - 32, 578, DIM, texts_.get("system_checking"), Align::Right);
 }

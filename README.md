@@ -4,7 +4,7 @@ Launcher livre para Xbox 360 com RGH ou JTAG: simples, rápido e personalizável
 
 ![Tela de início do Xtreme360](docs/screens/home.png)
 
-**Primeira versão beta, a 0.0.1.** Testada em um só console, então pode ter erros.
+**Em beta.** Testado em um só console, então pode ter erros.
 
 - **[Baixar](https://github.com/msntsroot/xtreme360/releases)**
 - **[Guia de instalação](docs/instalar.md)**, com pendrive ou com o Aurora
@@ -15,6 +15,7 @@ Launcher livre para Xbox 360 com RGH ou JTAG: simples, rápido e personalizável
 - Capa e fundo de cada jogo, baixados pelo launcher ou escolhidos por você
 - Copiar, mover, renomear e excluir entre HD, memória interna e USB, com as pastas do sistema protegidas
 - Servidor FTP, desligado por padrão
+- Atualização pelo próprio launcher, com assinatura conferida (a partir da 0.0.2)
 - Pesquisa em jogos, apps e opções
 - Cores, cantos, sombra e fundo ajustáveis, em um arquivo de tema que dá para compartilhar
 - Temperaturas, memória e espaço, com aviso se a memória interna estiver com defeito
@@ -24,7 +25,6 @@ Launcher livre para Xbox 360 com RGH ou JTAG: simples, rápido e personalizável
 
 ## O que falta para a v1
 
-- Atualização pelo próprio launcher, com assinatura conferida
 - Controles Xbox One/Series, GameSir e genéricos por USB, com detecção automática e mapeador
 - Tempo de jogo
 
@@ -44,6 +44,7 @@ Desenhadas pelo próprio launcher, com jogos de demonstração.
 | ![Teste do controle](docs/screens/pad-test.png)<br>Teste do controle | ![Aparência](docs/screens/look.png)<br>Aparência |
 | ![Cor própria](docs/screens/picker.png)<br>Cor própria | ![Um tema feito nela](docs/screens/theme.png)<br>Um tema feito nela |
 | ![Idioma, muda na hora](docs/screens/language.png)<br>Idioma, muda na hora | ![Rede e FTP](docs/screens/network.png)<br>Rede e FTP |
+| ![Atualização](docs/screens/update.png)<br>Atualização | ![Formato não aceito](docs/screens/files-unreadable.png)<br>Pendrive que o Xbox não lê |
 | ![Sistema](docs/screens/system.png)<br>Sistema | ![Aviso de memória com defeito](docs/screens/system-bad.png)<br>Aviso de memória com defeito |
 | ![Pesquisa em tudo](docs/screens/search-typed.png)<br>Pesquisa em tudo | ![Menu, no BACK](docs/screens/menu.png)<br>Menu, no BACK |
 
@@ -92,6 +93,7 @@ Commits e pull requests em inglês, no padrão [Conventional Commits](https://ww
 | `plugin` | Plugin que continua ativo durante os jogos |
 | `tests` | Testes do `core` |
 | `tools` | Scripts de compilação, teste e pacote |
+| `keys` | Chave pública que confere as atualizações |
 | `docs` | Guias de instalação e imagens das telas |
 
 ## Licença
@@ -102,8 +104,8 @@ Projeto independente, sem vínculo com a Microsoft. Xbox é marca registrada da 
 
 ---
 
-**English:** a free, open source launcher for RGH/JTAG Xbox 360 consoles, built with the open xsdk toolchain. Version 0.0.1 is
-the first beta, tested on a single console: [download](https://github.com/msntsroot/xtreme360/releases),
+**English:** a free, open source launcher for RGH/JTAG Xbox 360 consoles, built with the open xsdk toolchain. It's in beta,
+tested on a single console: [download](https://github.com/msntsroot/xtreme360/releases),
 [installation guide](docs/install.md).
 
 **Translating:** copy `lang/en.json` to your language's code, such as `lang/es.json`, translate the text on the right,
