@@ -1,0 +1,7 @@
+/build*/
+/local/
+*.xex
+*.elf
+*.log
+*.pem
+!*.pub.pem
