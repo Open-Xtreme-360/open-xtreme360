@@ -14,10 +14,21 @@ index 0e307d0..4721070 100644
  	XSDK_DISPLAY_KERNEL,
  } XsdkDisplayMode;
 diff --git a/src/display.c b/src/display.c
-index 2c81e3f..ca8ee24 100644
+index 2c81e3f..ed3e8d4 100644
 --- a/src/display.c
 +++ b/src/display.c
-@@ -51,6 +51,8 @@ enum {
+@@ -40,6 +40,10 @@ enum {
+ 	AVIVO_D1SCL_UPDATE = 0x1973,
+ 	// The viewport's width over 4, less one (libxenon:drivers/xenos/xenos.c:390, 397).
+ 	UNKNOWN_197A = 0x197A,
++	// The line, in the viewport's own, whose interrupt has the kernel give its threads of priority 2 to 9 a slice of
++	// hardware threads 2 to 5, the only time they get under a title: the line and the next, high (kernel 17559,
++	// 0x800D0468 and 0x80074E58).
++	D1MODE_VLINE_START_END = 0x194E,
+ };
+ 
+ enum {
+@@ -51,10 +55,14 @@ enum {
  	LUT_ALL_CHANNELS = 7,
  	WIDTH_720P = 1280,
  	HEIGHT_720P = 720,
@@ -26,8 +37,26 @@ index 2c81e3f..ca8ee24 100644
  	SCALE_ONE_LOG2 = 24,
  	// 2 taps each way through the built-in filter, the only setting that scaled whole (docs/HARDWARE.md).
  	TWO_TAPS = 0x101,
-@@ -92,9 +94,10 @@ static const uint32_t scaler_registers[SCALER_REGISTERS] = { AVIVO_D1SCL_SCALER_
- 	UNKNOWN_1972 };
+ 	TAPS = 2,
++	// How far above the viewport's end the kernel has the slice line, in hundredths of its height.
++	SLICE_LINE_PERCENT = 6,
+ 	BUILT_IN_FILTER = 0x100,
+ 	// Holds the scaler's registers until it's released (xf86-video-radeonhd:src/rhd_regs.h:412-413).
+ 	SCALER_UPDATE_LOCK = 0x10000,
+@@ -81,6 +89,7 @@ enum {
+ 	VERTICAL_FILTER,
+ 	VERTICAL_SCALE,
+ 	VERTICAL_PHASE,
++	SLICE_LINE,
+ 	SCALER_REGISTERS,
+ };
+ 
+@@ -89,12 +98,13 @@ _Static_assert((int)SCALER_REGISTERS == (int)DISPLAY_SCALER_REGISTERS, "DisplayS
+ // The registers the scaling probes wrote and put back, which gave the display back to XAM (docs/HARDWARE.md).
+ static const uint32_t scaler_registers[SCALER_REGISTERS] = { AVIVO_D1SCL_SCALER_ENABLE, AVIVO_D1SCL_SCALER_TAP_CONTROL,
+ 	AVIVO_D1MODE_VIEWPORT_SIZE, UNKNOWN_197A, UNKNOWN_196C, UNKNOWN_196D, UNKNOWN_196E, UNKNOWN_1970, UNKNOWN_1971,
+-	UNKNOWN_1972 };
++	UNKNOWN_1972, D1MODE_VLINE_START_END };
  
  static bool is_open;
 +static uint32_t mode_width;
@@ -38,24 +67,14 @@ index 2c81e3f..ca8ee24 100644
  static bool scaling;
  // Set where the screen is 4:3, or the title forced it, for xsdk_present to letterbox its frames.
  static bool letterboxed;
-@@ -137,12 +140,13 @@ static uint32_t phase(uint32_t scale_8_24)
- }
- 
- // The scaler filling the output with width by height, or showing it 1:1 with the scaler off as libxenon does
--// (xenos.c:381-417).
-+// (xenos.c:381-417). A 1920x1080 title keeps it on at 1:1, so that XAM's surface, which is always scaled, doesn't turn
-+// it on in the middle of a frame's flip.
- static void plan_values(uint32_t width, uint32_t height, uint32_t *values)
- {
- 	const uint32_t horizontal = scale(width, output_width);
- 	const uint32_t vertical = scale(height, output_height);
--	values[SCALER_ENABLE] = horizontal != 1u << SCALE_ONE_LOG2 || vertical != 1u << SCALE_ONE_LOG2;
-+	values[SCALER_ENABLE] = horizontal != 1u << SCALE_ONE_LOG2 || vertical != 1u << SCALE_ONE_LOG2 || mode_width == WIDTH_1080P;
- 	values[SCALER_TAP_CONTROL] = TWO_TAPS;
- 	values[VIEWPORT_SIZE] = width << 16 | height;
- 	values[VIEWPORT_WIDTH_QUARTER] = width / 4 - 1;
-@@ -154,8 +158,8 @@ static void plan_values(uint32_t width, uint32_t height, uint32_t *values)
+@@ -152,10 +162,14 @@ static void plan_values(uint32_t width, uint32_t height, uint32_t *values)
+ 	values[VERTICAL_FILTER] = old_scaler[VERTICAL_FILTER] | BUILT_IN_FILTER;
+ 	values[VERTICAL_SCALE] = vertical;
  	values[VERTICAL_PHASE] = phase(vertical);
++	// The kernel's is for the viewport it set. Past the end of a shorter one, as XAM's 480 lines can be, it never comes,
++	// and the Guide's threads stop with it.
++	const uint32_t line = (height - height * SLICE_LINE_PERCENT / 100) & ~1u;
++	values[SLICE_LINE] = (line + 1) << 16 | line;
  }
  
 -// Plans 1280x720 filling the output.
@@ -65,7 +84,12 @@ index 2c81e3f..ca8ee24 100644
  {
  	VIDEO_MODE video;
  	VdQueryVideoMode(&video);
-@@ -169,8 +173,12 @@ static bool plan_scaler(void)
+@@ -166,11 +180,17 @@ static bool plan_scaler(void)
+ 	}
+ 	for (uint32_t i = 0; i < SCALER_REGISTERS; i++)
+ 		old_scaler[i] = gpu_registers[scaler_registers[i]];
++	xsdk_log_write("display: the kernel's slice line is %u of %u", (unsigned)(old_scaler[SLICE_LINE] & 0xFFFF),
++		(unsigned)(old_scaler[VIEWPORT_SIZE] & 0xFFFF));
  	output_width = video.display_width;
  	output_height = video.display_height;
  	letterboxed = !video.is_widescreen || letterbox_forced;
@@ -80,7 +104,7 @@ index 2c81e3f..ca8ee24 100644
  		(unsigned)video.display_width, (unsigned)video.display_height);
  	if (letterboxed)
  		xsdk_log_write("display: xsdk_present letterboxes its frames, as %s",
-@@ -229,11 +237,14 @@ NTSTATUS xsdk_display_open(XsdkDisplayMode mode, uint32_t *width, uint32_t *heig
+@@ -229,11 +249,14 @@ NTSTATUS xsdk_display_open(XsdkDisplayMode mode, uint32_t *width, uint32_t *heig
  		.x_end = gpu_registers[D1GRPH_X_END],
  		.y_end = gpu_registers[D1GRPH_Y_END],
  	};
@@ -99,7 +123,7 @@ index 2c81e3f..ca8ee24 100644
  	is_open = true;
  	return STATUS_SUCCESS;
  }
-@@ -303,7 +314,7 @@ NTSTATUS xsdk_display_show(uint32_t address, uint32_t pitch_pixels)
+@@ -303,7 +326,7 @@ NTSTATUS xsdk_display_show(uint32_t address, uint32_t pitch_pixels)
  	const Surface surface = { .address = address, .pitch = pitch_pixels, .x_end = pitch_pixels, .y_end = mode_height };
  	if (!scaling)
  		return apply(&surface);
@@ -108,3 +132,16 @@ index 2c81e3f..ca8ee24 100644
  	memcpy(size.scaler, new_scaler, sizeof size.scaler);
  	return xsdk_display_show_sized(address, &size);
  }
+diff --git a/src/gpu_private.h b/src/gpu_private.h
+index f2bf7e1..4f4616f 100644
+--- a/src/gpu_private.h
++++ b/src/gpu_private.h
+@@ -303,7 +303,7 @@ void xsdk_gpu_resolve_band(uint32_t target, const XsdkTexture *texture, const fl
+ void xsdk_display_flip(uint32_t address);
+ 
+ enum {
+-	DISPLAY_SCALER_REGISTERS = 10,
++	DISPLAY_SCALER_REGISTERS = 11,
+ };
+ 
+ // A surface's size and the scaler that fills the output with it, planned outside the vblank callback.
