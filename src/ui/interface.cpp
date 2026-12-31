@@ -171,6 +171,9 @@ std::vector<Interface::Tile> Interface::home_tiles() const
 	std::vector<Tile> tiles;
 	for (size_t i = 0; i < recent_.size(); i++)
 		tiles.push_back({ PLACES[i], &recent_[i], Home });
+	// With fewer than fit, the last goes on to the edge.
+	if (!tiles.empty())
+		tiles.back().box.w = RIGHT - tiles.back().box.x;
 	const float top = recent_.empty() ? 116.0f : 472.0f;
 	tiles.push_back({ { LEFT, top, 566, 148 }, nullptr, Games });
 	tiles.push_back({ { 642, top, 574, 148 }, nullptr, Apps });
@@ -786,9 +789,9 @@ void Interface::draw_home(Canvas &canvas, const Status &, float seconds)
 			continue;
 		}
 		const bool large = i == 0;
-		if (const auto wide = large ? own_art(*game, Art::Wide) : std::nullopt) {
-			const float across = std::min(1.0f, box.w / box.h * 9 / 16);
-			canvas.image(box, *wide, radius(), 0, { (1 - across) / 2, 0 }, { (1 + across) / 2, 1 });
+		if (const auto wide = box.w > box.h ? own_art(*game, Art::Wide) : std::nullopt) {
+			const float shape = box.w / box.h * 9 / 16, across = std::min(1.0f, shape), down = std::min(1.0f, 1 / shape);
+			canvas.image(box, *wide, radius(), 0, { (1 - across) / 2, (1 - down) / 3 }, { (1 + across) / 2, (1 - down) / 3 + down });
 		} else {
 			cover(canvas, box, *game, radius(), 0, false);
 		}

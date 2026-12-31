@@ -330,9 +330,9 @@ void Launcher::start_ftp()
 	settings.site = [](std::string_view command) {
 		if (command == "RESTART")
 			restart = true;
+#ifdef XTREME360_DEV
 		else if (command == "SHOT")
 			want_shot = true;
-#ifdef XTREME360_DEV
 		else if (command.starts_with("PRESS ")) {
 			// Buttons in hexadecimal, one press after the other, to go through the screens from a computer.
 			std::vector<uint16_t> presses;
@@ -345,9 +345,9 @@ void Launcher::start_ftp()
 			}
 			remote_presses.put(std::move(presses));
 		}
-#endif
 		else if (command == "CHECK" || command == "CHECK HDD")
 			want_check = command == "CHECK" ? 1 : 2;
+#endif
 		else
 			return false;
 		return true;

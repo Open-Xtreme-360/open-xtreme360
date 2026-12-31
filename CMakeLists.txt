@@ -1,6 +1,6 @@
 # On a PC this builds the core and its tests; with xsdk's toolchain file, as tools/build.sh does, the console's .xex files.
 cmake_minimum_required(VERSION 3.25)
-project(xtreme360 VERSION 0.2.0 LANGUAGES C CXX ASM)
+project(xtreme360 VERSION 0.0.1 LANGUAGES C CXX ASM)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -52,7 +52,7 @@ if(XSDK)
 	add_executable(xtreme360 src/app/main.cpp src/platform/xbox/console.cpp src/platform/xbox/avatar_shim.c)
 	target_link_libraries(xtreme360 PRIVATE ui xsdk_avatar m)
 	target_compile_options(xtreme360 PRIVATE ${warnings})
-	target_compile_definitions(xtreme360 PRIVATE XTREME360_VERSION="${PROJECT_VERSION}" $<$<BOOL:${XTREME360_DEV}>:XTREME360_DEV>)
+	target_compile_definitions(xtreme360 PRIVATE XTREME360_VERSION="${PROJECT_VERSION} beta" $<$<BOOL:${XTREME360_DEV}>:XTREME360_DEV>)
 	xsdk_add_xex(xtreme360 TITLE_ID 0x58333630 NAME "Xtreme360" VERSION ${PROJECT_VERSION}.0)
 
 	add_executable(test_game src/probe/game.cpp)

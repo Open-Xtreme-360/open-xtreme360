@@ -164,7 +164,7 @@ int main(int argc, char **argv)
 	status.heat = Heat{ 58.4f, 55.1f, 49 };
 	status.memory_total = 512u << 20;
 	status.memory_used = 214u << 20;
-	status.version = "0.2.0";
+	status.version = "0.0.1 beta";
 	status.ftp_address = "192.168.0.10";
 	status.ftp_user = "xtreme";
 	status.ftp_password = "12345678";
@@ -207,6 +207,7 @@ int main(int argc, char **argv)
 	};
 	shot("home", 14, 3, {}, 1280);
 	shot("home-few", 1, 0, { BUTTON_DOWN }, 1280);
+	shot("home-two", 1, 1, {}, 1280);
 	shot("home-none", 0, 0, {}, 1280);
 	shot("games", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT, BUTTON_RIGHT }, 1920);
 	shot("games-end", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_DOWN, BUTTON_DOWN, BUTTON_DOWN }, 1280);
@@ -229,7 +230,7 @@ int main(int argc, char **argv)
 	shot("apps", 14, 5, { RB, RB, RIGHT }, 1280);
 	shot("names-hidden", 14, 5, { RB, RIGHT }, 1280, {}, { .show_names = false });
 	shot("menu", 14, 5, { BUTTON_BACK, DOWN }, 1280);
-	shot("delete", 14, 5, { RB, BUTTON_Y, DOWN, A }, 1280);
+	shot("delete", 14, 5, { RB, BUTTON_Y, DOWN, DOWN, A }, 1280);
 	shot("files", 14, 3, { RB, RB, RB, DOWN, DOWN, RIGHT, DOWN }, 1280);
 	shot("files-hdd", 14, 3, { RB, RB, RB, DOWN, RIGHT }, 1280);
 	shot("folders", 14, 3, { RB, RB, RB, DOWN, A, RIGHT, A, DOWN }, 1280, {}, { .files_by_folder = true });
