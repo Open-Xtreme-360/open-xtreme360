@@ -47,6 +47,7 @@ constexpr char HARD_DRIVE_CHECK[] = "hdd:/Xtreme360/check";
 constexpr uint64_t CHECK_BYTES = 64 * 1024 * 1024;
 constexpr uint32_t CONTROLLERS = 4;
 constexpr uint32_t BEGIN_TIMEOUT_MS = 5000;
+constexpr uint32_t STALL_MS = 500;
 constexpr uint32_t FRAMES_A_REPORT = 600;
 // The screen has processor 0; the others keep off its core.
 constexpr uint32_t FTP_THREAD = 2;
@@ -114,6 +115,8 @@ private:
 	void take_results();
 	void measure_next();
 	void log(std::string text);
+	void log_stall(uint32_t frame, uint32_t waited_ms);
+	void watch_menu(uint32_t frame);
 	void refresh_status();
 	void load_avatar();
 	void take_avatar();
@@ -131,6 +134,8 @@ private:
 	std::optional<x360::StorageChecker> checker_;
 	Clock::time_point check_started_;
 	FrameTimes times_;
+	HANDLE system_events_ = XamNotifyCreateListener(1, 0);
+	bool menu_open_ = false; // the Xbox menu, over the launcher
 	XsdkAvatar *avatar_ = nullptr;
 	XsdkTexture avatar_picture_ = {};
 	std::thread avatar_thread_;
@@ -203,6 +208,10 @@ void Launcher::start_ftp()
 	if (internal_memory_)
 		settings.drives.push_back({ "OnBoardMU", "xtmu:/" });
 	settings.on_thread = [] { (void)xsdk_thread_move(FTP_THREAD); };
+	settings.address = [] {
+		in_addr address = {};
+		return xsdk_net_address(&address) == 0 ? address.s_addr : 0;
+	};
 	settings.site = [](std::string_view command) {
 		if (command == "RESTART")
 			restart = true;
@@ -253,6 +262,33 @@ void Launcher::log(std::string text)
 {
 	if (!text.empty())
 		worker_->post([text = std::move(text)] { xsdk_log_write("%s", text.c_str()); });
+}
+
+void Launcher::log_stall(uint32_t frame, uint32_t waited_ms)
+{
+	XsdkPresentStats shown;
+	XsdkGpuStats gpu;
+	xsdk_present_stats(&shown);
+	xsdk_gpu_stats(&gpu);
+	char text[200];
+	snprintf(text, sizeof text, "stall: frame %u waited %u ms; %u shown, %u of the Xbox menu's, %u drawn by it, fence %08X, landed %08X",
+		static_cast<unsigned>(frame), static_cast<unsigned>(waited_ms), static_cast<unsigned>(shown.flips),
+		static_cast<unsigned>(shown.system_frames), static_cast<unsigned>(gpu.system_draws), static_cast<unsigned>(gpu.swap_fence),
+		static_cast<unsigned>(gpu.swap_fence_landed));
+	log(text);
+}
+
+// Logs the Xbox menu, or a dialog of the console's, opening and closing.
+void Launcher::watch_menu(uint32_t frame)
+{
+	constexpr uint32_t XN_SYS_UI = 9;
+	uint32_t id = 0, open = 0;
+	while (system_events_ && XNotifyGetNext(system_events_, 0, &id, &open)) {
+		if (id != XN_SYS_UI)
+			continue;
+		menu_open_ = open;
+		log("menu: " + std::string(open ? "opened" : "closed") + " at frame " + std::to_string(frame));
+	}
 }
 
 // One folder at a time, and what they add up to shows and is saved once at the end.
@@ -420,7 +456,8 @@ bool Launcher::run()
 		return false;
 	uint32_t frame = 0;
 	Clock::time_point last = Clock::now();
-	while (!restart) {
+	// Ending with the Xbox menu open freezes the console.
+	while (!restart || menu_open_) {
 		const uint16_t pressed = read_pads();
 		take_results();
 		if (frame % 60 == 0)
@@ -437,9 +474,12 @@ bool Launcher::run()
 			continue;
 		}
 
+		watch_menu(frame);
 		uint32_t address;
-		if (!NT_SUCCESS(xsdk_present_begin(&address, BEGIN_TIMEOUT_MS)))
-			return false;
+		// The Xbox menu can hold a frame up for seconds as it opens, and ending under it freezes the console, so this
+		// waits for as long as it takes.
+		for (uint32_t waited = STALL_MS; !NT_SUCCESS(xsdk_present_begin(&address, STALL_MS)); waited += STALL_MS)
+			log_stall(frame, waited);
 		const Clock::time_point began = Clock::now();
 		const float seconds = std::min(0.1f, std::chrono::duration<float>(began - last).count());
 		last = began;

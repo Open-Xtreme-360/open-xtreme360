@@ -14,7 +14,7 @@ index 0e307d0..4721070 100644
  	XSDK_DISPLAY_KERNEL,
  } XsdkDisplayMode;
 diff --git a/src/display.c b/src/display.c
-index 2c81e3f..8f9d001 100644
+index 2c81e3f..ca8ee24 100644
 --- a/src/display.c
 +++ b/src/display.c
 @@ -51,6 +51,8 @@ enum {
@@ -38,7 +38,23 @@ index 2c81e3f..8f9d001 100644
  static bool scaling;
  // Set where the screen is 4:3, or the title forced it, for xsdk_present to letterbox its frames.
  static bool letterboxed;
-@@ -154,8 +157,8 @@ static void plan_values(uint32_t width, uint32_t height, uint32_t *values)
+@@ -137,12 +140,13 @@ static uint32_t phase(uint32_t scale_8_24)
+ }
+ 
+ // The scaler filling the output with width by height, or showing it 1:1 with the scaler off as libxenon does
+-// (xenos.c:381-417).
++// (xenos.c:381-417). A 1920x1080 title keeps it on at 1:1, so that XAM's surface, which is always scaled, doesn't turn
++// it on in the middle of a frame's flip.
+ static void plan_values(uint32_t width, uint32_t height, uint32_t *values)
+ {
+ 	const uint32_t horizontal = scale(width, output_width);
+ 	const uint32_t vertical = scale(height, output_height);
+-	values[SCALER_ENABLE] = horizontal != 1u << SCALE_ONE_LOG2 || vertical != 1u << SCALE_ONE_LOG2;
++	values[SCALER_ENABLE] = horizontal != 1u << SCALE_ONE_LOG2 || vertical != 1u << SCALE_ONE_LOG2 || mode_width == WIDTH_1080P;
+ 	values[SCALER_TAP_CONTROL] = TWO_TAPS;
+ 	values[VIEWPORT_SIZE] = width << 16 | height;
+ 	values[VIEWPORT_WIDTH_QUARTER] = width / 4 - 1;
+@@ -154,8 +158,8 @@ static void plan_values(uint32_t width, uint32_t height, uint32_t *values)
  	values[VERTICAL_PHASE] = phase(vertical);
  }
  
@@ -49,7 +65,7 @@ index 2c81e3f..8f9d001 100644
  {
  	VIDEO_MODE video;
  	VdQueryVideoMode(&video);
-@@ -169,8 +172,12 @@ static bool plan_scaler(void)
+@@ -169,8 +173,12 @@ static bool plan_scaler(void)
  	output_width = video.display_width;
  	output_height = video.display_height;
  	letterboxed = !video.is_widescreen || letterbox_forced;
@@ -64,7 +80,7 @@ index 2c81e3f..8f9d001 100644
  		(unsigned)video.display_width, (unsigned)video.display_height);
  	if (letterboxed)
  		xsdk_log_write("display: xsdk_present letterboxes its frames, as %s",
-@@ -229,11 +236,14 @@ NTSTATUS xsdk_display_open(XsdkDisplayMode mode, uint32_t *width, uint32_t *heig
+@@ -229,11 +237,14 @@ NTSTATUS xsdk_display_open(XsdkDisplayMode mode, uint32_t *width, uint32_t *heig
  		.x_end = gpu_registers[D1GRPH_X_END],
  		.y_end = gpu_registers[D1GRPH_Y_END],
  	};
@@ -83,7 +99,7 @@ index 2c81e3f..8f9d001 100644
  	is_open = true;
  	return STATUS_SUCCESS;
  }
-@@ -303,7 +313,7 @@ NTSTATUS xsdk_display_show(uint32_t address, uint32_t pitch_pixels)
+@@ -303,7 +314,7 @@ NTSTATUS xsdk_display_show(uint32_t address, uint32_t pitch_pixels)
  	const Surface surface = { .address = address, .pitch = pitch_pixels, .x_end = pitch_pixels, .y_end = mode_height };
  	if (!scaling)
  		return apply(&surface);

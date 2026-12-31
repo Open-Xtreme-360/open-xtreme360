@@ -40,8 +40,11 @@ struct FtpSettings {
 	uint16_t port = 21;
 	// Runs first on each of the server's threads, to place it on a processor.
 	void (*on_thread)() = nullptr;
+	// The device's address, 0 while it has none. The server opens once there's one, and again when it changes, as Wi-Fi
+	// can take longer to connect than the launcher to start. Without it, the server opens at once.
+	std::function<uint32_t()> address = {};
 	// Gets what follows SITE from someone logged in, on a server's thread. False if it isn't a command.
-	std::function<bool(std::string_view)> site;
+	std::function<bool(std::string_view)> site = {};
 	// Told of each file that went through, on a server's thread.
 	void (*on_transfer)(const FtpTransfer &transfer) = nullptr;
 };
@@ -74,6 +77,7 @@ private:
 	const FtpSettings settings_;
 	std::atomic<bool> stop_ = false;
 	std::atomic<bool> listening_ = false;
+	uint32_t address_ = 0; // the listening thread's alone
 	std::atomic<uint32_t> clients_ = 0;
 	std::atomic<uint64_t> received_ = 0;
 	std::atomic<uint64_t> sent_ = 0;

@@ -707,7 +707,8 @@ void FtpServer::run()
 	if (settings_.on_thread)
 		settings_.on_thread();
 	while (!stop_) {
-		if (const File listener = listen_on(settings_.port)) {
+		address_ = settings_.address ? settings_.address() : 1;
+		if (const File listener = address_ ? listen_on(settings_.port) : File()) {
 			listening_ = true;
 			accept_clients(listener.get());
 			listening_ = false;
@@ -733,7 +734,7 @@ void FtpServer::accept_clients(int listener)
 				++client;
 			}
 		}
-		if (ready < 0 || item.revents & (POLLERR | POLLNVAL))
+		if (ready < 0 || item.revents & (POLLERR | POLLNVAL) || (settings_.address && settings_.address() != address_))
 			return;
 		if (ready == 0)
 			continue;
