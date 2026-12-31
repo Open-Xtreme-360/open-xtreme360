@@ -360,9 +360,12 @@ static void test_library_worker()
 		}
 	}
 	CHECK(load_file(file, LIBRARY_BYTES_MAX) == write_library(library));
+	std::string order;
 	{
 		write(root / "Games" / "Game 1" / "more" / "data.bin", Buffer(1000));
 		LibraryWorker worker(file);
+		worker.post([&] { order += "a"; });
+		worker.post([&] { order += "b"; });
 		worker.save_text(file + ".settings", "old");
 		worker.save_text(file + ".settings", "new");
 		const std::string game = (root / "Games" / "Game 1" / "default.xex").string();
@@ -372,7 +375,7 @@ static void test_library_worker()
 			std::this_thread::sleep_for(std::chrono::milliseconds(5));
 		CHECK(measured && measured->first == game && measured->second == 1000 + make_xex(1).size());
 	}
-	CHECK(load_file(file + ".settings", 100) == "new");
+	CHECK(load_file(file + ".settings", 100) == "new" && order == "ab");
 
 	// The same library isn't written again, which spares the internal memory.
 	const auto written = fs::last_write_time(file);

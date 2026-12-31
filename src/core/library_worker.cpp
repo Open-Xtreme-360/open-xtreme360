@@ -40,6 +40,15 @@ void LibraryWorker::save(SavedLibrary library)
 	wake_.notify_one();
 }
 
+void LibraryWorker::post(std::function<void()> job)
+{
+	{
+		const std::lock_guard lock(mutex_);
+		jobs_.push_back(std::move(job));
+	}
+	wake_.notify_one();
+}
+
 void LibraryWorker::save_text(std::string path, std::string text)
 {
 	{
@@ -79,8 +88,14 @@ void LibraryWorker::run(void (*on_start)())
 		on_start();
 	std::unique_lock lock(mutex_);
 	for (;;) {
-		wake_.wait(lock, [this] { return stop_ || to_save_ || to_scan_ || !texts_.empty() || !to_measure_.empty(); });
-		if (to_save_) {
+		wake_.wait(lock, [this] { return stop_ || to_save_ || to_scan_ || !jobs_.empty() || !texts_.empty() || !to_measure_.empty(); });
+		if (!jobs_.empty()) {
+			const std::vector<std::function<void()>> jobs = std::exchange(jobs_, {});
+			lock.unlock();
+			for (const std::function<void()> &job : jobs)
+				job();
+			lock.lock();
+		} else if (to_save_) {
 			const SavedLibrary library = *std::exchange(to_save_, std::nullopt);
 			lock.unlock();
 			const std::string text = write_library(library);

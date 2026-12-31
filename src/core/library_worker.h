@@ -3,6 +3,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -30,6 +31,8 @@ public:
 	void scan(LibraryRoots roots);
 	// Only the newest is saved if several wait, and a file that already says the same isn't written again.
 	void save(SavedLibrary library);
+	// Anything else that touches a disk, a line of the log included. Done in order, and before the worker goes.
+	void post(std::function<void()> job);
 	// Another file the launcher keeps, such as settings.json; of several to one path, only the newest.
 	void save_text(std::string path, std::string text);
 	// Adds up the folder a game is in. Only the newest is measured if several wait.
@@ -50,6 +53,7 @@ private:
 	std::optional<LibraryRoots> to_scan_;
 	std::optional<SavedLibrary> to_save_;
 	std::map<std::string, std::string> texts_;
+	std::vector<std::function<void()>> jobs_;
 	std::string to_measure_;
 	std::optional<std::pair<std::string, uint64_t>> measured_;
 	std::vector<Game> found_;

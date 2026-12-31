@@ -68,7 +68,10 @@ struct FrameTimes {
 	float cpu_total = 0, cpu_worst = 0, gpu_total = 0, gpu_worst = 0;
 	uint32_t frames = 0, gpu_frames = 0, missed = 0;
 
-	void add(float cpu_ms, float gpu_ms)
+	uint32_t reports = 0;
+
+	// What to log once every FRAMES_A_REPORT, else empty: the first few, then only what went wrong.
+	std::string add(float cpu_ms, float gpu_ms)
 	{
 		cpu_total += cpu_ms;
 		cpu_worst = std::max(cpu_worst, cpu_ms);
@@ -78,15 +81,20 @@ struct FrameTimes {
 			gpu_frames++;
 		}
 		if (++frames < FRAMES_A_REPORT)
-			return;
+			return {};
 		XsdkPresentStats shown;
 		xsdk_present_stats(&shown);
-		xsdk_log_write("frames: CPU %.2f ms (worst %.2f), GPU %.2f ms (worst %.2f), %u late in %u",
+		const uint32_t late = shown.missed - missed;
+		char text[160];
+		snprintf(text, sizeof text, "frames: CPU %.2f ms (worst %.2f), GPU %.2f ms (worst %.2f), %u late in %u",
 			static_cast<double>(cpu_total / static_cast<float>(frames)), static_cast<double>(cpu_worst),
 			static_cast<double>(gpu_total / static_cast<float>(std::max(gpu_frames, 1u))), static_cast<double>(gpu_worst),
-			static_cast<unsigned>(shown.missed - missed), static_cast<unsigned>(frames));
+			static_cast<unsigned>(late), static_cast<unsigned>(frames));
+		const uint32_t count = reports + 1;
 		*this = {};
+		reports = count;
 		missed = shown.missed;
+		return count <= 3 || late ? text : "";
 	}
 };
 
@@ -105,6 +113,7 @@ private:
 	template <typename Change> void change_game(const std::string &path, Change change);
 	void take_results();
 	void measure_next();
+	void log(std::string text);
 	void refresh_status();
 	void load_avatar();
 	void take_avatar();
@@ -129,6 +138,7 @@ private:
 	uint32_t width_ = 0, height_ = 0;
 	bool internal_memory_ = false;
 	bool bad_memory_ = false;
+	bool checking_internal_ = false;
 };
 
 x360::Texts texts()
@@ -238,6 +248,13 @@ template <typename Change> void Launcher::change_game(const std::string &path, C
 	worker_->save(library_);
 }
 
+// A write to the log can wait a quarter of a second for the disk, so the thread that draws doesn't make it.
+void Launcher::log(std::string text)
+{
+	if (!text.empty())
+		worker_->post([text = std::move(text)] { xsdk_log_write("%s", text.c_str()); });
+}
+
 // One folder at a time, and what they add up to shows and is saved once at the end.
 void Launcher::measure_next()
 {
@@ -264,7 +281,7 @@ void Launcher::take_results()
 		}
 		if (!to_measure_.empty())
 			measure_next();
-		xsdk_log_write("library: %u games", static_cast<unsigned>(library_.games.size()));
+		log("library: " + std::to_string(library_.games.size()) + " games");
 	}
 	if (const auto measured = worker_->take_measure()) {
 		const auto game = std::find_if(library_.games.begin(), library_.games.end(), [&](const x360::Game &g) { return g.path == measured->first; });
@@ -274,14 +291,15 @@ void Launcher::take_results()
 	}
 	if (const int wanted = want_check.exchange(0); wanted && !checker_) {
 		check_started_ = Clock::now();
+		checking_internal_ = wanted == 1;
 		checker_.emplace(wanted == 1 ? INTERNAL_CHECK : HARD_DRIVE_CHECK, CHECK_BYTES, [] { (void)xsdk_thread_move(DISK_THREAD); });
 	}
 	if (const auto check = checker_ ? checker_->result() : std::nullopt) {
-		xsdk_log_write("storage check: %u MB in %.0f ms, %u bad files%s", static_cast<unsigned>(check->bytes >> 20),
-			static_cast<double>(milliseconds_since(check_started_)), static_cast<unsigned>(check->bad_files),
-			check->complete ? "" : ", cut short");
+		log("storage check: " + std::to_string(check->bytes >> 20) + " MB in " + std::to_string(static_cast<int>(milliseconds_since(check_started_)))
+			+ " ms, " + std::to_string(check->bad_files) + " bad files" + (check->complete ? "" : ", cut short"));
 		checker_.reset();
-		bad_memory_ = internal_memory_ && x360::has_bad_storage(INTERNAL_CHECK);
+		if (checking_internal_)
+			bad_memory_ = check->bad_files > 0;
 	}
 }
 
@@ -447,8 +465,9 @@ bool Launcher::run()
 		ImGui_ImplXsdk_RenderDrawData(ImGui::GetDrawData());
 		xsdk_gpu_resolve(address, width_, height_, 0xFF000000);
 		xsdk_gpu_write_clock(xsdk_gpu_address(words + XSDK_GPU_CLOCK_WORDS), true);
-		times_.add(milliseconds_since(began), gpu_ms);
+		const std::string report = times_.add(milliseconds_since(began), gpu_ms);
 		xsdk_present_end();
+		log(report);
 		if (want_shot.exchange(false))
 			save_shot(address);
 		frame++;
