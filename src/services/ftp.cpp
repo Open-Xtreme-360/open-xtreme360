@@ -40,6 +40,13 @@ constexpr int SEND_FLAGS = MSG_NOSIGNAL;
 constexpr int SEND_FLAGS = 0;
 #endif
 
+using Clock = std::chrono::steady_clock;
+
+uint32_t milliseconds(Clock::duration time)
+{
+	return static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(time).count());
+}
+
 class File {
 public:
 	explicit File(int fd = -1) : fd_(fd) {}
@@ -367,15 +374,26 @@ private:
 		File data = open_data();
 		if (!data)
 			return;
+		const Clock::time_point start = Clock::now();
+		Clock::duration disk = {};
+		uint64_t bytes = 0;
 		ssize_t count;
-		while ((count = read(file.get(), buffer(), TRANSFER_BYTES)) > 0) {
+		for (;;) {
+			const Clock::time_point reading = Clock::now();
+			count = read(file.get(), buffer(), TRANSFER_BYTES);
+			disk += Clock::now() - reading;
+			if (count <= 0)
+				break;
 			if (!send_all(data.get(), std::string_view(buffer(), static_cast<size_t>(count)))) {
+				tell(false, false, bytes, start, disk);
 				reply(426, "The transfer was cut");
 				return;
 			}
+			bytes += static_cast<uint64_t>(count);
 			server_.sent_.fetch_add(static_cast<uint64_t>(count), std::memory_order_relaxed);
 		}
 		end_data(data);
+		tell(false, count == 0, bytes, start, disk);
 		reply(count == 0 ? 226 : 451, count == 0 ? "Done" : "Reading failed");
 	}
 
@@ -393,6 +411,9 @@ private:
 		const File data = open_data();
 		if (!data)
 			return;
+		const Clock::time_point start = Clock::now();
+		Clock::duration disk = {};
+		uint64_t bytes = 0;
 		size_t filled = 0;
 		ssize_t count;
 		bool written = true;
@@ -402,16 +423,27 @@ private:
 				filled += static_cast<size_t>(count);
 			// What came before a cut is kept, so that the client can go on from there.
 			if (filled == TRANSFER_BYTES || (count <= 0 && filled > 0)) {
+				const Clock::time_point writing = Clock::now();
 				written = write_all(file.get(), filled);
+				disk += Clock::now() - writing;
+				bytes += filled;
 				server_.received_.fetch_add(filled, std::memory_order_relaxed);
 				filled = 0;
 			}
 		} while (count > 0 && written);
 		const int error = errno;
-		if (!file.reset() || !written)
+		const bool closed = file.reset();
+		tell(true, count == 0 && written && closed, bytes, start, disk);
+		if (!closed || !written)
 			reply(452, written ? "Closing the file failed" : strerror(error));
 		else
 			reply(count == 0 ? 226 : 426, count == 0 ? "Done" : "The transfer was cut");
+	}
+
+	void tell(bool upload, bool complete, uint64_t bytes, Clock::time_point start, Clock::duration disk) const
+	{
+		if (server_.settings_.on_transfer)
+			server_.settings_.on_transfer({ upload, complete, bytes, milliseconds(Clock::now() - start), milliseconds(disk) });
 	}
 
 	bool write_all(int fd, size_t bytes)

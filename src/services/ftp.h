@@ -26,6 +26,14 @@ struct FtpDrive {
 	std::string root; // where it really is, with its closing slash
 };
 
+struct FtpTransfer {
+	bool upload = false;
+	bool complete = false;
+	uint64_t bytes = 0;
+	uint32_t total_ms = 0;
+	uint32_t disk_ms = 0; // of the total; the rest went to the network
+};
+
 struct FtpSettings {
 	FtpAccount account;
 	std::vector<FtpDrive> drives; // nothing outside them can be reached
@@ -34,6 +42,8 @@ struct FtpSettings {
 	void (*on_thread)() = nullptr;
 	// Gets what follows SITE from someone logged in, on a server's thread. False if it isn't a command.
 	std::function<bool(std::string_view)> site;
+	// Told of each file that went through, on a server's thread.
+	void (*on_transfer)(const FtpTransfer &transfer) = nullptr;
 };
 
 // An FTP server with passive transfers only, each client on a thread of its own. It waits for the network if there's
