@@ -10,19 +10,30 @@ set(warnings -Wall -Wextra -Werror)
 add_library(cjson STATIC third_party/cjson/cJSON.c)
 target_include_directories(cjson SYSTEM PUBLIC third_party/cjson)
 
-add_library(core STATIC src/core/language.cpp src/core/library.cpp
-	src/core/library_worker.cpp src/core/navigation.cpp src/core/package.cpp src/core/saved_library.cpp src/core/theme.cpp src/core/xex.cpp src/services/ftp.cpp)
+add_library(core STATIC src/core/file.cpp src/core/language.cpp src/core/library.cpp src/core/library_worker.cpp
+	src/core/navigation.cpp src/core/package.cpp src/core/saved_library.cpp src/core/storage_check.cpp src/core/theme.cpp
+	src/core/xex.cpp src/services/ftp.cpp)
 target_include_directories(core PUBLIC src)
 find_package(Threads REQUIRED)
 target_link_libraries(core PRIVATE cjson PUBLIC Threads::Threads)
 target_compile_options(core PRIVATE ${warnings})
 
+set(IMGUI third_party/imgui-xenon)
+add_library(imgui STATIC ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/imgui_tables.cpp ${IMGUI}/imgui_widgets.cpp)
+target_include_directories(imgui SYSTEM PUBLIC ${IMGUI})
+target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS IMGUI_DISABLE_DEMO_WINDOWS)
+
+file(GLOB assets CONFIGURE_DEPENDS assets/fonts/*.ttf lang/*.json)
+set_source_files_properties(src/ui/assets.S PROPERTIES OBJECT_DEPENDS "${assets}"
+	COMPILE_OPTIONS "-Wa,-I,${CMAKE_CURRENT_SOURCE_DIR}")
+add_library(ui STATIC src/ui/art.cpp src/ui/assets.S src/ui/canvas.cpp src/ui/interface.cpp)
+target_link_libraries(ui PUBLIC core imgui)
+target_compile_options(ui PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${warnings}>)
+
 if(XSDK)
-	set(IMGUI third_party/imgui-xenon)
-	add_library(imgui STATIC ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/imgui_tables.cpp
-		${IMGUI}/imgui_widgets.cpp ${IMGUI}/backends/imgui_impl_xsdk.cpp)
-	target_include_directories(imgui SYSTEM PUBLIC ${IMGUI} ${IMGUI}/backends)
-	target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS IMGUI_DISABLE_DEMO_WINDOWS)
+	target_sources(imgui PRIVATE ${IMGUI}/backends/imgui_impl_xsdk.cpp)
+	target_include_directories(imgui SYSTEM PUBLIC ${IMGUI}/backends)
+	set_source_files_properties(src/ui/assets.S PROPERTIES COMPILE_DEFINITIONS XSDK_ASSETS)
 
 	add_subdirectory(third_party/open-avatar-lib avatar EXCLUDE_FROM_ALL)
 	target_compile_options(xsdk_avatar PRIVATE $<$<COMPILE_LANGUAGE:C>:-include${CMAKE_CURRENT_SOURCE_DIR}/src/platform/xbox/avatar_signin.h>)
@@ -31,6 +42,11 @@ if(XSDK)
 	target_link_libraries(probe PRIVATE core imgui xsdk_avatar m)
 	target_compile_options(probe PRIVATE ${warnings})
 	xsdk_add_xex(probe TITLE_ID 0x58333650 NAME "Xtreme360 Probe" VERSION 0.0.1.0)
+
+	add_executable(xtreme360 src/app/main.cpp src/probe/console.cpp src/platform/xbox/avatar_signin.c)
+	target_link_libraries(xtreme360 PRIVATE ui xsdk_avatar m)
+	target_compile_options(xtreme360 PRIVATE ${warnings})
+	xsdk_add_xex(xtreme360 TITLE_ID 0x58333630 NAME "Xtreme360" VERSION 0.1.0.0)
 
 	add_executable(test_game src/probe/game.cpp)
 	target_link_libraries(test_game PRIVATE imgui)
@@ -53,6 +69,12 @@ else()
 	target_compile_options(core PRIVATE -fsanitize=address,undefined)
 	target_link_options(test_core PRIVATE -fsanitize=address,undefined)
 	add_test(NAME core COMMAND test_core "${CMAKE_CURRENT_SOURCE_DIR}/lang")
+	target_compile_options(ui PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fsanitize=address,undefined>)
+	add_executable(ui_preview tests/ui_preview.cpp)
+	target_link_libraries(ui_preview PRIVATE ui)
+	target_compile_options(ui_preview PRIVATE ${warnings} -O2 -fsanitize=address,undefined)
+	target_link_options(ui_preview PRIVATE -fsanitize=address,undefined)
+	add_test(NAME ui COMMAND ui_preview)
 	add_executable(ftp_host tests/ftp_host.cpp)
 	target_link_libraries(ftp_host PRIVATE core)
 	target_compile_options(ftp_host PRIVATE ${warnings} -fsanitize=address,undefined)

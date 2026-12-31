@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Draws the screens on a PC, as .tga files in the folder given, and presses buttons at random to see that they hold.
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <functional>
+#include <random>
+#include <string>
+#include <vector>
+
+#include "core/navigation.h"
+#include "ui/assets.h"
+#include "ui/interface.h"
+
+using namespace x360;
+
+static int failures;
+#define CHECK(condition) \
+	do { \
+		if (!(condition)) { \
+			printf("%s:%d: %s\n", __FILE__, __LINE__, #condition); \
+			failures++; \
+		} \
+	} while (0)
+
+struct Picture {
+	int width, height;
+	std::vector<float> rgb = std::vector<float>(static_cast<size_t>(width * height * 3));
+};
+
+static void update_textures(ImDrawData *data)
+{
+	for (ImTextureData *const texture : *data->Textures) {
+		if (texture->Status == ImTextureStatus_WantDestroy) {
+			texture->SetTexID(ImTextureID_Invalid);
+			texture->SetStatus(ImTextureStatus_Destroyed);
+		} else if (texture->Status != ImTextureStatus_OK) {
+			CHECK(texture->Format == ImTextureFormat_RGBA32);
+			texture->SetTexID(static_cast<ImTextureID>(reinterpret_cast<intptr_t>(texture)));
+			texture->SetStatus(ImTextureStatus_OK);
+		}
+	}
+}
+
+static float cross(ImVec2 a, ImVec2 b, float x, float y) { return (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x); }
+
+static void triangle(Picture &picture, const ImVec4 &clip, ImTextureData &texture, const ImDrawVert &a, const ImDrawVert &b,
+	const ImDrawVert &c)
+{
+	const float area = cross(a.pos, b.pos, c.pos.x, c.pos.y);
+	if (area == 0)
+		return;
+	const int left = std::max({ 0, static_cast<int>(clip.x), static_cast<int>(std::min({ a.pos.x, b.pos.x, c.pos.x })) });
+	const int top = std::max({ 0, static_cast<int>(clip.y), static_cast<int>(std::min({ a.pos.y, b.pos.y, c.pos.y })) });
+	const int right = std::min({ picture.width, static_cast<int>(clip.z), static_cast<int>(std::max({ a.pos.x, b.pos.x, c.pos.x })) + 1 });
+	const int bottom = std::min({ picture.height, static_cast<int>(clip.w), static_cast<int>(std::max({ a.pos.y, b.pos.y, c.pos.y })) + 1 });
+	const auto inside = [area](float edge, ImVec2 from, ImVec2 to) {
+		// A pixel on the edge two triangles share is drawn by one of them.
+		const float dx = (to.x - from.x) * area, dy = (to.y - from.y) * area;
+		return edge * area > 0 || (edge == 0 && (dy < 0 || (dy == 0 && dx > 0)));
+	};
+	const auto channel = [](ImU32 color, int i) { return static_cast<float>(color >> (8 * i) & 0xFF); };
+	for (int y = top; y < bottom; y++) {
+		for (int x = left; x < right; x++) {
+			const float px = static_cast<float>(x) + 0.5f, py = static_cast<float>(y) + 0.5f;
+			const float wa = cross(b.pos, c.pos, px, py), wb = cross(c.pos, a.pos, px, py), wc = cross(a.pos, b.pos, px, py);
+			if (!inside(wa, b.pos, c.pos) || !inside(wb, c.pos, a.pos) || !inside(wc, a.pos, b.pos))
+				continue;
+			const float u = (wa * a.uv.x + wb * b.uv.x + wc * c.uv.x) / area * static_cast<float>(texture.Width) - 0.5f;
+			const float v = (wa * a.uv.y + wb * b.uv.y + wc * c.uv.y) / area * static_cast<float>(texture.Height) - 0.5f;
+			const float fu = u - std::floor(u), fv = v - std::floor(v);
+			float texel[4] = {};
+			for (int i = 0; i < 4; i++) {
+				const int tx = std::clamp(static_cast<int>(std::floor(u)) + (i & 1), 0, texture.Width - 1);
+				const int ty = std::clamp(static_cast<int>(std::floor(v)) + (i >> 1), 0, texture.Height - 1);
+				const float share = (i & 1 ? fu : 1 - fu) * (i >> 1 ? fv : 1 - fv);
+				const ImU32 color = *static_cast<const ImU32 *>(static_cast<const void *>(texture.GetPixelsAt(tx, ty)));
+				for (int j = 0; j < 4; j++)
+					texel[j] += share * channel(color, j) / 255.0f;
+			}
+			float color[4];
+			for (int i = 0; i < 4; i++)
+				color[i] = texel[i] * (wa * channel(a.col, i) + wb * channel(b.col, i) + wc * channel(c.col, i)) / area;
+			for (int i = 0; i < 3; i++) {
+				float &out = picture.rgb[static_cast<size_t>((y * picture.width + x) * 3 + i)];
+				out += (color[i] - out) * color[3] / 255.0f;
+			}
+		}
+	}
+}
+
+static void frame(Interface &interface, const Status &status, Picture &picture, float seconds, bool draw)
+{
+	ImGui::GetIO().DisplaySize = { static_cast<float>(picture.width), static_cast<float>(picture.height) };
+	ImGui::GetIO().DeltaTime = seconds;
+	ImGui::NewFrame();
+	interface.draw(status, static_cast<float>(picture.width), seconds);
+	ImGui::Render();
+	ImDrawData *const data = ImGui::GetDrawData();
+	update_textures(data);
+	if (!draw)
+		return;
+	for (const ImDrawList *const list : data->CmdLists) {
+		for (const ImDrawCmd &command : list->CmdBuffer) {
+			auto &texture = *reinterpret_cast<ImTextureData *>(static_cast<intptr_t>(command.GetTexID()));
+			const ImDrawIdx *const index = &list->IdxBuffer[static_cast<int>(command.IdxOffset)];
+			const ImDrawVert *const vertex = &list->VtxBuffer[static_cast<int>(command.VtxOffset)];
+			for (unsigned i = 0; i < command.ElemCount; i += 3)
+				triangle(picture, command.ClipRect, texture, vertex[index[i]], vertex[index[i + 1]], vertex[index[i + 2]]);
+		}
+	}
+}
+
+static void save(const Picture &picture, const std::string &path)
+{
+	std::vector<uint8_t> data = { 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, static_cast<uint8_t>(picture.width),
+		static_cast<uint8_t>(picture.width >> 8), static_cast<uint8_t>(picture.height), static_cast<uint8_t>(picture.height >> 8), 24, 0x20 };
+	for (size_t i = 0; i < picture.rgb.size(); i += 3)
+		for (int j = 2; j >= 0; j--)
+			data.push_back(static_cast<uint8_t>(std::clamp(picture.rgb[i + static_cast<size_t>(j)] + 0.5f, 0.0f, 255.0f)));
+	FILE *const file = fopen(path.c_str(), "wb");
+	CHECK(file && fwrite(data.data(), 1, data.size(), file) == data.size());
+	if (file)
+		fclose(file);
+}
+
+static std::vector<Game> make_library(size_t games, size_t apps)
+{
+	const char *const NAMES[] = { "Vale dos Ventos", "Neon Rali", "Maré Alta", "Órbita 9", "Fortaleza", "Pista Livre",
+		"Bosque Fundo: Edição Completa do Ano", "Última Torre", "Areia Quente", "Gelo Fino", "Cidade Baixa" };
+	std::vector<Game> library;
+	for (size_t i = 0; i < games + apps; i++) {
+		Game game;
+		game.name = NAMES[i % std::size(NAMES)];
+		if (i >= std::size(NAMES))
+			game.name += " " + std::to_string(i / std::size(NAMES) + 1);
+		game.path = (i < games ? "hdd:/Games/" : "hdd:/Emulators/") + std::to_string(i) + "/default.xex";
+		game.title_id = static_cast<uint32_t>(i * 7919);
+		game.last_played = i < 5 ? static_cast<int64_t>(1000 - i) : 0;
+		library.push_back(game);
+	}
+	return library;
+}
+
+int main(int argc, char **argv)
+{
+	const std::string folder = argc > 1 ? argv[1] : "";
+	ImGui::CreateContext();
+	ImGuiIO &io = ImGui::GetIO();
+	io.IniFilename = nullptr;
+	io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset;
+	Canvas::load_fonts();
+
+	Status status;
+	status.clock = "21:40";
+	status.hard_drive_free = "412 GB";
+	status.note = "FTP: 192.168.0.10";
+	const auto texts = [] { return Texts(parse_language(assets::lang_en()), parse_language(assets::lang_pt_br())); };
+	const auto shot = [&](const char *name, size_t games, size_t apps, std::initializer_list<uint16_t> presses, int width, Theme theme = {}) {
+		Interface interface(theme, texts());
+		interface.set_library(make_library(games, apps));
+		Picture picture{ width, width * 9 / 16 };
+		for (const uint16_t press : presses) {
+			(void)interface.update(press);
+			frame(interface, status, picture, 0.5f, false);
+		}
+		frame(interface, status, picture, 0.5f, !folder.empty());
+		if (!folder.empty())
+			save(picture, folder + "/" + name + ".tga");
+	};
+	shot("home", 14, 3, {}, 1280);
+	shot("home-few", 1, 0, { BUTTON_DOWN }, 1280);
+	shot("home-none", 0, 0, {}, 1280);
+	shot("games", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT, BUTTON_RIGHT }, 1920);
+	shot("games-end", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_DOWN, BUTTON_DOWN, BUTTON_DOWN }, 1280);
+	Theme theme;
+	theme.accent = 0xFF9A4D;
+	theme.background_top = 0x1A2A3E;
+	theme.background_bottom = 0x0F1722;
+	theme.surface = 0x1E2A3A;
+	theme.corner_radius = 0;
+	shot("theme", 14, 3, {}, 1280, theme);
+	shot("apps-none", 3, 0, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT_SHOULDER }, 1280);
+
+	std::mt19937 random(360);
+	Picture picture{ 1280, 720 };
+	Interface interface({}, texts());
+	const uint16_t BUTTONS[] = { BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT, BUTTON_A, BUTTON_B, BUTTON_LEFT_SHOULDER,
+		BUTTON_RIGHT_SHOULDER };
+	size_t started = 0;
+	for (int i = 0; i < 20000; i++) {
+		if (i % 100 == 0)
+			interface.set_library(make_library(random() % 40, random() % 10));
+		uint16_t pressed = 0;
+		for (unsigned j = 0; j <= random() % 3; j++)
+			pressed |= BUTTONS[random() % std::size(BUTTONS)];
+		if (const Game *const game = interface.update(pressed)) {
+			CHECK(!game->name.empty() && game->path.starts_with("hdd:/"));
+			started++;
+		}
+		if (i % 20 == 0)
+			frame(interface, status, picture, 0.016f, false);
+	}
+	CHECK(started > 1000);
+	const ImDrawData *const data = ImGui::GetDrawData();
+	printf("%zu games started, %d vertices in the last frame\n", started, data->TotalVtxCount);
+	printf(failures ? "%d checks failed\n" : "all checks passed\n", failures);
+	return failures ? 1 : 0;
+}

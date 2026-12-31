@@ -1,0 +1,414 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The launcher on the console: input, the screens, the threads that do everything else, and starting games.
+#include <algorithm>
+#include <arpa/inet.h>
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <optional>
+#include <string>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <vector>
+
+#include "core/file.h"
+#include "core/library_worker.h"
+#include "core/navigation.h"
+#include "core/storage_check.h"
+#include "imgui.h"
+#include "imgui_impl_xsdk.h"
+#include "probe/console.h"
+#include "services/ftp.h"
+#include "ui/assets.h"
+#include "ui/interface.h"
+#include "xsdk/gpu.h"
+#include "xsdk/kernel.h"
+#include "xsdk/log.h"
+#include "xsdk/net.h"
+#include "xsdk/present.h"
+#include "xsdk/system.h"
+#include "xsdk/texture.h"
+#include "xsdk/thread.h"
+#include "xsdk/avatar.h"
+
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+constexpr char ACCOUNT_FILE[] = "game:/ftp.json";
+constexpr char LIBRARY_FILE[] = "game:/library.json";
+constexpr char SHOT_FILE[] = "hdd:/xtreme360-shot.tga";
+constexpr char INTERNAL_CHECK[] = "xtmu:/Xtreme360/check";
+constexpr char HARD_DRIVE_CHECK[] = "hdd:/Xtreme360/check";
+constexpr uint64_t CHECK_BYTES = 64 * 1024 * 1024;
+constexpr uint32_t CONTROLLERS = 4;
+constexpr uint32_t BEGIN_TIMEOUT_MS = 5000;
+constexpr uint32_t FRAMES_A_REPORT = 600;
+// The screen has processor 0; the others keep off its core.
+constexpr uint32_t FTP_THREAD = 2;
+constexpr uint32_t DISK_THREAD = 4;
+constexpr uint32_t AVATAR_SIZE = 128;
+
+// Set by the FTP server's SITE, which lets a new version be tried with no one at the console.
+std::atomic<bool> restart = false;
+std::atomic<bool> want_shot = false;
+std::atomic<int> want_check = 0; // 1 for the internal memory, 2 for the hard drive
+
+float milliseconds_since(Clock::time_point start)
+{
+	return std::chrono::duration<float, std::milli>(Clock::now() - start).count();
+}
+
+// What the CPU and the GPU spent on each frame since the last report, without the waits between frames.
+struct FrameTimes {
+	float cpu_total = 0, cpu_worst = 0, gpu_total = 0, gpu_worst = 0;
+	uint32_t frames = 0, gpu_frames = 0, missed = 0;
+
+	void add(float cpu_ms, float gpu_ms)
+	{
+		cpu_total += cpu_ms;
+		cpu_worst = std::max(cpu_worst, cpu_ms);
+		if (gpu_ms > 0) {
+			gpu_total += gpu_ms;
+			gpu_worst = std::max(gpu_worst, gpu_ms);
+			gpu_frames++;
+		}
+		if (++frames < FRAMES_A_REPORT)
+			return;
+		XsdkPresentStats shown;
+		xsdk_present_stats(&shown);
+		xsdk_log_write("frames: CPU %.2f ms (worst %.2f), GPU %.2f ms (worst %.2f), %u late in %u",
+			static_cast<double>(cpu_total / static_cast<float>(frames)), static_cast<double>(cpu_worst),
+			static_cast<double>(gpu_total / static_cast<float>(std::max(gpu_frames, 1u))), static_cast<double>(gpu_worst),
+			static_cast<unsigned>(shown.missed - missed), static_cast<unsigned>(frames));
+		*this = {};
+		missed = shown.missed;
+	}
+};
+
+class Launcher {
+public:
+	Launcher();
+	// Draws until there's a game to start or SITE RESTART. False if the screen failed.
+	bool run();
+
+private:
+	void start_threads();
+	void stop_threads();
+	void start_ftp();
+	void start(const x360::Game &game);
+	uint16_t read_pads();
+	void take_results();
+	void refresh_status();
+	void load_avatar();
+	void draw_avatar();
+	void save_shot(uint32_t address) const;
+
+	x360::SavedLibrary library_;
+	x360::Interface interface_;
+	x360::Navigation navigation_;
+	x360::Status status_;
+	x360::FtpAccount account_;
+	std::optional<x360::LibraryWorker> worker_;
+	std::optional<x360::FtpServer> ftp_;
+	std::optional<x360::StorageChecker> checker_;
+	Clock::time_point check_started_;
+	FrameTimes times_;
+	XsdkAvatar *avatar_ = nullptr;
+	XsdkTexture avatar_picture_ = {};
+	uint32_t width_ = 0, height_ = 0;
+	bool internal_memory_ = false;
+	bool bad_memory_ = false;
+};
+
+x360::Texts texts()
+{
+	return { x360::parse_language(x360::assets::lang_en()),
+		x360::parse_language(xsdk_system_language() == XSDK_LANGUAGE_PORTUGUESE ? x360::assets::lang_pt_br() : x360::assets::lang_en()) };
+}
+
+Launcher::Launcher() : interface_({}, texts())
+{
+	library_ = x360::parse_library(x360::load_file(LIBRARY_FILE, x360::LIBRARY_BYTES_MAX));
+	interface_.set_library(library_.games);
+	internal_memory_ = mount_internal_memory();
+	bad_memory_ = internal_memory_ && x360::has_bad_storage(INTERNAL_CHECK);
+	for (const Storage &storage : list_storage()) {
+		if (std::string_view(storage.name) == "HD")
+			status_.hard_drive_free = std::to_string(storage.free_bytes / 1'000'000'000) + " GB";
+	}
+	if (const auto account = x360::parse_ftp_account(x360::load_file(ACCOUNT_FILE, 4096))) {
+		account_ = *account;
+	} else {
+		uint64_t random = 0;
+		if (getentropy(&random, sizeof random) == 0) {
+			char password[16];
+			snprintf(password, sizeof password, "%08u", static_cast<unsigned>(random % 100000000));
+			account_ = { "xtreme", password };
+			(void)x360::save_file(ACCOUNT_FILE, x360::write_ftp_account(account_));
+		}
+	}
+	start_threads();
+}
+
+void Launcher::start_threads()
+{
+	worker_.emplace(LIBRARY_FILE, [] { (void)xsdk_thread_move(DISK_THREAD); });
+	worker_->scan({
+		{ "hdd:/Games", "hdd:/Apps", "hdd:/Emulators", "hdd:/tools", "usb:/Games", "usb:/Apps", "usb:/Emulators" },
+		{ "hdd:/Content/0000000000000000" },
+	});
+	start_ftp();
+}
+
+// Ends the last save too, so what's started next finds the console to itself.
+void Launcher::stop_threads()
+{
+	worker_.reset();
+	checker_.reset();
+	ftp_.reset();
+}
+
+void Launcher::start_ftp()
+{
+	if (account_.password.empty())
+		return;
+	x360::FtpSettings settings;
+	settings.account = account_;
+	settings.drives = { { "Hdd1", "hdd:/" }, { "Usb0", "usb0:/" }, { "Usb1", "usb1:/" }, { "Usb2", "usb2:/" } };
+	if (internal_memory_)
+		settings.drives.push_back({ "OnBoardMU", "xtmu:/" });
+	settings.on_thread = [] { (void)xsdk_thread_move(FTP_THREAD); };
+	settings.site = [](std::string_view command) {
+		if (command == "RESTART")
+			restart = true;
+		else if (command == "SHOT")
+			want_shot = true;
+		else if (command == "CHECK" || command == "CHECK HDD")
+			want_check = command == "CHECK" ? 1 : 2;
+		else
+			return false;
+		return true;
+	};
+	ftp_.emplace(std::move(settings));
+}
+
+uint16_t Launcher::read_pads()
+{
+	x360::PadState pad;
+	status_.controllers = 0;
+	const auto larger = [](int16_t a, int16_t b) { return std::abs(int{ a }) > std::abs(int{ b }) ? a : b; };
+	for (uint32_t i = 0; i < CONTROLLERS; i++) {
+		INPUT_STATE input = {};
+		if (XamInputGetState(i, 0, &input) != ERROR_SUCCESS)
+			continue;
+		status_.controllers++;
+		pad.buttons |= input.gamepad.buttons;
+		pad.left_x = larger(input.gamepad.thumb_lx, pad.left_x);
+		pad.left_y = larger(input.gamepad.thumb_ly, pad.left_y);
+		pad.right_x = larger(input.gamepad.thumb_rx, pad.right_x);
+		pad.right_y = larger(input.gamepad.thumb_ry, pad.right_y);
+	}
+	return navigation_.update(pad, static_cast<uint32_t>(
+		std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count()));
+}
+
+// What the other threads finished.
+void Launcher::take_results()
+{
+	if (auto scanned = worker_->take_scan()) {
+		library_ = x360::merge_library(std::move(*scanned), library_);
+		interface_.set_library(library_.games);
+		worker_->save(library_);
+		xsdk_log_write("library: %u games", static_cast<unsigned>(library_.games.size()));
+	}
+	if (const int wanted = want_check.exchange(0); wanted && !checker_) {
+		check_started_ = Clock::now();
+		checker_.emplace(wanted == 1 ? INTERNAL_CHECK : HARD_DRIVE_CHECK, CHECK_BYTES, [] { (void)xsdk_thread_move(DISK_THREAD); });
+	}
+	if (const auto check = checker_ ? checker_->result() : std::nullopt) {
+		xsdk_log_write("storage check: %u MB in %.0f ms, %u bad files%s", static_cast<unsigned>(check->bytes >> 20),
+			static_cast<double>(milliseconds_since(check_started_)), static_cast<unsigned>(check->bad_files),
+			check->complete ? "" : ", cut short");
+		checker_.reset();
+		bad_memory_ = internal_memory_ && x360::has_bad_storage(INTERNAL_CHECK);
+	}
+}
+
+// Once a second, as none of it changes faster.
+void Launcher::refresh_status()
+{
+	const time_t now = time(nullptr);
+	tm local = {};
+	char text[128];
+	if (localtime_r(&now, &local) && strftime(text, sizeof text, "%H:%M", &local))
+		status_.clock = text;
+	in_addr address = {};
+	char ip[INET_ADDRSTRLEN];
+	status_.note.clear();
+	if (ftp_ && ftp_->listening() && xsdk_net_address(&address) == 0 && inet_ntop(AF_INET, &address, ip, sizeof ip)) {
+		snprintf(text, sizeof text, "FTP: %s  %s  %s", ip, account_.user.c_str(), account_.password.c_str());
+		status_.note = text;
+	}
+}
+
+void Launcher::load_avatar()
+{
+	const Clock::time_point began = Clock::now();
+	int result = XSDK_AVATAR_ERROR_NOT_FOUND;
+	for (uint32_t user = 0; user < CONTROLLERS && result != XSDK_AVATAR_OK; user++)
+		result = xsdk_avatar_load_profile(&avatar_, user);
+	xsdk_log_write("avatar: result %d in %.0f ms", result, static_cast<double>(milliseconds_since(began)));
+	if (result != XSDK_AVATAR_OK
+		|| !NT_SUCCESS(xsdk_texture_create(&avatar_picture_, XSDK_FORMAT_A8R8G8B8, AVATAR_SIZE, AVATAR_SIZE, 1, true))) {
+		avatar_ = nullptr;
+		return;
+	}
+	(void)xsdk_avatar_play(avatar_, XSDK_AVATAR_ANIMATION_WAVE, XSDK_AVATAR_ONCE);
+	(void)xsdk_avatar_queue(avatar_, XSDK_AVATAR_ANIMATION_STAND, XSDK_AVATAR_LOOP);
+	status_.avatar = ImTextureRef(static_cast<ImTextureID>(reinterpret_cast<intptr_t>(&avatar_picture_)));
+	status_.has_avatar = true;
+}
+
+// Head and shoulders, into a picture of their own, as at 1920x1080 the screen leaves eDRAM no room for depth.
+void Launcher::draw_avatar()
+{
+	// The first copy is only for the clear after it: the screen's color was where the depth goes.
+	xsdk_gpu_set_resolve_clears(true, true);
+	xsdk_gpu_set_target(AVATAR_SIZE, AVATAR_SIZE);
+	xsdk_gpu_resolve_texture(&avatar_picture_, 0);
+	xsdk_gpu_set_target(AVATAR_SIZE, AVATAR_SIZE);
+	const float eye[3] = { 0.0f, 1.55f, 2.6f }, target[3] = { 0.0f, 1.5f, 0.0f };
+	float view_projection[16];
+	xsdk_avatar_camera(view_projection, eye, target, 0.32f, 1.0f, 0.1f, 30.0f);
+	XsdkDepthStencil setting = {};
+	setting.depth_test = setting.depth_write = true;
+	setting.depth_compare = XSDK_COMPARE_LESS_EQUAL;
+	XsdkDepthStencilState depth;
+	xsdk_gpu_depth_stencil_state(&depth, &setting);
+	xsdk_gpu_set_depth_stencil(&depth);
+	xsdk_avatar_update(avatar_, 1.0f / 60.0f);
+	xsdk_avatar_draw(avatar_, view_projection);
+	xsdk_gpu_resolve_texture(&avatar_picture_, 0);
+}
+
+// The frame that was just queued, as a .tga, to check the drawing from a PC.
+void Launcher::save_shot(uint32_t address) const
+{
+	XsdkTexture frame;
+	if (!NT_SUCCESS(xsdk_gpu_wait(xsdk_gpu_fence(), BEGIN_TIMEOUT_MS))
+		|| !NT_SUCCESS(xsdk_texture_init(&frame, XSDK_FORMAT_A8R8G8B8, width_, height_, 1, true)))
+		return;
+	xsdk_texture_attach(&frame, xsdk_present_pixels(address));
+	constexpr uint32_t ROWS_AT_ONCE = 32;
+	std::vector<uint8_t> rows(size_t{ width_ } * 4 * ROWS_AT_ONCE);
+	const uint8_t header[18] = { 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, static_cast<uint8_t>(width_), static_cast<uint8_t>(width_ >> 8),
+		static_cast<uint8_t>(height_), static_cast<uint8_t>(height_ >> 8), 32, 0x28 };
+	FILE *const file = fopen(SHOT_FILE, "wb");
+	if (!file)
+		return;
+	fwrite(header, 1, sizeof header, file);
+	for (uint32_t y = 0; y < height_; y += ROWS_AT_ONCE) {
+		const uint32_t count = std::min(ROWS_AT_ONCE, height_ - y);
+		xsdk_texture_download_rows(&frame, 0, y, count, rows.data(), width_ * 4);
+		fwrite(rows.data(), 1, size_t{ width_ } * 4 * count, file);
+	}
+	fclose(file);
+}
+
+// Returns only if the game didn't start.
+void Launcher::start(const x360::Game &game)
+{
+	const auto known = std::find_if(library_.games.begin(), library_.games.end(), [&](const x360::Game &g) { return g.path == game.path; });
+	if (known != library_.games.end()) {
+		known->last_played = time(nullptr);
+		worker_->save(library_);
+	}
+	stop_threads();
+	const std::string error = game.kind == x360::GameKind::Folder ? launch_xex(game.path) : launch_package(game.path);
+	xsdk_log_write("start: %s: %s", game.name.c_str(), error.c_str());
+	interface_.set_library(library_.games);
+	start_threads();
+}
+
+bool Launcher::run()
+{
+	if (!NT_SUCCESS(xsdk_present_open(XSDK_DISPLAY_1080P, 2, 1, &width_, &height_)))
+		return false;
+	// The GPU's clock before and after a frame, read once the frame is surely done.
+	constexpr uint32_t CLOCKED = 4, WORDS = 2 * XSDK_GPU_CLOCK_WORDS;
+	constexpr float GPU_CLOCKS_PER_MS = 498750.0f;
+	volatile uint32_t *const clocks = xsdk_gpu_alloc(CLOCKED * WORDS * sizeof(uint32_t));
+	if (!clocks)
+		return false;
+	uint32_t frame = 0;
+	Clock::time_point last = Clock::now();
+	while (!restart) {
+		const uint16_t pressed = read_pads();
+		take_results();
+		if (frame % 60 == 0)
+			refresh_status();
+		if (const x360::Game *const chosen = interface_.update(pressed)) {
+			const x360::Game game = *chosen;
+			start(game);
+			last = Clock::now();
+			continue;
+		}
+
+		uint32_t address;
+		if (!NT_SUCCESS(xsdk_present_begin(&address, BEGIN_TIMEOUT_MS)))
+			return false;
+		const Clock::time_point began = Clock::now();
+		const float seconds = std::min(0.1f, std::chrono::duration<float>(began - last).count());
+		last = began;
+		volatile uint32_t *const words = clocks + frame % CLOCKED * WORDS;
+		const float gpu_ms = frame < CLOCKED ? 0
+			: static_cast<float>(xsdk_gpu_clock_value(words + XSDK_GPU_CLOCK_WORDS) - xsdk_gpu_clock_value(words)) / GPU_CLOCKS_PER_MS;
+		xsdk_gpu_write_clock(xsdk_gpu_address(words), true);
+		// The first frame doesn't wait for the avatar.
+		if (frame == 2)
+			load_avatar();
+		if (avatar_)
+			draw_avatar();
+		ImGui_ImplXsdk_NewFrame(width_, height_);
+		ImGui::NewFrame();
+		interface_.draw(status_, static_cast<float>(width_), seconds);
+		ImGui::Render();
+		// Only color, which is all that fits at 1920x1080, and all that the screen needs.
+		xsdk_gpu_set_resolve_clears(true, false);
+		xsdk_gpu_set_target_at(width_, height_, 0, 0);
+		ImGui_ImplXsdk_RenderDrawData(ImGui::GetDrawData());
+		xsdk_gpu_resolve(address, width_, height_, 0xFF000000);
+		xsdk_gpu_write_clock(xsdk_gpu_address(words + XSDK_GPU_CLOCK_WORDS), true);
+		times_.add(milliseconds_since(began), gpu_ms);
+		xsdk_present_end();
+		if (want_shot.exchange(false))
+			save_shot(address);
+		frame++;
+	}
+	stop_threads();
+	(void)launch_xex(ExLoadedImageName);
+	return false;
+}
+
+} // namespace
+
+int main()
+{
+	const Clock::time_point opened = Clock::now();
+	if (!NT_SUCCESS(xsdk_gpu_open())) {
+		xsdk_log_write("start: opening the GPU failed");
+		return 1;
+	}
+	ImGui::CreateContext();
+	ImGui::GetIO().IniFilename = nullptr;
+	xsdk_gpu_set_depth_clear(1.0f, 0);
+	if (!ImGui_ImplXsdk_Init())
+		return 1;
+	x360::Canvas::load_fonts();
+	Launcher launcher;
+	xsdk_log_write("start: ready to draw after %.0f ms", static_cast<double>(milliseconds_since(opened)));
+	return launcher.run() ? 0 : 1;
+}

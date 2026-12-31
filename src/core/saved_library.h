@@ -25,9 +25,4 @@ std::string write_library(const SavedLibrary &library);
 // game that moved is known by its title ID and disc, if only one was missing and only one is new.
 SavedLibrary merge_library(std::vector<Game> scanned, const SavedLibrary &known);
 
-// Whole or not at all: the text goes to a file beside it, which then takes its place.
-bool save_file(const std::string &path, std::string_view text);
-// Empty if there's no file, or it's over the limit.
-std::string load_file(const std::string &path, size_t bytes_max);
-
 } // namespace x360

@@ -53,6 +53,9 @@ Commits e pull requests em inglês, no padrão [Conventional Commits](https://ww
 | Pasta | O que tem |
 |---|---|
 | `src/core` | Leitura de jogos, biblioteca e temas; compila e é testado no PC |
+| `src/ui` | As telas; desenham no console e no PC |
+| `src/services` | Servidor FTP |
+| `src/app` | O launcher no console |
 | `src/probe` | App que confere no console o que o launcher precisa |
 | `lang` | Um arquivo por idioma |
 | `plugin` | Plugin que continua ativo durante os jogos |

@@ -29,6 +29,8 @@ public:
 	void save(SavedLibrary library);
 	// Once for each scan that ended. Costs next to nothing while there's none, so every frame can ask.
 	std::optional<std::vector<Game>> take_scan();
+	// Whether a save read back wrong, so the memory it's on is failing.
+	bool damaged() const { return damaged_.load(std::memory_order_relaxed); }
 
 private:
 	void run(void (*on_start)());
@@ -40,6 +42,7 @@ private:
 	std::optional<SavedLibrary> to_save_;
 	std::vector<Game> found_;
 	std::atomic<bool> ready_ = false;
+	std::atomic<bool> damaged_ = false;
 	std::atomic<bool> stop_ = false;
 	std::thread thread_; // last, as it uses all of the above
 };

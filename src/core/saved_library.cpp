@@ -4,9 +4,7 @@
 #include <algorithm>
 #include <cJSON.h>
 #include <cmath>
-#include <cstdio>
 #include <memory>
-#include <unistd.h>
 #include <unordered_map>
 #include <utility>
 
@@ -176,34 +174,6 @@ SavedLibrary merge_library(std::vector<Game> scanned, const SavedLibrary &known)
 	}
 	library.games = std::move(scanned);
 	return library;
-}
-
-bool save_file(const std::string &path, std::string_view text)
-{
-	const std::string part = path + ".part";
-	FILE *const file = fopen(part.c_str(), "wb");
-	if (!file)
-		return false;
-	bool written = fwrite(text.data(), 1, text.size(), file) == text.size() && fflush(file) == 0 && fsync(fileno(file)) == 0;
-	written = fclose(file) == 0 && written;
-	if (written && rename(part.c_str(), path.c_str()) == 0)
-		return true;
-	(void)remove(part.c_str());
-	return false;
-}
-
-std::string load_file(const std::string &path, size_t bytes_max)
-{
-	FILE *const file = fopen(path.c_str(), "rb");
-	if (!file)
-		return {};
-	std::string text;
-	char buffer[16 * 1024];
-	size_t count;
-	while (text.size() <= bytes_max && (count = fread(buffer, 1, sizeof buffer, file)) > 0)
-		text.append(buffer, count);
-	fclose(file);
-	return text.size() <= bytes_max ? text : std::string();
 }
 
 } // namespace x360

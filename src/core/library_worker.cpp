@@ -3,6 +3,8 @@
 
 #include <utility>
 
+#include "core/file.h"
+
 namespace x360 {
 
 LibraryWorker::LibraryWorker(std::string file, void (*on_start)())
@@ -58,8 +60,8 @@ void LibraryWorker::run(void (*on_start)())
 			const SavedLibrary library = *std::exchange(to_save_, std::nullopt);
 			lock.unlock();
 			const std::string text = write_library(library);
-			if (!text.empty() && text != load_file(file_, LIBRARY_BYTES_MAX))
-				(void)save_file(file_, text);
+			if (!text.empty() && text != load_file(file_, LIBRARY_BYTES_MAX) && save_file(file_, text).damaged)
+				damaged_.store(true, std::memory_order_relaxed);
 			lock.lock();
 		} else if (stop_) {
 			return;

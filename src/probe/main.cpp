@@ -11,9 +11,11 @@
 #include <unistd.h>
 #include <vector>
 
+#include "core/file.h"
 #include "core/library.h"
 #include "core/library_worker.h"
 #include "core/navigation.h"
+#include "core/storage_check.h"
 #include "imgui.h"
 #include "imgui_impl_xsdk.h"
 #include "probe/console.h"
@@ -48,6 +50,9 @@ constexpr uint32_t LIBRARY_THREAD = 4;
 constexpr uint32_t FTP_THREAD = 2;
 constexpr char ACCOUNT_FILE[] = "game:/ftp.json";
 constexpr char LIBRARY_FILE[] = "game:/library.json";
+constexpr char INTERNAL_CHECK[] = "xtmu:/Xtreme360/check";
+constexpr char HARD_DRIVE_CHECK[] = "hdd:/Xtreme360/check";
+constexpr uint64_t CHECK_BYTES = 64 * 1024 * 1024;
 // Wherever it is, on the hard drive or the internal memory, the launcher's folder holds only the launcher.
 constexpr char HARD_DRIVE_INSTALL[] = "hdd:/Xtreme360/default.xex";
 constexpr char PLUGIN_FILE[] = "xtremepad.xex";
@@ -74,6 +79,9 @@ struct State {
 	x360::SavedLibrary library;
 	std::optional<x360::LibraryWorker> worker;
 	Clock::time_point scan_started;
+	std::optional<x360::StorageChecker> checker;
+	Clock::time_point check_started;
+	bool bad_memory = false;
 	FrameTimes times;
 	std::string times_text;
 	x360::Navigation navigation;
@@ -118,6 +126,8 @@ std::atomic<bool> start_hard_drive = false;
 // Set by SITE 720, SITE 1080 and SITE SHOT, and read by the screen's thread.
 std::atomic<bool> want_full_hd = false;
 std::atomic<bool> want_shot = false;
+// Set by SITE CHECK and SITE CHECK HDD: 1 checks the internal memory, 2 the hard drive.
+std::atomic<int> want_check = 0;
 
 // The account's file, or a new one with a password only the screen shows.
 void load_account(State &state)
@@ -153,6 +163,8 @@ void start_ftp(State &state)
 			restart = true;
 		else if (struct stat info; command == "HDD" && stat(HARD_DRIVE_INSTALL, &info) == 0)
 			start_hard_drive = restart = true;
+		else if (command == "CHECK" || command == "CHECK HDD")
+			want_check = command == "CHECK" ? 1 : 2;
 		else if (command == "SHOT")
 			want_shot = true;
 		else if (command == "720" || command == "1080")
@@ -317,6 +329,10 @@ void draw(const State &state, uint32_t width, uint32_t height)
 	for (const Storage &storage : state.storage)
 		ImGui::Text("%s: %.1f GB livres de %.1f GB", storage.name, static_cast<double>(storage.free_bytes) / 1e9,
 			static_cast<double>(storage.total_bytes) / 1e9);
+	if (state.checker)
+		ImGui::Text("Verificando a memoria...");
+	else if (state.bad_memory)
+		ImGui::TextColored(RED, "A memoria interna esta com defeito. Salve seus jogos no HD.");
 	ImGui::Text("%s", state.times_text.c_str());
 	ImGui::TextColored(state.ftp ? GREEN : ImVec4(0.55f, 0.6f, 0.58f, 1), "%s", state.ftp_text.c_str());
 	ImGui::Dummy(ImVec2(0, 8 * y));
@@ -346,6 +362,24 @@ void start_worker(State &state)
 		{ "hdd:/Games", "hdd:/Apps", "hdd:/Emulators", "hdd:/tools", "usb:/Games", "usb:/Apps" },
 		{ "hdd:/Content/0000000000000000" },
 	});
+}
+
+// On the library's processor, as both work with the disk.
+void check_storage(State &state)
+{
+	if (const int wanted = want_check.exchange(0); wanted && !state.checker) {
+		state.check_started = Clock::now();
+		state.checker.emplace(wanted == 1 ? INTERNAL_CHECK : HARD_DRIVE_CHECK, CHECK_BYTES,
+			[] { (void)xsdk_thread_move(LIBRARY_THREAD); });
+	}
+	const auto check = state.checker ? state.checker->result() : std::nullopt;
+	if (!check)
+		return;
+	xsdk_log_write("probe: storage check: %u MB in %.0f ms, %u bad files%s", static_cast<unsigned>(check->bytes >> 20),
+		static_cast<double>(milliseconds_since(state.check_started)), static_cast<unsigned>(check->bad_files),
+		check->complete ? "" : ", cut short");
+	state.checker.reset();
+	state.bad_memory = x360::has_bad_storage(INTERNAL_CHECK);
 }
 
 // Brings the list up to date once the scan ends, with the same game still selected.
@@ -443,6 +477,7 @@ const x360::Game *run(State &state)
 		if (state.start)
 			return state.start;
 		take_scan(state);
+		check_storage(state);
 		if (state.load_avatar) {
 			state.load_avatar = false;
 			load_avatar(state);
@@ -512,6 +547,7 @@ int main()
 	start_worker(state);
 	state.storage = list_storage();
 	state.internal_memory = mount_internal_memory();
+	state.bad_memory = x360::has_bad_storage(INTERNAL_CHECK);
 	load_account(state);
 	start_ftp(state);
 
@@ -537,6 +573,7 @@ int main()
 		state.start = nullptr;
 		// The game gets the whole console: the scan stops, and the library's last save ends first.
 		state.worker.reset();
+		state.checker.reset();
 		const bool serving = state.ftp.has_value();
 		state.ftp.reset();
 		// So every launch also shows whether the plugin outlives it.
@@ -551,6 +588,7 @@ int main()
 			start_ftp(state);
 	}
 	state.worker.reset();
+	state.checker.reset();
 	state.ftp.reset();
 	if (restart) {
 		xsdk_log_write("probe: starting again");

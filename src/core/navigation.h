@@ -5,7 +5,20 @@
 namespace x360 {
 
 // The buttons' bits as the console gives them.
-enum : uint16_t { BUTTON_UP = 1, BUTTON_DOWN = 2, BUTTON_LEFT = 4, BUTTON_RIGHT = 8 };
+enum : uint16_t {
+	BUTTON_UP = 0x0001,
+	BUTTON_DOWN = 0x0002,
+	BUTTON_LEFT = 0x0004,
+	BUTTON_RIGHT = 0x0008,
+	BUTTON_START = 0x0010,
+	BUTTON_BACK = 0x0020,
+	BUTTON_LEFT_SHOULDER = 0x0100,
+	BUTTON_RIGHT_SHOULDER = 0x0200,
+	BUTTON_A = 0x1000,
+	BUTTON_B = 0x2000,
+	BUTTON_X = 0x4000,
+	BUTTON_Y = 0x8000,
+};
 
 struct PadState {
 	uint16_t buttons = 0;

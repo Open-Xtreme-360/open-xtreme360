@@ -6,12 +6,14 @@
 #include <fstream>
 #include <vector>
 
+#include "core/file.h"
 #include "core/language.h"
 #include "core/library.h"
 #include "core/library_worker.h"
 #include "core/navigation.h"
 #include "core/package.h"
 #include "core/saved_library.h"
+#include "core/storage_check.h"
 #include "core/theme.h"
 #include "core/xex.h"
 #include "services/ftp.h"
@@ -310,7 +312,7 @@ static void test_saved_library()
 	fs::create_directories(folder);
 	const std::string path = (folder / "library.json").string();
 	CHECK(save_file(path, "one") && save_file(path, whole) && load_file(path, 1 << 20) == whole);
-	CHECK(load_file(path, 10).empty() && load_file(path + ".none", 10).empty() && !fs::exists(path + ".part"));
+	CHECK(load_file(path, 10).empty() && load_file(path + ".none", 10).empty() && !fs::exists(path + ".part0"));
 	CHECK(!save_file((folder / "missing" / "library.json").string(), "x"));
 	fs::remove_all(folder);
 }
@@ -375,6 +377,89 @@ static void test_library_worker()
 	fs::remove_all(root);
 }
 
+// A memory that flips a bit of the files named here, each time or only the first.
+static std::vector<std::string> failing;
+static bool fails_once;
+
+static std::string read_failing(const std::string &path, size_t bytes_max)
+{
+	std::string text = load_file(path, bytes_max);
+	const auto found = std::find(failing.begin(), failing.end(), fs::path(path).stem().string());
+	if (found != failing.end() && !text.empty()) {
+		text[text.size() / 2] ^= 0x10;
+		if (fails_once)
+			failing.erase(found);
+	}
+	return text;
+}
+
+static size_t count_files(const fs::path &folder)
+{
+	return static_cast<size_t>(std::distance(fs::directory_iterator(folder), fs::directory_iterator()));
+}
+
+static void test_bad_memory()
+{
+	const fs::path root = fs::temp_directory_path() / "xtreme360-memory";
+	fs::remove_all(root);
+	fs::create_directories(root);
+	const std::string path = (root / "a.json").string();
+
+	// Every read is wrong: the old file stays, and what was tried keeps its blocks.
+	CHECK(save_file(path, "old").saved);
+	failing = { "a.json" };
+	SaveResult saved = save_file(path, "new", read_failing);
+	CHECK(!saved && saved.damaged && load_file(path, 10) == "old" && count_files(root) == 4);
+	// Only the first is.
+	fails_once = true;
+	saved = save_file(path, "new", read_failing);
+	CHECK(saved && saved.damaged && load_file(path, 10) == "new" && count_files(root) == 5);
+	saved = save_file(path, "newer", read_failing);
+	CHECK(saved && !saved.damaged && load_file(path, 10) == "newer");
+	for (int i = 0; i < 40; i++) {
+		failing = { "a.json" };
+		CHECK(save_file(path, std::to_string(i), read_failing).saved);
+	}
+	CHECK(load_file(path, 10) == "39" && count_files(root) == 17);
+
+	constexpr uint64_t SIZE = 4 * 1024 * 1024;
+	const std::string folder = (root / "check").string();
+	StorageCheck check = check_storage(folder, SIZE);
+	CHECK(check.complete && check.bytes == SIZE && check.bad_files == 0 && !has_bad_storage(folder) && !fs::exists(folder));
+
+	// One read wrong and the next right isn't a bad memory.
+	failing = { "3", "7" };
+	check = check_storage(folder, SIZE, nullptr, read_failing);
+	CHECK(check.complete && check.bad_files == 0 && failing.empty());
+
+	fails_once = false;
+	failing = { "3", "7" };
+	check = check_storage(folder, SIZE, nullptr, read_failing);
+	CHECK(check.complete && check.bad_files == 2 && has_bad_storage(folder) && count_files(folder) == 2);
+	// They stay while they read wrong, a leftover goes, and new files take other names.
+	write(folder + "/99.new", Buffer(10));
+	check = check_storage(folder, SIZE, nullptr, read_failing);
+	CHECK(check.complete && check.bad_files == 2 && count_files(folder) == 2 && fs::exists(folder + "/7.bad"));
+	failing = { "3" };
+	CHECK(check_storage(folder, 0, nullptr, read_failing).bad_files == 1 && has_bad_storage(folder));
+	failing = {};
+	CHECK(check_storage(folder, 0).bad_files == 0 && !has_bad_storage(folder));
+
+	CHECK(!check_storage((root / "missing" / "check").string(), SIZE).complete);
+	CHECK(!check_storage(path, SIZE).complete && !has_bad_storage(path));
+	{
+		StorageChecker checker(folder, uint64_t{ 1 } << 40);
+		std::this_thread::sleep_for(std::chrono::milliseconds(30));
+		CHECK(!checker.result());
+	}
+	CHECK(!fs::exists(folder)); // stopped halfway, it leaves nothing
+	StorageChecker checker(folder, SIZE);
+	for (int i = 0; i < 2000 && !checker.result(); i++)
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	CHECK(checker.result() && checker.result()->complete);
+	fs::remove_all(root);
+}
+
 static void test_navigation()
 {
 	Navigation navigation;
@@ -421,6 +506,7 @@ int main(int argc, char **argv)
 	test_library();
 	test_sort();
 	test_library_worker();
+	test_bad_memory();
 	test_navigation();
 	test_ftp_account();
 	test_theme();
