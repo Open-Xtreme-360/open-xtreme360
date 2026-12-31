@@ -22,6 +22,7 @@
 #include "xsdk/log.h"
 #include "xsdk/net.h"
 #include "xsdk/present.h"
+#include "xsdk/texture.h"
 #include "xsdk/thread.h"
 
 // As large as they go, for the FTP server's transfers.
@@ -34,6 +35,8 @@ constexpr uint32_t TEST_GAME = 0x58334754;
 constexpr uint32_t BEGIN_TIMEOUT_MS = 5000;
 constexpr uint32_t CLEAR_ARGB = 0xFF151918;
 constexpr uint32_t CONTROLLERS = 4;
+constexpr uint32_t AVATAR_WIDTH = 512;
+constexpr uint32_t AVATAR_HEIGHT = 720;
 constexpr uint32_t TEMPERATURE_FRAMES = 120;
 constexpr size_t ROWS = 6;
 constexpr uint32_t REPORT_FRAMES = 600;
@@ -75,6 +78,9 @@ struct State {
 	std::optional<x360::FtpServer> ftp;
 	std::string ftp_text;
 	bool internal_memory = false;
+	uint32_t width = 0, height = 0;
+	bool full_hd = false;
+	XsdkTexture avatar_picture = {};
 	size_t selected = 0;
 	std::optional<Temperatures> temperatures;
 	std::vector<Storage> storage;
@@ -104,6 +110,9 @@ std::string load_pad_plugin()
 
 // Set by SITE RESTART, which has a new version of this app start without anyone at the console.
 std::atomic<bool> restart = false;
+// Set by SITE 720, SITE 1080 and SITE SHOT, and read by the screen's thread.
+std::atomic<bool> want_full_hd = false;
+std::atomic<bool> want_shot = false;
 
 // The account's file, or a new one with a password only the screen shows.
 void load_account(State &state)
@@ -135,10 +144,22 @@ void start_ftp(State &state)
 		settings.drives.push_back({ "OnBoardMU", "xtmu:/" });
 	settings.on_thread = [] { (void)xsdk_thread_move(FTP_THREAD); };
 	settings.site = [](std::string_view command) {
-		if (command != "RESTART")
+		if (command == "RESTART")
+			restart = true;
+		else if (command == "SHOT")
+			want_shot = true;
+		else if (command == "720" || command == "1080")
+			want_full_hd = command == "1080";
+		else
 			return false;
-		restart.store(true, std::memory_order_relaxed);
 		return true;
+	};
+	settings.on_transfer = [](const x360::FtpTransfer &transfer) {
+		uint32_t link = 0;
+		(void)xsdk_net_link(&link);
+		xsdk_log_write("probe: FTP %s %u KB in %u ms, %u of them the disk's%s, wired link %02X", transfer.upload ? "got" : "sent",
+			static_cast<unsigned>(transfer.bytes >> 10), static_cast<unsigned>(transfer.total_ms),
+			static_cast<unsigned>(transfer.disk_ms), transfer.complete ? "" : ", cut", static_cast<unsigned>(link));
 	};
 	state.ftp.emplace(std::move(settings));
 }
@@ -199,6 +220,8 @@ bool read_input(State &state)
 			start_ftp(state);
 		update_ftp_text(state);
 	}
+	if (pressed & INPUT_GAMEPAD_RIGHT_SHOULDER)
+		want_full_hd = !want_full_hd;
 	if (pressed & INPUT_GAMEPAD_Y && !state.avatar)
 		state.load_avatar = true;
 	if (pressed & INPUT_GAMEPAD_A && !state.library.games.empty())
@@ -226,13 +249,24 @@ void load_avatar(State &state)
 	(void)xsdk_avatar_queue(state.avatar, XSDK_AVATAR_ANIMATION_STAND, XSDK_AVATAR_LOOP);
 }
 
-// On the right of the screen, which is 16:9 whatever size the picture is drawn at.
-void draw_avatar(const State &state)
+// Into a picture of its own, as at 1920x1080 the screen leaves eDRAM no room for depth.
+void draw_avatar(State &state)
 {
-	const float eye[3] = { -1.1f, 1.2f, 4.6f };
-	const float target[3] = { -1.1f, 0.85f, 0.0f };
+	XsdkTexture &picture = state.avatar_picture;
+	if (!picture.size_bytes && !NT_SUCCESS(xsdk_texture_create(&picture, XSDK_FORMAT_A8R8G8B8, AVATAR_WIDTH, AVATAR_HEIGHT, 1, true))) {
+		picture = {};
+		return;
+	}
+	// Twice: the first copy is only for the clear after it, as the screen's colour was where the depth goes.
+	xsdk_gpu_set_resolve_clears(true, true);
+	xsdk_gpu_set_target(AVATAR_WIDTH, AVATAR_HEIGHT);
+	xsdk_gpu_resolve_texture(&picture, 0);
+	xsdk_gpu_set_target(AVATAR_WIDTH, AVATAR_HEIGHT);
+	const float eye[3] = { 0.0f, 1.2f, 4.6f };
+	const float target[3] = { 0.0f, 0.85f, 0.0f };
 	float view_projection[16];
-	xsdk_avatar_camera(view_projection, eye, target, 0.5f, 16.0f / 9.0f, 0.1f, 30.0f);
+	xsdk_avatar_camera(view_projection, eye, target, 0.5f,
+		static_cast<float>(AVATAR_WIDTH) / static_cast<float>(AVATAR_HEIGHT), 0.1f, 30.0f);
 	XsdkDepthStencil setting = {};
 	setting.depth_test = true;
 	setting.depth_write = true;
@@ -242,6 +276,7 @@ void draw_avatar(const State &state)
 	xsdk_gpu_set_depth_stencil(&depth);
 	xsdk_avatar_update(state.avatar, 1.0f / 60.0f);
 	xsdk_avatar_draw(state.avatar, view_projection);
+	xsdk_gpu_resolve_texture(&picture, 0);
 }
 
 // Laid out for 1280x720 and scaled, as an interlaced output gives 640x480.
@@ -252,10 +287,15 @@ void draw(const State &state, uint32_t width, uint32_t height)
 	ImGui::GetStyle().FontSizeBase = 24.0f * std::min(x, y);
 	ImGui::SetNextWindowPos(ImVec2(64 * x, 36 * y));
 	ImGui::SetNextWindowSize(ImVec2(1152 * x, 648 * y));
+	ImDrawList *const back = ImGui::GetBackgroundDrawList();
+	back->AddRectFilled(ImVec2(0, 0), ImVec2(1280 * x, 720 * y), IM_COL32(0x15, 0x19, 0x18, 0xFF));
+	if (state.avatar && state.avatar_picture.size_bytes)
+		back->AddImage(static_cast<ImTextureID>(reinterpret_cast<intptr_t>(&state.avatar_picture)), ImVec2(740 * x, 0),
+			ImVec2((740 + 512) * x, 720 * y));
 	ImGui::Begin("probe", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav);
 	ImGui::Text("Xtreme360: teste no console, kernel %u", XboxKrnlVersion->build);
 	ImGui::Text("Imagem: %ux%u%s", static_cast<unsigned>(width), static_cast<unsigned>(height),
-		width < 1280 ? " (use 720p ou 1080p no console)" : "");
+		width < 1280 ? " (use 720p ou 1080p no console)" : "  (RB troca entre 720p e Full HD)");
 	if (state.temperatures)
 		ImGui::Text("Temperaturas: CPU %.0f, GPU %.0f, memoria %.0f, placa %.0f", state.temperatures->cpu,
 			state.temperatures->gpu, state.temperatures->memory, state.temperatures->board);
@@ -340,8 +380,48 @@ void report_times(State &state)
 	times.missed = stats.missed;
 }
 
+// Opens the display at the size wanted, closing it first if it's open.
+bool open_display(State &state)
+{
+	xsdk_present_close();
+	state.full_hd = want_full_hd;
+	const NTSTATUS status = xsdk_present_open(state.full_hd ? XSDK_DISPLAY_1080P : XSDK_DISPLAY_720P, 2, 1, &state.width, &state.height);
+	if (!NT_SUCCESS(status)) {
+		xsdk_log_write("probe: opening the display failed: 0x%08X", static_cast<unsigned>(status));
+		return false;
+	}
+	state.times = {};
+	xsdk_log_write("probe: drawing at %ux%u", static_cast<unsigned>(state.width), static_cast<unsigned>(state.height));
+	return true;
+}
+
+// The frame that was just queued, as a .tga, to check the drawing from a PC.
+void save_shot(uint32_t address, uint32_t width, uint32_t height)
+{
+	XsdkTexture frame;
+	if (!NT_SUCCESS(xsdk_gpu_wait(xsdk_gpu_fence(), BEGIN_TIMEOUT_MS))
+		|| !NT_SUCCESS(xsdk_texture_init(&frame, XSDK_FORMAT_A8R8G8B8, width, height, 1, true)))
+		return;
+	xsdk_texture_attach(&frame, xsdk_present_pixels(address));
+	constexpr uint32_t ROWS_AT_ONCE = 32;
+	std::vector<uint8_t> rows(size_t{ width } * 4 * ROWS_AT_ONCE);
+	const uint8_t header[18] = { 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, static_cast<uint8_t>(width), static_cast<uint8_t>(width >> 8),
+		static_cast<uint8_t>(height), static_cast<uint8_t>(height >> 8), 32, 0x28 };
+	FILE *const file = fopen("hdd:/xtreme360-shot.tga", "wb");
+	if (!file)
+		return;
+	fwrite(header, 1, sizeof header, file);
+	for (uint32_t y = 0; y < height; y += ROWS_AT_ONCE) {
+		const uint32_t count = std::min(ROWS_AT_ONCE, height - y);
+		xsdk_texture_download_rows(&frame, 0, y, count, rows.data(), width * 4);
+		fwrite(rows.data(), 1, size_t{ width } * 4 * count, file);
+	}
+	const bool closed = fclose(file) == 0;
+	xsdk_log_write("probe: shot %s", closed ? "saved" : "failed");
+}
+
 // Runs until a game is chosen, which it returns, or null to leave.
-const x360::Game *run(State &state, uint32_t width, uint32_t height)
+const x360::Game *run(State &state)
 {
 	// The GPU's clock before and after a frame, read once the frame is surely done.
 	constexpr uint32_t FRAMES = 4;
@@ -365,6 +445,10 @@ const x360::Game *run(State &state, uint32_t width, uint32_t height)
 		if (frame % FTP_TEXT_FRAMES == 0)
 			update_ftp_text(state);
 
+		if (state.full_hd != want_full_hd && !open_display(state))
+			return nullptr;
+		const uint32_t width = state.width;
+		const uint32_t height = state.height;
 		ImGui_ImplXsdk_NewFrame(width, height);
 		ImGui::NewFrame();
 		draw(state, width, height);
@@ -387,14 +471,18 @@ const x360::Game *run(State &state, uint32_t width, uint32_t height)
 		}
 		if (words)
 			xsdk_gpu_write_clock(xsdk_gpu_address(words), true);
-		xsdk_gpu_set_target(width, height);
 		if (state.avatar)
 			draw_avatar(state);
+		// Only colour, which is all that fits at 1920x1080, and all that the screen needs.
+		xsdk_gpu_set_resolve_clears(true, false);
+		xsdk_gpu_set_target_at(width, height, 0, 0);
 		ImGui_ImplXsdk_RenderDrawData(ImGui::GetDrawData());
 		xsdk_gpu_resolve(address, width, height, CLEAR_ARGB);
 		if (words)
 			xsdk_gpu_write_clock(xsdk_gpu_address(words + XSDK_GPU_CLOCK_WORDS), true);
 		xsdk_present_end();
+		if (want_shot.exchange(false))
+			save_shot(address, width, height);
 
 		cpu += milliseconds_since(submit);
 		times.cpu_total += cpu;
@@ -420,19 +508,16 @@ int main()
 	load_account(state);
 	start_ftp(state);
 
-	uint32_t width = 0;
-	uint32_t height = 0;
-	NTSTATUS status = xsdk_gpu_open();
-	if (NT_SUCCESS(status))
-		status = xsdk_present_open(XSDK_DISPLAY_720P, 2, 1, &width, &height);
+	const NTSTATUS status = xsdk_gpu_open();
 	if (!NT_SUCCESS(status)) {
-		xsdk_log_write("probe: opening the display failed: 0x%08X", static_cast<unsigned>(status));
+		xsdk_log_write("probe: opening the GPU failed: 0x%08X", static_cast<unsigned>(status));
 		return 1;
 	}
+	if (!open_display(state))
+		return 1;
 	ImGui::CreateContext();
 	ImGui::GetIO().IniFilename = nullptr;
 	xsdk_gpu_set_depth_clear(1.0f, 0);
-	xsdk_log_write("probe: drawing at %ux%u", static_cast<unsigned>(width), static_cast<unsigned>(height));
 	if (!ImGui_ImplXsdk_Init()) {
 		xsdk_log_write("probe: ImGui_ImplXsdk_Init failed");
 		return 1;
@@ -441,7 +526,7 @@ int main()
 	xsdk_log_write("probe: ready to draw after %.0f ms", static_cast<double>(milliseconds_since(opened)));
 
 	// A launch returns only if it failed; then the reason shows and the list goes on.
-	while (const x360::Game *const game = run(state, width, height)) {
+	while (const x360::Game *const game = run(state)) {
 		state.start = nullptr;
 		// The game gets the whole console: the scan stops, and the library's last save ends first.
 		state.worker.reset();
