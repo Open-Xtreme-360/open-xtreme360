@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -27,7 +28,8 @@ struct LibraryRoots {
 };
 
 // Finds the games under roots, sorted by name. What can't be read is left out; a missing root isn't an error.
-std::vector<Game> scan_library(const LibraryRoots &roots);
+// Setting stop from another thread ends it early, with only part of the games.
+std::vector<Game> scan_library(const LibraryRoots &roots, const std::atomic<bool> *stop = nullptr);
 
 enum class SortOrder { Name, LastPlayed, PlayTime, Size };
 

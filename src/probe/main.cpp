@@ -3,10 +3,12 @@
 // temperatures, finding games, starting a .xex, mounting and starting a package, and a plugin that outlives the title.
 
 #include <algorithm>
+#include <chrono>
 #include <string>
 #include <vector>
 
 #include "core/library.h"
+#include "core/library_worker.h"
 #include "imgui.h"
 #include "imgui_impl_xsdk.h"
 #include "probe/console.h"
@@ -14,6 +16,7 @@
 #include "xsdk/gpu.h"
 #include "xsdk/log.h"
 #include "xsdk/present.h"
+#include "xsdk/thread.h"
 
 namespace {
 
@@ -23,14 +26,37 @@ constexpr uint32_t BEGIN_TIMEOUT_MS = 5000;
 constexpr uint32_t CLEAR_ARGB = 0xFF151918;
 constexpr uint32_t CONTROLLERS = 4;
 constexpr uint32_t TEMPERATURE_FRAMES = 120;
-constexpr size_t ROWS = 9;
+constexpr size_t ROWS = 8;
+constexpr uint32_t REPORT_FRAMES = 600;
+// The screen's thread starts on hardware thread 0. The library's gets the third core, which nothing else uses.
+constexpr uint32_t LIBRARY_THREAD = 4;
+constexpr char LIBRARY_FILE[] = "game:/library.json";
 constexpr char PLUGIN_FILE[] = "xtremepad.xex";
 
 const ImVec4 GREEN(0.30f, 0.80f, 0.42f, 1.0f);
 const ImVec4 RED(1.0f, 0.55f, 0.48f, 1.0f);
 
+using Clock = std::chrono::steady_clock;
+
+float milliseconds_since(Clock::time_point start)
+{
+	return std::chrono::duration<float, std::milli>(Clock::now() - start).count();
+}
+
+// What the CPU and the GPU spent on each frame since the last report, without the waits between frames.
+struct FrameTimes {
+	float cpu_total = 0, cpu_worst = 0;
+	float gpu_total = 0, gpu_worst = 0;
+	uint32_t frames = 0, gpu_frames = 0;
+	uint32_t missed = 0; // the display's own count when this report began
+};
+
 struct State {
-	std::vector<x360::Game> games;
+	x360::SavedLibrary library;
+	std::optional<x360::LibraryWorker> worker;
+	Clock::time_point scan_started;
+	FrameTimes times;
+	std::string times_text;
 	size_t selected = 0;
 	std::optional<Temperatures> temperatures;
 	std::vector<Storage> storage;
@@ -73,7 +99,7 @@ bool read_input(State &state)
 	state.held = buttons;
 	if (pressed & INPUT_GAMEPAD_BACK)
 		return false;
-	if (pressed & INPUT_GAMEPAD_DPAD_DOWN && state.selected + 1 < state.games.size())
+	if (pressed & INPUT_GAMEPAD_DPAD_DOWN && state.selected + 1 < state.library.games.size())
 		state.selected++;
 	if (pressed & INPUT_GAMEPAD_DPAD_UP && state.selected > 0)
 		state.selected--;
@@ -84,8 +110,8 @@ bool read_input(State &state)
 	}
 	if (pressed & INPUT_GAMEPAD_Y && !state.avatar)
 		state.load_avatar = true;
-	if (pressed & INPUT_GAMEPAD_A && !state.games.empty())
-		state.start = &state.games[state.selected];
+	if (pressed & INPUT_GAMEPAD_A && !state.library.games.empty())
+		state.start = &state.library.games[state.selected];
 	return true;
 }
 
@@ -153,11 +179,12 @@ void draw(const State &state, uint32_t width, uint32_t height)
 	for (const Storage &storage : state.storage)
 		ImGui::Text("%s: %.1f GB livres de %.1f GB", storage.name, static_cast<double>(storage.free_bytes) / 1e9,
 			static_cast<double>(storage.total_bytes) / 1e9);
-	ImGui::Dummy(ImVec2(0, 14 * y));
-	ImGui::Text("%u jogos e apps encontrados", static_cast<unsigned>(state.games.size()));
+	ImGui::Text("%s", state.times_text.c_str());
+	ImGui::Dummy(ImVec2(0, 8 * y));
+	ImGui::Text("%u jogos e apps encontrados", static_cast<unsigned>(state.library.games.size()));
 	const size_t first = state.selected < ROWS ? 0 : state.selected - ROWS + 1;
-	for (size_t i = first; i < std::min(state.games.size(), first + ROWS); i++) {
-		const x360::Game &game = state.games[i];
+	for (size_t i = first; i < std::min(state.library.games.size(), first + ROWS); i++) {
+		const x360::Game &game = state.library.games[i];
 		ImGui::TextColored(i == state.selected ? GREEN : ImVec4(0.95f, 0.96f, 0.96f, 1), "%s %s  (%s, %08X)",
 			i == state.selected ? ">" : "  ", game.name.c_str(), kind_name(game.kind), static_cast<unsigned>(game.title_id));
 	}
@@ -168,14 +195,75 @@ void draw(const State &state, uint32_t width, uint32_t height)
 	ImGui::End();
 }
 
+void start_worker(State &state)
+{
+	state.worker.emplace(LIBRARY_FILE, [] {
+		const NTSTATUS moved = xsdk_thread_move(LIBRARY_THREAD);
+		xsdk_log_write("probe: the library's thread is on %u (0x%08X)",
+			static_cast<unsigned>(xsdk_thread_hardware_thread()), static_cast<unsigned>(moved));
+	});
+	state.scan_started = Clock::now();
+	state.worker->scan({
+		{ "hdd:/Games", "hdd:/Apps", "hdd:/tools", "usb:/Games", "usb:/Apps" },
+		{ "hdd:/Content/0000000000000000" },
+	});
+}
+
+// Brings the list up to date once the scan ends, with the same game still selected.
+void take_scan(State &state)
+{
+	auto scanned = state.worker->take_scan();
+	if (!scanned)
+		return;
+	const float scan_ms = milliseconds_since(state.scan_started);
+	const Clock::time_point start = Clock::now();
+	const std::string selected = state.selected < state.library.games.size() ? state.library.games[state.selected].path : "";
+	state.library = x360::merge_library(std::move(*scanned), state.library);
+	const auto &games = state.library.games;
+	const auto same = std::find_if(games.begin(), games.end(), [&](const x360::Game &game) { return game.path == selected; });
+	state.selected = same == games.end() ? 0 : static_cast<size_t>(same - games.begin());
+	state.worker->save(state.library);
+	xsdk_log_write("probe: %u games scanned in %.1f ms, merged in %.2f ms on the screen's thread",
+		static_cast<unsigned>(games.size()), static_cast<double>(scan_ms), static_cast<double>(milliseconds_since(start)));
+	for (const x360::Game &game : games)
+		xsdk_log_write("probe: found %s, %s, %08X, %s", kind_name(game.kind), game.name.c_str(),
+			static_cast<unsigned>(game.title_id), game.path.c_str());
+}
+
+void report_times(State &state)
+{
+	XsdkPresentStats stats;
+	xsdk_present_stats(&stats);
+	FrameTimes &times = state.times;
+	const float cpu = times.cpu_total / static_cast<float>(times.frames);
+	const float gpu = times.gpu_frames ? times.gpu_total / static_cast<float>(times.gpu_frames) : 0;
+	char text[160];
+	snprintf(text, sizeof text, "Quadro: CPU %.2f ms (pior %.2f), GPU %.2f ms (pior %.2f), %u atrasados em %u",
+		static_cast<double>(cpu), static_cast<double>(times.cpu_worst), static_cast<double>(gpu),
+		static_cast<double>(times.gpu_worst), static_cast<unsigned>(stats.missed - times.missed),
+		static_cast<unsigned>(times.frames));
+	state.times_text = text;
+	xsdk_log_write("probe: %s", text);
+	times = {};
+	times.missed = stats.missed;
+}
+
 // Runs until a game is chosen, which it returns, or null to leave.
 const x360::Game *run(State &state, uint32_t width, uint32_t height)
 {
+	// The GPU's clock before and after a frame, read once the frame is surely done.
+	constexpr uint32_t FRAMES = 4;
+	constexpr uint32_t WORDS = 2 * XSDK_GPU_CLOCK_WORDS;
+	constexpr float GPU_CLOCKS_PER_MS = 498750.0f;
+	static volatile uint32_t *const clocks = xsdk_gpu_alloc(FRAMES * WORDS * sizeof(uint32_t));
+	FrameTimes &times = state.times;
 	for (uint32_t frame = 0;; frame++) {
+		const Clock::time_point start = Clock::now();
 		if (!read_input(state))
 			return nullptr;
 		if (state.start)
 			return state.start;
+		take_scan(state);
 		if (state.load_avatar) {
 			state.load_avatar = false;
 			load_avatar(state);
@@ -187,18 +275,38 @@ const x360::Game *run(State &state, uint32_t width, uint32_t height)
 		ImGui::NewFrame();
 		draw(state, width, height);
 		ImGui::Render();
+		float cpu = milliseconds_since(start);
 		uint32_t address = 0;
 		const NTSTATUS status = xsdk_present_begin(&address, BEGIN_TIMEOUT_MS);
 		if (!NT_SUCCESS(status)) {
 			xsdk_log_write("probe: xsdk_present_begin failed: 0x%08X", static_cast<unsigned>(status));
 			return nullptr;
 		}
+		const Clock::time_point submit = Clock::now();
+		volatile uint32_t *const words = clocks ? clocks + frame % FRAMES * WORDS : nullptr;
+		if (words && frame >= FRAMES) {
+			const uint64_t taken = xsdk_gpu_clock_value(words + XSDK_GPU_CLOCK_WORDS) - xsdk_gpu_clock_value(words);
+			const float gpu = static_cast<float>(taken) / GPU_CLOCKS_PER_MS;
+			times.gpu_total += gpu;
+			times.gpu_worst = std::max(times.gpu_worst, gpu);
+			times.gpu_frames++;
+		}
+		if (words)
+			xsdk_gpu_write_clock(xsdk_gpu_address(words), true);
 		xsdk_gpu_set_target(width, height);
 		if (state.avatar)
 			draw_avatar(state);
 		ImGui_ImplXsdk_RenderDrawData(ImGui::GetDrawData());
 		xsdk_gpu_resolve(address, width, height, CLEAR_ARGB);
+		if (words)
+			xsdk_gpu_write_clock(xsdk_gpu_address(words + XSDK_GPU_CLOCK_WORDS), true);
 		xsdk_present_end();
+
+		cpu += milliseconds_since(submit);
+		times.cpu_total += cpu;
+		times.cpu_worst = std::max(times.cpu_worst, cpu);
+		if (++times.frames == REPORT_FRAMES)
+			report_times(state);
 	}
 }
 
@@ -206,16 +314,14 @@ const x360::Game *run(State &state, uint32_t width, uint32_t height)
 
 int main()
 {
+	const Clock::time_point opened = Clock::now();
 	State state;
 	xsdk_log_write("probe: running from %s", own_folder().c_str());
+	state.library = x360::parse_library(x360::load_file(LIBRARY_FILE, x360::LIBRARY_BYTES_MAX));
+	xsdk_log_write("probe: %u games from the saved library in %.1f ms", static_cast<unsigned>(state.library.games.size()),
+		static_cast<double>(milliseconds_since(opened)));
+	start_worker(state);
 	state.storage = list_storage();
-	state.games = x360::scan_library({
-		{ "hdd:/Games", "hdd:/Apps", "hdd:/tools", "usb:/Games", "usb:/Apps" },
-		{ "hdd:/Content/0000000000000000" },
-	});
-	for (const x360::Game &game : state.games)
-		xsdk_log_write("probe: found %s, %s, %08X, %s", kind_name(game.kind), game.name.c_str(),
-			static_cast<unsigned>(game.title_id), game.path.c_str());
 
 	uint32_t width = 0;
 	uint32_t height = 0;
@@ -235,9 +341,13 @@ int main()
 		return 1;
 	}
 
+	xsdk_log_write("probe: ready to draw after %.0f ms", static_cast<double>(milliseconds_since(opened)));
+
 	// A launch returns only if it failed; then the reason shows and the list goes on.
 	while (const x360::Game *const game = run(state, width, height)) {
 		state.start = nullptr;
+		// The game gets the whole console: the scan stops, and the library's last save ends first.
+		state.worker.reset();
 		// So every launch also shows whether the plugin outlives it.
 		const std::string error = load_pad_plugin();
 		xsdk_log_write("probe: plugin before the launch: %s", error.empty() ? "loaded" : error.c_str());
@@ -245,6 +355,7 @@ int main()
 			: launch_package(game->path, game->title_id == TEST_GAME);
 		state.message_good = false;
 		xsdk_log_write("probe: %s: %s", game->name.c_str(), state.message.c_str());
+		start_worker(state);
 	}
 	ImGui_ImplXsdk_Shutdown();
 	ImGui::DestroyContext();

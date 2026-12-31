@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <dirent.h>
 #include <memory>
+#include <numeric>
 #include <sys/stat.h>
 #include <utility>
 
@@ -29,10 +30,17 @@ std::vector<std::string> list(const std::string &folder, bool directories)
 		return names;
 	while (const dirent *const entry = readdir(directory.get())) {
 		const std::string name = entry->d_name;
-		struct stat info;
-		if (name.starts_with('.') || stat((folder + "/" + name).c_str(), &info) != 0)
+		if (name.starts_with('.'))
 			continue;
-		if (S_ISDIR(info.st_mode) == directories)
+		bool is_directory = entry->d_type == DT_DIR;
+		// The console's listing always tells; some of a PC's file systems, and links, need a second look.
+		if (entry->d_type != DT_DIR && entry->d_type != DT_REG) {
+			struct stat info;
+			if (stat((folder + "/" + name).c_str(), &info) != 0)
+				continue;
+			is_directory = S_ISDIR(info.st_mode);
+		}
+		if (is_directory == directories)
 			names.push_back(name);
 	}
 	return names;
@@ -99,10 +107,17 @@ bool add_folder(const std::string &folder, const std::string &name, std::vector<
 	return true;
 }
 
+bool stopped(const std::atomic<bool> *stop)
+{
+	return stop && stop->load(std::memory_order_relaxed);
+}
+
 // Each folder of root is a game. One without a .xex of its own may keep the game a folder further down, or its discs.
-void scan_folders(const std::string &root, std::vector<uint8_t> &buffer, std::vector<Game> &games)
+void scan_folders(const std::string &root, const std::atomic<bool> *stop, std::vector<uint8_t> &buffer, std::vector<Game> &games)
 {
 	for (const std::string &name : list(root, true)) {
+		if (stopped(stop))
+			return;
 		const std::string folder = root + "/" + name;
 		if (add_folder(folder, name, buffer, games))
 			continue;
@@ -136,11 +151,17 @@ void scan_packages(const std::string &title_folder, const char *type, GameKind k
 	}
 }
 
-int compare_names(const Game &a, const Game &b)
+// A game with its name's key, made once for a sort and not at each of its comparisons.
+struct Row {
+	Game game;
+	std::string key;
+};
+
+int compare_names(const Row &a, const Row &b)
 {
-	if (const int order = sort_key(a.name).compare(sort_key(b.name)))
+	if (const int order = a.key.compare(b.key))
 		return order;
-	return a.disc != b.disc ? a.disc - b.disc : a.path.compare(b.path);
+	return a.game.disc != b.game.disc ? a.game.disc - b.game.disc : a.game.path.compare(b.game.path);
 }
 
 // Below 0 if a goes first. A game without the value goes last either way round.
@@ -153,10 +174,12 @@ template <typename Value> int compare_largest_first(Value a, Value b, bool rever
 	return (a > b) != reversed ? -1 : 1;
 }
 
-int compare(const Game &a, const Game &b, SortOrder order, bool reversed)
+int compare(const Row &x, const Row &y, SortOrder order, bool reversed)
 {
+	const Game &a = x.game;
+	const Game &b = y.game;
 	switch (order) {
-	case SortOrder::Name: return reversed ? compare_names(b, a) : compare_names(a, b);
+	case SortOrder::Name: return reversed ? compare_names(y, x) : compare_names(x, y);
 	case SortOrder::LastPlayed: return compare_largest_first(a.last_played, b.last_played, reversed);
 	case SortOrder::PlayTime: return compare_largest_first(a.play_minutes, b.play_minutes, reversed);
 	case SortOrder::Size: return compare_largest_first(a.size_bytes, b.size_bytes, reversed);
@@ -168,22 +191,37 @@ int compare(const Game &a, const Game &b, SortOrder order, bool reversed)
 
 void sort_games(std::vector<Game> &games, SortOrder order, bool reversed, bool favorites_first)
 {
-	std::sort(games.begin(), games.end(), [=](const Game &a, const Game &b) {
-		if (favorites_first && a.favorite != b.favorite)
-			return a.favorite;
+	std::vector<Row> rows;
+	rows.reserve(games.size());
+	for (Game &game : games) {
+		std::string key = sort_key(game.name);
+		rows.push_back({ std::move(game), std::move(key) });
+	}
+	// Places are sorted, not the games themselves, which are large to move.
+	std::vector<uint32_t> places(rows.size());
+	std::iota(places.begin(), places.end(), 0u);
+	std::sort(places.begin(), places.end(), [&](uint32_t i, uint32_t j) {
+		const Row &a = rows[i];
+		const Row &b = rows[j];
+		if (favorites_first && a.game.favorite != b.game.favorite)
+			return a.game.favorite;
 		const int result = compare(a, b, order, reversed);
 		return result != 0 ? result < 0 : compare_names(a, b) < 0;
 	});
+	for (size_t i = 0; i < places.size(); i++)
+		games[i] = std::move(rows[places[i]].game);
 }
 
-std::vector<Game> scan_library(const LibraryRoots &roots)
+std::vector<Game> scan_library(const LibraryRoots &roots, const std::atomic<bool> *stop)
 {
 	std::vector<uint8_t> buffer;
 	std::vector<Game> games;
 	for (const std::string &root : roots.folders)
-		scan_folders(root, buffer, games);
+		scan_folders(root, stop, buffer, games);
 	for (const std::string &root : roots.contents) {
 		for (const std::string &title : list(root, true)) {
+			if (stopped(stop))
+				break;
 			scan_packages(root + "/" + title, "00007000", GameKind::GameOnDemand, buffer, games);
 			scan_packages(root + "/" + title, "000D0000", GameKind::Arcade, buffer, games);
 		}

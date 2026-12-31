@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -7,6 +8,7 @@
 
 #include "core/language.h"
 #include "core/library.h"
+#include "core/library_worker.h"
 #include "core/package.h"
 #include "core/saved_library.h"
 #include "core/theme.h"
@@ -311,6 +313,66 @@ static void test_saved_library()
 	fs::remove_all(folder);
 }
 
+static std::optional<std::vector<Game>> wait_for_scan(LibraryWorker &worker)
+{
+	for (int i = 0; i < 2000; i++) {
+		if (auto games = worker.take_scan())
+			return games;
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	}
+	return std::nullopt;
+}
+
+static bool placed;
+
+static void test_library_worker()
+{
+	const fs::path root = fs::temp_directory_path() / "xtreme360-worker";
+	fs::remove_all(root);
+	for (uint32_t i = 1; i <= 300; i++)
+		write(root / "Games" / ("Game " + std::to_string(i)) / "default.xex", make_xex(i));
+	const std::string file = (root / "library.json").string();
+	const LibraryRoots roots{ { (root / "Games").string() }, {} };
+	SavedLibrary library;
+	{
+		LibraryWorker worker(file, [] { placed = true; });
+		CHECK(!worker.take_scan());
+		worker.scan(roots);
+		const auto games = wait_for_scan(worker);
+		CHECK(placed && games && games->size() == 300 && !worker.take_scan());
+		if (!games)
+			return;
+		library = merge_library(*games, {});
+		// Saves that pile up end with the newest, even if the worker goes at once.
+		for (uint32_t i = 1; i <= 50; i++) {
+			library.games[0].play_minutes = i;
+			worker.save(library);
+		}
+	}
+	CHECK(load_file(file, LIBRARY_BYTES_MAX) == write_library(library));
+
+	// The same library isn't written again, which spares the internal memory.
+	const auto written = fs::last_write_time(file);
+	std::this_thread::sleep_for(std::chrono::milliseconds(20));
+	{
+		LibraryWorker worker(file);
+		worker.save(library);
+	}
+	CHECK(fs::last_write_time(file) == written);
+
+	// Leaving in the middle of a scan neither waits for all of it nor hands over a part.
+	for (int i = 0; i < 50; i++) {
+		LibraryWorker worker(file);
+		worker.scan(roots);
+		std::this_thread::sleep_for(std::chrono::microseconds(i * 40));
+		const auto games = worker.take_scan();
+		CHECK(!games || games->size() == 300);
+	}
+	const std::atomic<bool> stop = true;
+	CHECK(scan_library(roots, &stop).empty());
+	fs::remove_all(root);
+}
+
 int main(int argc, char **argv)
 {
 	test_saved_library();
@@ -318,6 +380,7 @@ int main(int argc, char **argv)
 	test_package();
 	test_library();
 	test_sort();
+	test_library_worker();
 	test_theme();
 	test_language();
 	if (argc > 1)

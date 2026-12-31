@@ -8,6 +8,8 @@
 
 namespace x360 {
 
+inline constexpr size_t LIBRARY_BYTES_MAX = 8 * 1024 * 1024;
+
 // What library.json keeps, so the list shows at once when the launcher opens and a scan then brings it up to date.
 struct SavedLibrary {
 	std::vector<Game> games;

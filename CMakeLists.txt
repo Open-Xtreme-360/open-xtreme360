@@ -10,10 +10,11 @@ set(warnings -Wall -Wextra -Werror)
 add_library(cjson STATIC third_party/cjson/cJSON.c)
 target_include_directories(cjson SYSTEM PUBLIC third_party/cjson)
 
-add_library(core STATIC src/core/language.cpp src/core/library.cpp src/core/package.cpp
-	src/core/saved_library.cpp src/core/theme.cpp src/core/xex.cpp)
+add_library(core STATIC src/core/language.cpp src/core/library.cpp
+	src/core/library_worker.cpp src/core/package.cpp src/core/saved_library.cpp src/core/theme.cpp src/core/xex.cpp)
 target_include_directories(core PUBLIC src)
-target_link_libraries(core PRIVATE cjson)
+find_package(Threads REQUIRED)
+target_link_libraries(core PRIVATE cjson PUBLIC Threads::Threads)
 target_compile_options(core PRIVATE ${warnings})
 
 if(XSDK)

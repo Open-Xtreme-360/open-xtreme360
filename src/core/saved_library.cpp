@@ -13,7 +13,6 @@
 namespace x360 {
 namespace {
 
-constexpr size_t LIBRARY_BYTES_MAX = 8 * 1024 * 1024;
 constexpr double INTEGER_MAX = 9007199254740992.0; // the largest a JSON number keeps exact, 2^53
 
 struct DeleteJson {
