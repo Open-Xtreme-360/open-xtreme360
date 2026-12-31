@@ -30,6 +30,15 @@ if(XSDK)
 	target_compile_options(probe PRIVATE ${warnings})
 	xsdk_add_xex(probe TITLE_ID 0x58333650 NAME "Xtreme360 Probe" VERSION 0.0.1.0)
 
+	add_executable(test_game src/probe/game.cpp)
+	target_link_libraries(test_game PRIVATE imgui)
+	target_compile_options(test_game PRIVATE ${warnings})
+	xsdk_add_xex(test_game TITLE_ID 0x58334754 NAME "Xtreme360 Teste" VERSION 0.0.1.0)
+	set(icon "${CMAKE_CURRENT_SOURCE_DIR}/assets/test/game.png")
+	add_custom_command(TARGET test_game POST_BUILD VERBATIM COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tools/make_god.py"
+		"${CMAKE_CURRENT_BINARY_DIR}/test_game.xex" --name "Xtreme360 Teste" --icon "${icon}"
+		--out "${CMAKE_CURRENT_BINARY_DIR}/god" --image "${CMAKE_CURRENT_BINARY_DIR}/test_game.iso")
+
 	# Between hud.xex and ximecore.xex, where kernel 17559 keeps no module of its own.
 	add_library(xtremepad OBJECT plugin/xtremepad.c)
 	target_compile_options(xtremepad PRIVATE ${warnings})
@@ -42,4 +51,6 @@ else()
 	target_compile_options(core PRIVATE -fsanitize=address,undefined)
 	target_link_options(test_core PRIVATE -fsanitize=address,undefined)
 	add_test(NAME core COMMAND test_core "${CMAKE_CURRENT_SOURCE_DIR}/lang")
+	find_package(Python3 REQUIRED COMPONENTS Interpreter)
+	add_test(NAME make_god COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_make_god.py")
 endif()

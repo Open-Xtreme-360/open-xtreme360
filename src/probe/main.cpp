@@ -17,6 +17,8 @@
 
 namespace {
 
+// tools/make_god.py's package of src/probe/game.cpp.
+constexpr uint32_t TEST_GAME = 0x58334754;
 constexpr uint32_t BEGIN_TIMEOUT_MS = 5000;
 constexpr uint32_t CLEAR_ARGB = 0xFF151918;
 constexpr uint32_t CONTROLLERS = 4;
@@ -52,6 +54,11 @@ const char *kind_name(x360::GameKind kind)
 	return "";
 }
 
+std::string load_pad_plugin()
+{
+	return load_plugin(PLUGIN_FILE, (own_folder() + "\\" + PLUGIN_FILE).c_str());
+}
+
 // Returns false to leave.
 bool read_input(State &state)
 {
@@ -71,7 +78,7 @@ bool read_input(State &state)
 	if (pressed & INPUT_GAMEPAD_DPAD_UP && state.selected > 0)
 		state.selected--;
 	if (pressed & INPUT_GAMEPAD_X) {
-		const std::string error = load_plugin(PLUGIN_FILE, (own_folder() + "\\" + PLUGIN_FILE).c_str());
+		const std::string error = load_pad_plugin();
 		state.message_good = error.empty();
 		state.message = error.empty() ? "Plugin carregado. Abra um jogo e volte." : "Plugin: " + error;
 	}
@@ -231,7 +238,11 @@ int main()
 	// A launch returns only if it failed; then the reason shows and the list goes on.
 	while (const x360::Game *const game = run(state, width, height)) {
 		state.start = nullptr;
-		state.message = game->kind == x360::GameKind::Folder ? launch_xex(game->path) : launch_package(game->path);
+		// So every launch also shows whether the plugin outlives it.
+		const std::string error = load_pad_plugin();
+		xsdk_log_write("probe: plugin before the launch: %s", error.empty() ? "loaded" : error.c_str());
+		state.message = game->kind == x360::GameKind::Folder ? launch_xex(game->path)
+			: launch_package(game->path, game->title_id == TEST_GAME);
 		state.message_good = false;
 		xsdk_log_write("probe: %s: %s", game->name.c_str(), state.message.c_str());
 	}

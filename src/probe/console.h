@@ -26,11 +26,12 @@ std::vector<Storage> list_storage();
 // The device folder this title runs from, without a closing backslash.
 std::string own_folder();
 
-// Ends this title and starts the .xex. Returns only if it failed, with the reason.
-std::string launch_xex(const std::string &path);
+// Ends this title and starts the .xex. Returns only if it failed, with the reason. With return_here the .xex gets this
+// title's path as its launch data, which only our own apps expect.
+std::string launch_xex(const std::string &path, bool return_here = false);
 
 // Mounts a package on hdd: and starts its default.xex. Returns only if it failed, with the reason.
-std::string launch_package(const std::string &path);
+std::string launch_package(const std::string &path, bool return_here = false);
 
 // Loads a plugin, which stays after this title ends. Empty if it loaded, else the reason.
 std::string load_plugin(const char *file_name, const char *device_path);

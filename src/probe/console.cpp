@@ -123,14 +123,15 @@ std::string own_folder()
 	return slash == std::string::npos ? std::string() : image.substr(0, slash);
 }
 
-std::string launch_xex(const std::string &path)
+std::string launch_xex(const std::string &path, bool return_here)
 {
+	const std::string back = return_here && ExLoadedImageName ? ExLoadedImageName : "";
 	xsdk_log_write("probe: launching %s", path.c_str());
-	(void)xsdk_launch(path.c_str(), nullptr, 0);
+	(void)xsdk_launch(path.c_str(), back.c_str(), back.empty() ? 0 : back.size() + 1);
 	return text("xsdk_launch falhou: errno %u", static_cast<unsigned>(errno));
 }
 
-std::string launch_package(const std::string &path)
+std::string launch_package(const std::string &path, bool return_here)
 {
 	using OpenFile = uint32_t (*)(uint32_t user, const char *drive, const char *file, uint32_t flags, uint32_t *disposition,
 		uint32_t *license, void *overlapped);
@@ -164,7 +165,7 @@ std::string launch_package(const std::string &path)
 	struct stat info;
 	if (stat(xex.c_str(), &info) != 0)
 		return "o pacote abriu, mas sem default.xex";
-	return launch_xex(xex);
+	return launch_xex(xex, return_here);
 }
 
 std::string load_plugin(const char *file_name, const char *device_path)
