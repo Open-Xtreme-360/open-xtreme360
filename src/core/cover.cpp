@@ -279,10 +279,12 @@ std::optional<Image> make_cover(Bytes file, float banner)
 	Image cover = blank(Art::Cover);
 	const int across = cover.width, down = cover.height;
 	const float form = static_cast<float>(across) / static_cast<float>(down);
-	const float top = banner * static_cast<float>(height);
+	// By the whole file, as the network's are read back without knowing which site they came from.
+	const float shape = static_cast<float>(width) / static_cast<float>(height);
+	const bool box = shape > 1.4f && shape < 1.56f;
+	const float top = box ? 0 : banner * static_cast<float>(height);
 	float left = 0, wide = static_cast<float>(width), tall = static_cast<float>(height) - top;
-	const float shape = wide / tall;
-	if (shape > 1.4f && shape < 1.56f) {
+	if (box) {
 		// A box's back, spine and front, side by side.
 		constexpr float FRONT = 0.47f;
 		left = wide * (1 - FRONT);

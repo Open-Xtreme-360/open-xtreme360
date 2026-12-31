@@ -692,6 +692,14 @@ void test_cover(const std::string &png)
 		(void)make_cover(broken);
 	}
 
+	// A whole box: red back, green spine, blue front. Only the front is left, whether it's new or read back.
+	const std::string box = load_file((fs::path(png).parent_path() / "box.png").string(), 1 << 20);
+	const Bytes box_bytes(reinterpret_cast<const uint8_t *>(box.data()), box.size());
+	for (const float banner : { 0.0f, 0.13f }) {
+		const auto front = make_cover(box_bytes, banner);
+		CHECK(front && std::all_of(front->pixels.begin(), front->pixels.end(), [](uint32_t pixel) { return (pixel & 0xFFFFFF) == 0x2040C0; }));
+	}
+
 	const fs::path root = fs::temp_directory_path() / "xtreme360-covers", before = fs::current_path();
 	fs::remove_all(root);
 	fs::create_directories(root / "covers");
