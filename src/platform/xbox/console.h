@@ -25,6 +25,8 @@ std::vector<Storage> list_storage();
 
 // Names the internal memory xtmu: for the file calls. False if this console has none.
 bool mount_internal_memory();
+// Names the console's own system files xtflash:, only to look at.
+bool mount_system_partition();
 
 // The device folder this title runs from, without a closing backslash.
 std::string own_folder();
@@ -35,6 +37,28 @@ std::string launch_xex(const std::string &path, bool return_here = false);
 
 // Mounts a package on hdd: and starts its default.xex. Returns only if it failed, with the reason.
 std::string launch_package(const std::string &path, bool return_here = false);
+
+struct Profile {
+	uint64_t id;
+	std::string name;
+};
+// Those saved on the console, signed in or not. Reads the disks.
+std::vector<Profile> list_profiles();
+// Signs a profile in on the first controller, with no dialog. False if the console refused.
+bool sign_in(uint64_t profile);
+// The first one signed in; nothing if no one is.
+std::optional<Profile> signed_in();
+
+enum class Firmware { Restart, PowerOff };
+// Doesn't return unless it failed.
+void leave_to_firmware(Firmware action);
+// The Xbox's own menu. Returns only if it failed, with the reason.
+std::string launch_original_menu();
+
+struct Memory {
+	uint64_t total, used;
+};
+std::optional<Memory> read_memory();
 
 // Loads a plugin, which stays after this title ends. Empty if it loaded, else the reason.
 std::string load_plugin(const char *file_name, const char *device_path);

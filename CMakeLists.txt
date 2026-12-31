@@ -1,6 +1,6 @@
 # On a PC this builds the core and its tests; with xsdk's toolchain file, as tools/build.sh does, the console's .xex files.
 cmake_minimum_required(VERSION 3.25)
-project(xtreme360 C CXX ASM)
+project(xtreme360 VERSION 0.2.0 LANGUAGES C CXX ASM)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -27,8 +27,8 @@ target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS IM
 file(GLOB assets CONFIGURE_DEPENDS assets/fonts/*.ttf lang/*.json)
 set_source_files_properties(src/ui/assets.S PROPERTIES OBJECT_DEPENDS "${assets}"
 	COMPILE_OPTIONS "-Wa,-I,${CMAKE_CURRENT_SOURCE_DIR}")
-add_library(ui STATIC src/ui/art.cpp src/ui/assets.S src/ui/canvas.cpp src/ui/interface.cpp
-	src/ui/layout.cpp)
+add_library(ui STATIC src/ui/art.cpp src/ui/assets.S src/ui/canvas.cpp src/ui/files.cpp src/ui/finder.cpp
+	src/ui/interface.cpp src/ui/keyboard.cpp src/ui/layout.cpp src/ui/setup.cpp)
 target_link_libraries(ui PUBLIC core imgui)
 target_compile_options(ui PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${warnings}>)
 
@@ -40,15 +40,16 @@ if(XSDK)
 	add_subdirectory(third_party/open-avatar-lib avatar EXCLUDE_FROM_ALL)
 	target_compile_options(xsdk_avatar PRIVATE $<$<COMPILE_LANGUAGE:C>:-include${CMAKE_CURRENT_SOURCE_DIR}/src/platform/xbox/avatar_shim.h> -DXTREME360_AVATAR_LIBRARY)
 
-	add_executable(probe src/probe/main.cpp src/probe/console.cpp src/platform/xbox/avatar_shim.c)
+	add_executable(probe src/probe/main.cpp src/platform/xbox/console.cpp src/platform/xbox/avatar_shim.c)
 	target_link_libraries(probe PRIVATE core imgui xsdk_avatar m)
 	target_compile_options(probe PRIVATE ${warnings})
 	xsdk_add_xex(probe TITLE_ID 0x58333650 NAME "Xtreme360 Probe" VERSION 0.0.1.0)
 
-	add_executable(xtreme360 src/app/main.cpp src/probe/console.cpp src/platform/xbox/avatar_shim.c)
+	add_executable(xtreme360 src/app/main.cpp src/platform/xbox/console.cpp src/platform/xbox/avatar_shim.c)
 	target_link_libraries(xtreme360 PRIVATE ui xsdk_avatar m)
 	target_compile_options(xtreme360 PRIVATE ${warnings})
-	xsdk_add_xex(xtreme360 TITLE_ID 0x58333630 NAME "Xtreme360" VERSION 0.1.0.0)
+	target_compile_definitions(xtreme360 PRIVATE XTREME360_VERSION="${PROJECT_VERSION}")
+	xsdk_add_xex(xtreme360 TITLE_ID 0x58333630 NAME "Xtreme360" VERSION ${PROJECT_VERSION}.0)
 
 	add_executable(test_game src/probe/game.cpp)
 	target_link_libraries(test_game PRIVATE imgui)

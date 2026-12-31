@@ -11,27 +11,27 @@ namespace {
 
 constexpr float LEFT = 64, TOP = 104, WIDTH = 1152, HEIGHT = 520;
 
-void place_covers(Placement &placement, size_t size, size_t count)
+void place_covers(Placement &placement, size_t size, size_t count, bool names)
 {
 	constexpr size_t COLUMNS[] = { 9, 7, 5 };
 	constexpr float GAP = 18;
 	const size_t columns = COLUMNS[size];
 	const float w = (WIDTH - GAP * static_cast<float>(columns - 1)) / static_cast<float>(columns);
-	placement.label = size ? 52 : 0;
+	placement.label = size && names ? 52 : 0;
 	const float h = w * 4 / 3 + placement.label;
 	for (size_t i = 0; i < count; i++)
 		placement.boxes.push_back({ static_cast<float>(i % columns) * (w + GAP), static_cast<float>(i / columns) * (h + GAP), w, h });
 }
 
 // The first takes four cells and the sixth two; the rest fill in around them.
-void place_mosaic(Placement &placement, size_t size, size_t count)
+void place_mosaic(Placement &placement, size_t size, size_t count, bool names)
 {
 	constexpr size_t COLUMNS[] = { 8, 6, 4 }, ROWS[] = { 4, 3, 2 };
 	constexpr float GAP = 14;
 	const size_t columns = COLUMNS[size], rows = ROWS[size];
 	const float w = (WIDTH - GAP * static_cast<float>(columns - 1)) / static_cast<float>(columns);
 	const float h = (HEIGHT - GAP * static_cast<float>(rows - 1)) / static_cast<float>(rows);
-	placement.label = 40;
+	placement.label = names ? 40 : 0;
 	std::vector<bool> used;
 	size_t first_free = 0;
 	for (size_t i = 0; i < count; i++) {
@@ -79,18 +79,31 @@ void place_list(Placement &placement, size_t size, size_t count)
 
 } // namespace
 
-Placement place_games(Layout layout, CoverSize size, size_t count)
+Placement place_games(Layout layout, CoverSize size, size_t count, bool names)
 {
 	Placement placement;
 	placement.view = { LEFT, TOP, WIDTH, HEIGHT };
 	placement.boxes.reserve(count);
 	const auto index = static_cast<size_t>(size);
 	switch (layout) {
-	case Layout::Covers: place_covers(placement, index, count); break;
-	case Layout::Mosaic: place_mosaic(placement, index, count); break;
+	case Layout::Covers: place_covers(placement, index, count, names); break;
+	case Layout::Mosaic: place_mosaic(placement, index, count, names); break;
 	case Layout::Showcase: place_showcase(placement, index, count); break;
 	case Layout::List: place_list(placement, index, count); break;
 	}
+	return placement;
+}
+
+Placement place_apps(bool list, size_t count)
+{
+	constexpr size_t COLUMNS = 3;
+	const size_t columns = list ? 1 : COLUMNS;
+	const float gap = list ? 12 : 16, h = list ? 92 : 236;
+	const float w = (WIDTH - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
+	Placement placement;
+	placement.view = { LEFT, TOP + 12, WIDTH, HEIGHT - 12 };
+	for (size_t i = 0; i < count; i++)
+		placement.boxes.push_back({ static_cast<float>(i % columns) * (w + gap), static_cast<float>(i / columns) * (h + gap), w, h });
 	return placement;
 }
 

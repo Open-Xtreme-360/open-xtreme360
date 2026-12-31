@@ -80,7 +80,65 @@ double linear(uint32_t channel)
 	return value <= 0.04045 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
 }
 
+double luminance(uint32_t color)
+{
+	return 0.2126 * linear(color >> 16 & 0xFF) + 0.7152 * linear(color >> 8 & 0xFF) + 0.0722 * linear(color & 0xFF);
+}
+
+uint32_t pack(float r, float g, float b)
+{
+	const auto channel = [](float value) { return static_cast<uint32_t>(std::lround(std::clamp(value, 0.0f, 255.0f))); };
+	return channel(r) << 16 | channel(g) << 8 | channel(b);
+}
+
+uint32_t scale(uint32_t color, float by)
+{
+	return pack(static_cast<float>(color >> 16 & 0xFF) * by, static_cast<float>(color >> 8 & 0xFF) * by, static_cast<float>(color & 0xFF) * by);
+}
+
+uint32_t lift(uint32_t color, float by)
+{
+	const auto channel = [by](uint32_t value) { return static_cast<float>(value) + (255 - static_cast<float>(value)) * by; };
+	return pack(channel(color >> 16 & 0xFF), channel(color >> 8 & 0xFF), channel(color & 0xFF));
+}
+
 } // namespace
+
+uint32_t color_of(const Hsv &hsv)
+{
+	const auto channel = [&](float offset) {
+		const float k = std::fmod(offset + hsv.hue / 60, 6.0f);
+		return 255 * hsv.value * (1 - hsv.saturation * std::clamp(std::min(k, 4 - k), 0.0f, 1.0f));
+	};
+	return pack(channel(5), channel(3), channel(1));
+}
+
+Hsv hsv_of(uint32_t color)
+{
+	const float r = static_cast<float>(color >> 16 & 0xFF), g = static_cast<float>(color >> 8 & 0xFF), b = static_cast<float>(color & 0xFF);
+	const float most = std::max({ r, g, b }), span = most - std::min({ r, g, b });
+	Hsv hsv = { 0, most > 0 ? span / most : 0, most / 255 };
+	if (span > 0)
+		hsv.hue = 60 * (most == r ? std::fmod((g - b) / span + 6, 6.0f) : most == g ? (b - r) / span + 2 : (r - g) / span + 4);
+	return hsv;
+}
+
+double contrast(uint32_t a, uint32_t b)
+{
+	const double x = luminance(a), y = luminance(b);
+	return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
+}
+
+void set_background(Theme &theme, uint32_t color)
+{
+	// The lightest things text goes on: a mark on the surface, and the top of the background.
+	constexpr double LIGHTEST = 0.074;
+	while (std::max(luminance(lift(color, 0.16f)), luminance(scale(color, 1.45f))) > LIGHTEST)
+		color = scale(color, 0.96f);
+	theme.background_top = scale(color, 1.45f);
+	theme.background_bottom = scale(color, 0.7f);
+	theme.surface = lift(color, 0.075f);
+}
 
 Theme parse_theme(std::string_view text)
 {
@@ -117,10 +175,8 @@ std::string write_theme(const Theme &theme)
 
 uint32_t text_color_on(uint32_t color)
 {
-	const double luminance = 0.2126 * linear(color >> 16 & 0xFF) + 0.7152 * linear(color >> 8 & 0xFF)
-		+ 0.0722 * linear(color & 0xFF);
 	// Where black and white have the same contrast (WCAG 2): sqrt(1.05 * 0.05) - 0.05.
-	return luminance > 0.179 ? 0x000000 : 0xFFFFFF;
+	return luminance(color) > 0.179 ? 0x000000 : 0xFFFFFF;
 }
 
 } // namespace x360

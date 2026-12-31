@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Draws the screens on a PC, as .tga files in the folder given, and presses buttons at random to see that they hold.
+// Presses buttons at random to see that the screens hold. With a folder it draws them there instead, as .tga files: all
+// of them, or only those named after it.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <functional>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -158,15 +160,45 @@ int main(int argc, char **argv)
 	Status status;
 	status.clock = "21:40";
 	status.now = 1798750000;
-	status.hard_drive_free = "412 GB";
-	status.note = "FTP: 192.168.0.10";
-	const auto texts = [] { return Texts(parse_language(assets::lang_en()), parse_language(assets::lang_pt_br())); };
+	status.profile = "Jogador 1";
+	status.heat = Heat{ 58.4f, 55.1f, 49 };
+	status.memory_total = 512u << 20;
+	status.memory_used = 214u << 20;
+	status.version = "0.2.0";
+	status.ftp_address = "192.168.0.10";
+	status.ftp_user = "xtreme";
+	status.ftp_password = "12345678";
+	status.pads = { { .name = "Xbox 360", .buttons = BUTTON_A, .left_x = 20000 } };
+	const std::vector<Drive> drives = {
+		{ Drive::Internal, 0, "xtmu:/", 3'400'000'000, 3'200'000'000 },
+		{ Drive::HardDrive, 0, "hdd:/", 500'000'000'000, 412'000'000'000 },
+		{ Drive::Usb, 1, "usb0:/", 32'000'000'000, 2'100'000'000 },
+	};
+	const auto languages = [] {
+		return std::vector<LanguageFile>{ { "en", parse_language(assets::lang_en()) }, { "pt-BR", parse_language(assets::lang_pt_br()) } };
+	};
+	// Stands in for the launcher: whatever's asked for arrives.
+	const auto answer = [&](Interface &interface, const Request &request) {
+		for (const auto &[side, path] : request.list)
+			interface.set_folder(side, path, { { "Content", true, 0 }, { "Games", true, 0 }, { "Xtreme360", true, 0 }, { "launch.ini", false, 12728 } });
+		if (!request.find.empty()) {
+			std::vector<Game> found = make_library(3, 0);
+			for (Game &game : found) {
+				game.path.replace(0, 5, request.find);
+				game.name += game.title_id ? " II" : "";
+			}
+			interface.set_found(request.find, std::move(found));
+		}
+	};
 	const auto shot = [&](const char *name, size_t games, size_t apps, std::initializer_list<uint16_t> presses, int width, Theme theme = {}, Settings settings = {}) {
-		Interface interface(theme, texts(), settings);
+		if (argc > 2 && std::none_of(argv + 2, argv + argc, [&](const char *wanted) { return std::string_view(wanted) == name; }))
+			return;
+		Interface interface(theme, languages(), "pt-BR", settings);
+		interface.set_drives(drives);
 		interface.set_library(make_library(games, apps));
 		Picture picture{ width, width * 9 / 16 };
 		for (const uint16_t press : presses) {
-			(void)interface.update(press);
+			answer(interface, interface.update(press));
 			frame(interface, status, picture, 0.5f, false);
 		}
 		frame(interface, status, picture, 0.5f, !folder.empty());
@@ -192,6 +224,32 @@ int main(int argc, char **argv)
 	shot("showcase", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT }, 1280, {}, { .layout = Layout::Showcase });
 	shot("list", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_DOWN }, 1280, {}, { .layout = Layout::List, .sort = SortOrder::LastPlayed });
 	shot("apps-none", 3, 0, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT_SHOULDER }, 1280);
+
+	constexpr uint16_t RB = BUTTON_RIGHT_SHOULDER, LB = BUTTON_LEFT_SHOULDER, DOWN = BUTTON_DOWN, RIGHT = BUTTON_RIGHT, A = BUTTON_A;
+	shot("apps", 14, 5, { RB, RB, RIGHT }, 1280);
+	shot("names-hidden", 14, 5, { RB, RIGHT }, 1280, {}, { .show_names = false });
+	shot("menu", 14, 5, { BUTTON_BACK, DOWN }, 1280);
+	shot("delete", 14, 5, { RB, BUTTON_Y, DOWN, A }, 1280);
+	shot("files", 14, 3, { RB, RB, RB, DOWN, DOWN, RIGHT, DOWN }, 1280);
+	shot("files-hdd", 14, 3, { RB, RB, RB, DOWN, RIGHT }, 1280);
+	shot("folders", 14, 3, { RB, RB, RB, DOWN, A, RIGHT, A, DOWN }, 1280, {}, { .files_by_folder = true });
+	shot("file-actions", 14, 3, { RB, RB, RB, DOWN, DOWN, A, DOWN, BUTTON_Y }, 1280, {}, { .files_by_folder = true });
+	shot("rename", 14, 3, { RB, RB, RB, DOWN, DOWN, A, DOWN, BUTTON_Y, DOWN, DOWN, A, A }, 1280, {}, { .files_by_folder = true });
+	shot("controllers", 14, 3, { LB, LB }, 1280);
+	shot("look", 14, 3, { LB, LB, DOWN, A, DOWN }, 1280);
+	shot("picker", 14, 3, { LB, LB, DOWN, A, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, A, RB, RB, RB, RB, RB, RB, RB, RB }, 1280);
+	shot("picker-ground", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT, RIGHT, RIGHT, RIGHT, A }, 1280);
+	shot("language", 14, 3, { LB, LB, DOWN, DOWN, A, BUTTON_UP, A }, 1280);
+	shot("network", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A }, 1280, {}, { .ftp = true });
+	shot("system", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN }, 1280);
+	status.bad_memory = true;
+	shot("system-bad", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN }, 1280);
+	status.bad_memory = false;
+	shot("search", 14, 3, { LB }, 1280);
+	shot("search-typed", 14, 3, { LB, DOWN, DOWN, DOWN, A, BUTTON_UP, RIGHT, RIGHT, A }, 1920);
+
+	if (!folder.empty())
+		return failures ? 1 : 0;
 
 	// In every layout each game has a place of its own, all can be reached from the first, and the way back is there too.
 	for (int layout = 0; layout < 4; layout++) {
@@ -224,9 +282,12 @@ int main(int argc, char **argv)
 
 	std::mt19937 random(360);
 	Picture picture{ 1280, 720 };
-	Interface interface({}, texts(), {});
+	Interface interface({}, languages(), "pt-BR", {});
+	interface.set_drives(drives);
 	const uint16_t BUTTONS[] = { BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT, BUTTON_A, BUTTON_B, BUTTON_LEFT_SHOULDER,
-		BUTTON_RIGHT_SHOULDER, BUTTON_START, BUTTON_Y };
+		BUTTON_RIGHT_SHOULDER, BUTTON_START, BUTTON_Y, BUTTON_X, BUTTON_BACK };
+	std::optional<FileProgress> progress;
+	size_t jobs = 0;
 	size_t started = 0, changes = 0;
 	for (int i = 0; i < 20000; i++) {
 		if (i % 100 == 0)
@@ -239,15 +300,32 @@ int main(int argc, char **argv)
 			CHECK(!request.play->name.empty() && request.play->path.starts_with("hdd:/"));
 			started++;
 		}
+		answer(interface, request);
+		if (request.job) {
+			CHECK(!progress && !request.job->items.empty());
+			jobs++;
+			progress = FileProgress{ .done = 0, .total = 100, .name = "Rally" };
+		}
+		if (progress) {
+			progress->done += 5;
+			progress->finished = progress->done >= 100 || request.cancel_job;
+			progress->error = static_cast<FileError>(random() % 8);
+			interface.set_progress(progress);
+			if (progress->finished)
+				progress.reset();
+		}
+		CHECK(!request.save_theme || parse_theme(write_theme(interface.theme())) == interface.theme());
+		if (i % 500 == 0)
+			interface.set_drives(i % 1000 ? drives : std::vector<Drive>(drives.begin(), drives.begin() + 2));
 		CHECK(request.favorite.empty() || request.favorite.starts_with("hdd:/"));
 		CHECK(!request.save_settings || parse_settings(write_settings(interface.settings())) == interface.settings());
 		changes += request.save_settings;
 		if (i % 20 == 0)
 			frame(interface, status, picture, 0.016f, false);
 	}
-	CHECK(started > 500 && changes > 500);
+	CHECK(started > 100 && changes > 100 && jobs > 10);
 	const ImDrawData *const data = ImGui::GetDrawData();
-	printf("%zu games started, %d vertices in the last frame\n", started, data->TotalVtxCount);
+	printf("%zu games started, %zu file jobs, %d vertices in the last frame\n", started, jobs, data->TotalVtxCount);
 	printf(failures ? "%d checks failed\n" : "all checks passed\n", failures);
 	return failures ? 1 : 0;
 }

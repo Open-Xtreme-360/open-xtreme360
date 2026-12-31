@@ -1,53 +1,113 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <cstdint>
+#include <functional>
+#include <map>
+#include <optional>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "core/files.h"
 #include "core/language.h"
 #include "core/library.h"
+#include "core/search.h"
 #include "core/settings.h"
 #include "core/theme.h"
 #include "ui/canvas.h"
+#include "ui/keyboard.h"
 #include "ui/layout.h"
 
 namespace x360 {
 
+struct Drive {
+	enum Kind { Internal, HardDrive, External, Usb, System };
+	Kind kind = HardDrive;
+	int number = 0;   // of a USB drive, from 1
+	std::string root; // such as "usb0:/"
+	uint64_t total_bytes = 0, free_bytes = 0;
+};
+
+struct Pad {
+	std::string name;
+	uint16_t buttons = 0;
+	uint8_t left_trigger = 0, right_trigger = 0;
+	int16_t left_x = 0, left_y = 0, right_x = 0, right_y = 0;
+};
+
+struct Heat {
+	float cpu = 0, gpu = 0, memory = 0; // Celsius
+};
+
 // What the screens show that comes from the console.
 struct Status {
 	std::string clock;
-	std::string hard_drive_free; // such as "412 GB"
-	std::string note;            // at the bottom right
-	uint32_t controllers = 0;
 	int64_t now = 0; // seconds since 1970, to tell today from yesterday
+	std::string profile; // empty if no one is signed in
 	bool has_avatar = false;
 	ImTextureRef avatar; // square, on a transparent background
+	std::vector<Pad> pads; // those that are connected
+	std::optional<Heat> heat;
+	uint64_t memory_total = 0, memory_used = 0;
+	bool bad_memory = false;      // the internal memory is failing
+	bool checking_memory = false; // a check of it is running
+	std::string version;
+	std::string ftp_address; // empty while there's none
+	std::string ftp_user, ftp_password;
+	// The game's own cover, three wide by four high; nothing if it has none or it isn't loaded yet.
+	std::function<std::optional<ImTextureRef>(const Game &)> cover;
 };
+
+enum class Power { None, OriginalMenu, Restart, Off };
 
 // What a press asks of the launcher. Empty if nothing.
 struct Request {
 	const Game *play = nullptr; // good until the next set_library
 	std::string favorite;       // the path of the game to turn it on or off for
 	bool save_settings = false;
+	bool save_theme = false;
+	bool new_password = false;
+	bool check_memory = false;
+	bool sign_in = false; // the console's own choice of profile
+	Power power = Power::None;
+	std::vector<std::pair<int, std::string>> list; // sides and the folders they're to show
+	std::string find;                              // the drive to look for games in
+	std::optional<FileJob> job;
+	bool cancel_job = false;
+};
+
+struct LanguageFile {
+	std::string code; // such as "pt-BR"
+	Language texts;
 };
 
 // The screens: what's selected, how it moves and how it's drawn. It knows nothing of the console, so a PC draws it too.
 class Interface {
 public:
-	Interface(Theme theme, Texts texts, Settings settings)
-		: theme_(std::move(theme)), texts_(std::move(texts)), settings_(settings)
-	{
-	}
+	// languages starts with English. console_language is a code, used until one is chosen.
+	Interface(Theme theme, std::vector<LanguageFile> languages, std::string console_language, Settings settings);
 
 	// Keeps what's selected on the same game, if it's still there.
 	void set_library(const std::vector<Game> &games);
+	void set_drives(const std::vector<Drive> &drives);
+	// What a Request's list and find brought.
+	void set_folder(int side, const std::string &folder, std::vector<FileEntry> entries);
+	void set_found(const std::string &drive, std::vector<Game> games);
+	// Of the job that's running; nothing when there's none.
+	void set_progress(std::optional<FileProgress> progress);
+	// Shows a text, by its key, for a few seconds.
+	void say(const char *key, std::initializer_list<std::string_view> values = {});
+
 	// Takes the buttons just pressed.
 	Request update(uint16_t pressed);
 	const Settings &settings() const { return settings_; }
+	const Theme &theme() const { return theme_; }
 	void draw(const Status &status, float width, float seconds);
 
 private:
-	enum Tab { Home, Games, Apps, TAB_COUNT };
+	enum Tab { Home, Games, Apps, Files, Setup, Search, TAB_COUNT };
+	enum Section { Controllers, Look, Tongue, Network, System, SECTION_COUNT };
 	struct Grid {
 		std::vector<Game> games;
 		Placement placement;
@@ -59,51 +119,209 @@ private:
 		const Game *game = nullptr;
 		Tab goes_to = Home;
 	};
-
-	// A line of the options panel: its texts' keys, and which value is on.
+	// A line of an options panel: its texts' keys, which value is on, and what sets another.
 	struct Option {
 		const char *name;
 		std::vector<const char *> values;
 		int value;
+		std::function<void(int)> set;
+	};
+	// A list that slides in from the side, of things to do.
+	struct SheetItem {
+		std::string text;
+		bool warns = false;
+		std::function<void(Request &)> run;
+	};
+	struct Sheet {
+		std::string title;
+		std::vector<SheetItem> items;
+		size_t selected = 0;
+		bool shows_status = false;
+		bool open = false;
+		float shown = 0;
+	};
+	struct Dialog {
+		std::string title, text, yes;
+		std::function<void(Request &)> run;
+		bool on_yes = false;
+	};
+	struct NameEntry {
+		std::string title, text;
+		Keyboard keyboard;
+		std::function<void(Request &, const std::string &)> run;
+	};
+	struct Picker {
+		bool background = false;
+		Hsv color;
+		Theme before;
+	};
+	struct Pane {
+		std::string folder; // empty shows the drives
+		std::vector<FileEntry> entries;
+		size_t selected = 0;
+		float scroll = 0;
+		bool wanted = false, loading = false;
+		std::string select; // the name to select once it's there
+	};
+	struct PlaceRow {
+		Game game;
+		bool have = false; // on the hard drive already, if it's another drive's
+	};
+	struct Result {
+		enum Kind { AGame, AnApp, ASection, AnOption };
+		Kind kind;
+		std::string name, where;
+		std::string path;  // of the game or app
+		Section section = Controllers;
+		Tab tab = Home;
+		size_t line = 0;
 	};
 
+	// interface.cpp
 	uint32_t raised() const;
 	uint32_t track() const;
-	std::vector<Option> options() const;
-	void set_option(size_t line, int value);
+	float radius() const { return static_cast<float>(theme_.corner_radius); }
+	float small_radius() const { return radius() * 0.6f; }
+	bool covered() const; // whether a panel, a sheet or a dialog has the buttons
+	void go_to(Tab tab);
+	std::vector<Option> options(Tab tab);
 	void arrange(Grid &grid, const std::string &selected);
+	void arrange_all();
 	const Game *find(const std::string &path) const;
 	const Game *selected_game() const;
+	void ask(std::string title, std::string text, std::string yes, std::function<void(Request &)> run);
+	void ask_name(std::string title, std::string text, std::function<void(Request &, const std::string &)> run);
+	void ask_delete(const Game &game);
+	void open_menu();
+	void open_sheet(Sheet sheet);
+	void play(const Game &game, Request &request);
 	void update_panel(uint16_t pressed, Request &request);
+	void update_sheet(uint16_t pressed, Request &request);
+	void update_dialog(uint16_t pressed, Request &request);
+	void update_name(uint16_t pressed, Request &request);
+	void update_details(uint16_t pressed, Request &request);
+	void update_games(uint16_t pressed, Request &request);
+	std::string bytes_text(uint64_t bytes) const;
 	std::string size_text(const Game &game) const;
 	std::string time_text(const Game &game) const;
 	std::string date_text(const Game &game, int64_t now) const;
+	const char *kind_key(const Game &game) const;
+	std::string drive_name(const Drive &drive) const;
+	std::string free_text(const Drive &drive) const;
 	void ring(const Box &target, float seconds);
+	void draw_ring(Canvas &canvas, float across, float down) const;
+	void focus(Canvas &canvas, const Box &box, float corner) const;
+	void meter(Canvas &canvas, const Box &box, float share, uint32_t color) const;
+	void button(Canvas &canvas, const Box &box, const std::string &text, bool on) const;
+	void cover(Canvas &canvas, const Box &box, const Game &game, float corner, ImDrawFlags corners, bool name) const;
 	void draw_bar(Canvas &canvas, const Status &status) const;
 	void draw_hints(Canvas &canvas, const Status &status) const;
 	void draw_home(Canvas &canvas, const Status &status, float seconds);
 	void draw_grid(Canvas &canvas, Grid &grid, const Status &status, float seconds);
+	void draw_apps(Canvas &canvas, float seconds);
 	void draw_row(Canvas &canvas, const Box &box, const Game &game, bool selected, const Status &status) const;
 	void draw_facts(Canvas &canvas, const Game &game, const Status &status, float x, float y, float column, float size) const;
 	void draw_details(Canvas &canvas, const Game &game, const Status &status);
+	void draw_side(Canvas &canvas, float shown) const;
 	void draw_panel(Canvas &canvas, float seconds);
-	void draw_ring(Canvas &canvas, float across, float down) const;
+	void draw_sheet(Canvas &canvas, const Status &status, float seconds);
+	void draw_dialog(Canvas &canvas) const;
+	void draw_name(Canvas &canvas) const;
+	void draw_message(Canvas &canvas, float seconds);
 	std::vector<Tile> home_tiles() const;
 	Grid &grid() { return tab_ == Apps ? apps_ : games_; }
 
+	// setup.cpp
+	void update_setup(uint16_t pressed, Request &request);
+	void update_look(uint16_t pressed, Request &request);
+	void update_picker(uint16_t pressed, Request &request);
+	void open_picker(bool background);
+	void apply_picker();
+	void choose_language(size_t index);
+	void draw_setup(Canvas &canvas, const Status &status);
+	void draw_controllers(Canvas &canvas, const Status &status) const;
+	void draw_look(Canvas &canvas) const;
+	void draw_picker(Canvas &canvas) const;
+	void draw_language(Canvas &canvas) const;
+	void draw_network(Canvas &canvas, const Status &status) const;
+	void draw_system(Canvas &canvas, const Status &status) const;
+
+	// files.cpp
+	void update_files(uint16_t pressed, Request &request);
+	void update_places(uint16_t pressed, Request &request);
+	void update_folders(uint16_t pressed, Request &request);
+	void open_file_sheet();
+	void transfer(FileAction action, Request &request);
+	void copy_marked(Request &request);
+	void want_files(Request &request);
+	const Drive *hard_drive() const;
+	const Drive *place() const;
+	void list_place();
+	bool on_hard_drive(const Game &game) const;
+	std::string drive_title(const std::string &folder) const;
+	void draw_files(Canvas &canvas, float seconds);
+	void draw_places(Canvas &canvas, float seconds);
+	void draw_folders(Canvas &canvas, float seconds);
+	void draw_progress(Canvas &canvas, const Box &box) const;
+
+	// finder.cpp
+	void build_index();
+	void search();
+	void update_search(uint16_t pressed, Request &request);
+	void open_result(const Result &result, Request &request);
+	void draw_keys(Canvas &canvas, float x, float y, const Keyboard &keyboard, bool focused, const std::vector<bool> &lit) const;
+	void draw_search(Canvas &canvas);
+
 	Theme theme_;
+	std::vector<LanguageFile> languages_;
+	std::string console_language_;
 	Texts texts_;
 	Settings settings_;
 	Tab tab_ = Home;
 	Grid games_, apps_;
-	std::vector<Game> recent_; // the last played, newest first
+	std::vector<Game> recent_; // the last played, then those the options put beside it
 	size_t home_selected_ = 0;
 	std::string details_; // the path of the game whose details show, or empty
+	size_t details_line_ = 0;
 	bool panel_open_ = false;
 	float panel_shown_ = 0; // from 0, away, to 1
 	size_t panel_line_ = 0;
+	Sheet sheet_;
+	std::optional<Dialog> dialog_;
+	std::optional<NameEntry> name_;
+	std::string message_;
+	float message_left_ = 0;
 	Box ring_; // where the focus is on its way to the selected tile
 	bool ring_placed_ = false;
+
+	Section section_ = Controllers;
+	bool inside_ = false; // the focus is in the section rather than on the list of them
+	size_t look_line_ = 0, look_at_ = 0;
+	size_t language_line_ = 0, network_line_ = 0;
+	std::optional<Picker> picker_;
+
+	std::vector<Drive> drives_;
+	size_t place_ = 0;
+	bool in_place_ = false;
+	std::vector<PlaceRow> place_rows_; // the chosen place's, made again when something it depends on changes
+	size_t place_line_ = 0;
+	float place_scroll_ = 0;
+	std::set<std::string> marks_;
+	std::map<std::string, std::vector<Game>> found_; // by the drive's root
+	std::string finding_;
+	Pane panes_[2];
+	int side_ = 0;
+	std::optional<FileProgress> progress_;
+
+	SearchIndex index_;
+	std::vector<Result> entries_;
+	std::vector<size_t> results_;
+	std::vector<bool> leads_;
+	std::string query_;
+	Keyboard keyboard_;
+	bool in_results_ = false;
+	size_t result_ = 0;
+	std::function<std::optional<ImTextureRef>(const Game &)> cover_;
 };
 
 } // namespace x360

@@ -25,6 +25,8 @@ struct Placement {
 	size_t step(size_t from, uint16_t direction) const;
 };
 
-Placement place_games(Layout layout, CoverSize size, size_t count);
+// names is whether covers and mosaics have room for each name.
+Placement place_games(Layout layout, CoverSize size, size_t count, bool names = true);
+Placement place_apps(bool list, size_t count);
 
 } // namespace x360

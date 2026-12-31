@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ui/canvas.h"
 
+#include <algorithm>
 #include <cmath>
+#include <span>
 #include <string>
 
 #include "ui/assets.h"
@@ -44,10 +46,51 @@ void Canvas::fill(const Box &box, uint32_t color, float alpha, float radius, ImD
 	list_->AddRectFilled(at(box.x, box.y), at(box.x + box.w, box.y + box.h), rgba(color, alpha), radius * scale_, corners);
 }
 
-void Canvas::gradient(const Box &box, uint32_t top, uint32_t bottom)
+// A rounded box whose corners' colors come from shade(across, down), each from 0 to 1. It has to be linear in both.
+template <typename Shade> void Canvas::shaded(const Box &box, float radius, Shade shade)
 {
-	const ImU32 a = rgba(top, 1), b = rgba(bottom, 1);
-	list_->AddRectFilledMultiColor(at(box.x, box.y), at(box.x + box.w, box.y + box.h), a, a, b, b);
+	const int first = list_->VtxBuffer.Size;
+	fill(box, 0xFFFFFF, 1, radius);
+	const ImVec2 start = at(box.x, box.y);
+	for (ImDrawVert &vertex : std::span(list_->VtxBuffer.Data + first, list_->VtxBuffer.Data + list_->VtxBuffer.Size)) {
+		const ImU32 color = shade(std::clamp((vertex.pos.x - start.x) / (box.w * scale_), 0.0f, 1.0f),
+			std::clamp((vertex.pos.y - start.y) / (box.h * scale_), 0.0f, 1.0f));
+		const ImU32 alpha = (color >> IM_COL32_A_SHIFT) * (vertex.col >> IM_COL32_A_SHIFT) / 255;
+		vertex.col = (color & ~IM_COL32_A_MASK) | alpha << IM_COL32_A_SHIFT;
+	}
+}
+
+void Canvas::gradient(const Box &box, uint32_t top, uint32_t bottom, float radius)
+{
+	const auto channel = [](uint32_t color, int shift) { return static_cast<float>(color >> shift & 0xFF); };
+	shaded(box, radius, [&](float, float down) {
+		const auto mixed = [&](int shift) {
+			return static_cast<int>(channel(top, shift) + (channel(bottom, shift) - channel(top, shift)) * down + 0.5f);
+		};
+		return IM_COL32(mixed(16), mixed(8), mixed(0), 255);
+	});
+}
+
+void Canvas::tones(const Box &box, uint32_t color, float radius)
+{
+	shaded(box, radius, [&](float across, float) {
+		const auto mixed = [&](int shift) {
+			return static_cast<int>(255 + (static_cast<float>(color >> shift & 0xFF) - 255) * across + 0.5f);
+		};
+		return IM_COL32(mixed(16), mixed(8), mixed(0), 255);
+	});
+	shaded(box, radius, [](float, float down) { return IM_COL32(0, 0, 0, static_cast<int>(down * 255 + 0.5f)); });
+}
+
+void Canvas::hues(const Box &box)
+{
+	constexpr uint32_t STOPS[] = { 0xFF0000, 0xFFFF00, 0x00FF00, 0x00FFFF, 0x0000FF, 0xFF00FF, 0xFF0000 };
+	const float width = box.w / 6;
+	for (int i = 0; i < 6; i++) {
+		const float left = box.x + static_cast<float>(i) * width;
+		const ImU32 a = rgba(STOPS[i], 1), b = rgba(STOPS[i + 1], 1);
+		list_->AddRectFilledMultiColor(at(left, box.y), at(left + width, box.y + box.h), a, b, b, a);
+	}
 }
 
 void Canvas::outline(const Box &box, uint32_t color, float radius, float thickness, float alpha)
@@ -82,6 +125,109 @@ void Canvas::image(const Box &box, ImTextureRef texture, float radius, ImDrawFla
 void Canvas::circle(float x, float y, float radius, uint32_t color, float alpha)
 {
 	list_->AddCircleFilled(at(x, y), radius * scale_, rgba(color, alpha));
+}
+
+void Canvas::ring(float x, float y, float radius, uint32_t color, float thickness, float alpha)
+{
+	list_->AddCircle(at(x, y), radius * scale_, rgba(color, alpha), 0, thickness * scale_);
+}
+
+void Canvas::line(std::initializer_list<ImVec2> points, uint32_t color, float thickness, float alpha)
+{
+	for (const ImVec2 &point : points)
+		list_->PathLineTo(at(point.x, point.y));
+	list_->PathStroke(rgba(color, alpha), thickness * scale_);
+}
+
+// Calls end(closed) after each of the path's parts, which is then on the list's own path.
+template <typename End> void Canvas::walk(std::string_view svg, const Place &place, End end)
+{
+	size_t i = 0;
+	const auto skip = [&] {
+		while (i < svg.size() && (svg[i] == ' ' || svg[i] == ','))
+			i++;
+	};
+	const auto number = [&] {
+		skip();
+		const bool minus = i < svg.size() && svg[i] == '-';
+		i += minus;
+		float value = 0, unit = 1;
+		for (bool fraction = false; i < svg.size() && ((svg[i] >= '0' && svg[i] <= '9') || (svg[i] == '.' && !fraction)); i++) {
+			if (svg[i] == '.') {
+				fraction = true;
+				continue;
+			}
+			value = value * 10 + static_cast<float>(svg[i] - '0');
+			unit *= fraction ? 10.0f : 1.0f;
+		}
+		return (minus ? -value : value) / unit;
+	};
+	const auto screen = [&](ImVec2 point) { return at(place.left + point.x * place.across, place.top + point.y * place.down); };
+	const auto point = [&](ImVec2 from) {
+		const float x = number();
+		return ImVec2(from.x + x, from.y + number());
+	};
+	ImVec2 now = {}, start = {};
+	char command = 0;
+	for (skip(); i < svg.size(); skip()) {
+		const char c = svg[i];
+		if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) {
+			command = c;
+			i++;
+		}
+		const bool relative = command >= 'a';
+		const ImVec2 from = relative ? now : ImVec2();
+		switch (relative ? command - 32 : command) {
+		case 'M':
+			if (!list_->_Path.empty())
+				end(false);
+			now = start = point(from);
+			list_->PathLineTo(screen(now));
+			command = relative ? 'l' : 'L';
+			break;
+		case 'L': list_->PathLineTo(screen(now = point(from))); break;
+		case 'H': now.x = from.x + number(); list_->PathLineTo(screen(now)); break;
+		case 'V': now.y = from.y + number(); list_->PathLineTo(screen(now)); break;
+		case 'C': {
+			const ImVec2 a = point(from), b = point(from);
+			now = point(from);
+			list_->PathBezierCubicCurveTo(screen(a), screen(b), screen(now));
+			break;
+		}
+		case 'Q': {
+			const ImVec2 a = point(from);
+			now = point(from);
+			list_->PathBezierQuadraticCurveTo(screen(a), screen(now));
+			break;
+		}
+		case 'Z':
+			now = start;
+			end(true);
+			break;
+		default: list_->PathClear(); return;
+		}
+	}
+	if (!list_->_Path.empty())
+		end(false);
+}
+
+void Canvas::path(std::string_view svg, const Place &place, uint32_t fill, float alpha)
+{
+	walk(svg, place, [&](bool) {
+		// ImGui's fill wants the points clockwise.
+		ImVector<ImVec2> &points = list_->_Path;
+		float area = 0;
+		for (int i = 0, last = points.Size - 1; i < points.Size; last = i++)
+			area += points[last].x * points[i].y - points[i].x * points[last].y;
+		if (area < 0)
+			std::reverse(points.begin(), points.end());
+		list_->PathFillConcave(rgba(fill, alpha));
+	});
+}
+
+void Canvas::path_outline(std::string_view svg, const Place &place, uint32_t color, float thickness, float alpha)
+{
+	walk(svg, place, [&](bool closed) { list_->PathStroke(rgba(color, alpha), thickness * scale_, closed ? ImDrawFlags_Closed : 0); });
 }
 
 void Canvas::star(float x, float y, float radius, uint32_t color)
@@ -119,6 +265,24 @@ float Canvas::text(Font font, float size, float x, float y, uint32_t color, std:
 	position = { std::round(position.x), std::round(position.y) };
 	list_->AddText(font_of(font), size * LINE_OF_EM * scale_, position, rgba(color, 1), text.data(), text.data() + text.size());
 	return width;
+}
+
+void Canvas::paragraph(Font font, float size, float x, float y, uint32_t color, std::string_view text, float width, int lines)
+{
+	for (int line = 0; line < lines && !text.empty(); line++, y += size * 1.35f) {
+		size_t end = text.size();
+		if (line + 1 < lines && text_width(font, size, text) > width) {
+			for (size_t space = text.find(' '), last = space;; last = space, space = text.find(' ', space + 1)) {
+				if (space == std::string_view::npos || text_width(font, size, text.substr(0, space)) > width) {
+					end = last;
+					break;
+				}
+			}
+		}
+		end = std::min(end, text.size());
+		this->text(font, size, x, y, color, text.substr(0, end), Align::Left, width);
+		text = text.substr(std::min(text.size(), end + 1));
+	}
 }
 
 void Canvas::clip(const Box &box) { list_->PushClipRect(at(box.x, box.y), at(box.x + box.w, box.y + box.h), true); }

@@ -18,7 +18,7 @@
 #include "core/storage_check.h"
 #include "imgui.h"
 #include "imgui_impl_xsdk.h"
-#include "probe/console.h"
+#include "platform/xbox/console.h"
 #include "services/ftp.h"
 #include "xsdk/avatar.h"
 #include "xsdk/gpu.h"

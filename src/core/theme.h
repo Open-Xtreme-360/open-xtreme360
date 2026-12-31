@@ -23,6 +23,19 @@ struct Theme {
 Theme parse_theme(std::string_view json);
 std::string write_theme(const Theme &theme);
 
+struct Hsv {
+	float hue = 0;        // 0 to 360
+	float saturation = 0; // 0 to 1
+	float value = 0;      // 0 to 1
+};
+uint32_t color_of(const Hsv &hsv);
+Hsv hsv_of(uint32_t color);
+
+// Makes the background and the surface from one color, darkened as far as light text on them needs.
+void set_background(Theme &theme, uint32_t color);
+// WCAG's, from 1 to 21.
+double contrast(uint32_t a, uint32_t b);
+
 // Black or white, whichever reads better on the color.
 uint32_t text_color_on(uint32_t color);
 

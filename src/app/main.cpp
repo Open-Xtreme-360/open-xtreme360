@@ -7,21 +7,26 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <memory>
 #include <optional>
 #include <string>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <thread>
 #include <unistd.h>
 #include <utility>
 #include <vector>
 
 #include "core/file.h"
+#include "core/files.h"
 #include "core/library_worker.h"
+#include "core/mailbox.h"
 #include "core/navigation.h"
 #include "core/storage_check.h"
 #include "imgui.h"
 #include "imgui_impl_xsdk.h"
 #include "platform/xbox/avatar_shim.h"
-#include "probe/console.h"
+#include "platform/xbox/console.h"
 #include "services/ftp.h"
 #include "ui/assets.h"
 #include "ui/interface.h"
@@ -42,7 +47,10 @@ using Clock = std::chrono::steady_clock;
 constexpr char ACCOUNT_FILE[] = "game:/ftp.json";
 constexpr char LIBRARY_FILE[] = "game:/library.json";
 constexpr char SETTINGS_FILE[] = "game:/settings.json";
+constexpr char THEME_FILE[] = "game:/theme.json";
+constexpr char PROFILE_FILE[] = "game:/profile.txt";
 constexpr char SHOT_FILE[] = "hdd:/xtreme360-shot.tga";
+constexpr char INTERNAL_FOLDER[] = "xtmu:/Xtreme360";
 constexpr char INTERNAL_CHECK[] = "xtmu:/Xtreme360/check";
 constexpr char HARD_DRIVE_CHECK[] = "hdd:/Xtreme360/check";
 constexpr uint64_t CHECK_BYTES = 64 * 1024 * 1024;
@@ -54,10 +62,14 @@ constexpr uint32_t FRAMES_A_REPORT = 600;
 constexpr uint32_t FTP_THREAD = 2;
 constexpr uint32_t DISK_THREAD = 4;
 constexpr uint32_t AVATAR_SIZE = 128;
+constexpr int READINGS_SECONDS = 2;
+// How long after the last file sent over FTP to look for new games.
+constexpr int64_t QUIET_SECONDS = 5;
 
 // Set by the FTP server's SITE, which lets a new version be tried with no one at the console.
 std::atomic<bool> restart = false;
 std::atomic<bool> want_shot = false;
+std::atomic<int64_t> last_upload = 0; // seconds since 1970, 0 once its games were looked for
 std::atomic<int> want_check = 0; // 1 for the internal memory, 2 for the hard drive
 
 float milliseconds_since(Clock::time_point start)
@@ -100,6 +112,42 @@ struct FrameTimes {
 	}
 };
 
+// What takes the disk's thread to find out.
+struct Readings {
+	std::vector<x360::Drive> drives;
+	std::optional<x360::Heat> heat;
+	std::optional<Memory> memory;
+};
+
+Readings read_console(bool internal_memory, bool system_partition)
+{
+	// Past this a USB drive is taken for a hard disk.
+	constexpr uint64_t DISK_BYTES = 200'000'000'000;
+	using x360::Drive;
+	Readings readings;
+	const auto add = [&](Drive::Kind kind, int number, const char *root) {
+		struct statvfs info;
+		if (statvfs(root, &info) != 0)
+			return;
+		const uint64_t unit = info.f_frsize, total = unit * info.f_blocks;
+		if (kind == Drive::Usb && total >= DISK_BYTES)
+			kind = Drive::External;
+		readings.drives.push_back({ kind, number, root, total, unit * info.f_bavail });
+	};
+	if (internal_memory)
+		add(Drive::Internal, 0, "xtmu:/");
+	add(Drive::HardDrive, 0, "hdd:/");
+	add(Drive::Usb, 1, "usb0:/");
+	add(Drive::Usb, 2, "usb1:/");
+	add(Drive::Usb, 3, "usb2:/");
+	if (system_partition)
+		add(Drive::System, 0, "xtflash:/");
+	if (const auto heat = read_temperatures())
+		readings.heat = x360::Heat{ heat->cpu, heat->gpu, heat->memory };
+	readings.memory = read_memory();
+	return readings;
+}
+
 class Launcher {
 public:
 	Launcher();
@@ -119,6 +167,11 @@ private:
 	void log_stall(uint32_t frame, uint32_t waited_ms);
 	void watch_menu(uint32_t frame);
 	void refresh_status();
+	void refresh_profile();
+	void sign_in_last();
+	void answer(const x360::Request &request);
+	void scan();
+	void new_password();
 	void load_avatar();
 	void take_avatar();
 	void draw_avatar();
@@ -131,9 +184,20 @@ private:
 	x360::FtpAccount account_;
 	std::optional<x360::LibraryWorker> worker_;
 	std::vector<std::string> to_measure_; // folders whose size isn't known yet
-	std::optional<x360::FtpServer> ftp_;
+	std::shared_ptr<x360::FtpServer> ftp_;
+	std::optional<x360::FileRunner> runner_;
+	// What the disk's thread brings back. Its jobs hold on to it, as they may outlast a screen.
+	struct Brought {
+		x360::Mailbox<Readings> readings;
+		x360::Mailbox<std::pair<std::string, std::vector<x360::FileEntry>>> folders[2];
+		x360::Mailbox<std::pair<std::string, std::vector<x360::Game>>> found;
+		std::atomic<bool> closing = false;
+	};
+	std::shared_ptr<Brought> brought_ = std::make_shared<Brought>();
+	bool reading_ = false;
+	std::string profile_id_;
 	std::optional<x360::StorageChecker> checker_;
-	Clock::time_point check_started_;
+	Clock::time_point check_started_, job_started_;
 	FrameTimes times_;
 	HANDLE system_events_ = XamNotifyCreateListener(1, 0);
 	bool menu_open_ = false; // the Xbox menu, over the launcher
@@ -143,55 +207,69 @@ private:
 	std::atomic<bool> avatar_loaded_ = false;
 	XsdkAvatar *new_avatar_ = nullptr; // the loading thread's until avatar_loaded_
 	bool avatar_wanted_ = true;
+	bool profile_changed_ = true;
 	uint32_t width_ = 0, height_ = 0;
 	bool internal_memory_ = false;
 	bool bad_memory_ = false;
 	bool checking_internal_ = false;
 };
 
-x360::Texts texts()
+std::vector<x360::LanguageFile> languages()
 {
-	return { x360::parse_language(x360::assets::lang_en()),
-		x360::parse_language(xsdk_system_language() == XSDK_LANGUAGE_PORTUGUESE ? x360::assets::lang_pt_br() : x360::assets::lang_en()) };
+	return { { "en", x360::parse_language(x360::assets::lang_en()) }, { "pt-BR", x360::parse_language(x360::assets::lang_pt_br()) } };
 }
 
-Launcher::Launcher() : interface_({}, texts(), x360::parse_settings(x360::load_file(SETTINGS_FILE, 64 * 1024)))
+Launcher::Launcher()
+	: interface_(x360::parse_theme(x360::load_file(THEME_FILE, 64 * 1024)), languages(),
+		  xsdk_system_language() == XSDK_LANGUAGE_PORTUGUESE ? "pt-BR" : "en", x360::parse_settings(x360::load_file(SETTINGS_FILE, 64 * 1024)))
 {
 	library_ = x360::parse_library(x360::load_file(LIBRARY_FILE, x360::LIBRARY_BYTES_MAX));
 	interface_.set_library(library_.games);
 	internal_memory_ = mount_internal_memory();
 	bad_memory_ = internal_memory_ && x360::has_bad_storage(INTERNAL_CHECK);
-	for (const Storage &storage : list_storage()) {
-		if (std::string_view(storage.name) == "HD")
-			status_.hard_drive_free = std::to_string(storage.free_bytes / 1'000'000'000) + " GB";
-	}
+	status_.version = XTREME360_VERSION;
 	if (const auto account = x360::parse_ftp_account(x360::load_file(ACCOUNT_FILE, 4096))) {
 		account_ = *account;
 	} else {
-		uint64_t random = 0;
-		if (getentropy(&random, sizeof random) == 0) {
-			char password[16];
-			snprintf(password, sizeof password, "%08u", static_cast<unsigned>(random % 100000000));
-			account_ = { "xtreme", password };
-			(void)x360::save_file(ACCOUNT_FILE, x360::write_ftp_account(account_));
-		}
+		new_password();
 	}
 	start_threads();
 }
 
-void Launcher::start_threads()
+// Digits only, as it's typed on a computer.
+void Launcher::new_password()
 {
-	worker_.emplace(LIBRARY_FILE, [] { (void)xsdk_thread_move(DISK_THREAD); });
+	uint64_t random = 0;
+	if (getentropy(&random, sizeof random) != 0)
+		return;
+	char password[16];
+	snprintf(password, sizeof password, "%08u", static_cast<unsigned>(random % 100000000));
+	account_ = { "xtreme", password };
+	(void)x360::save_file(ACCOUNT_FILE, x360::write_ftp_account(account_));
+}
+
+void Launcher::scan()
+{
 	worker_->scan({
 		{ "hdd:/Games", "hdd:/Apps", "hdd:/Emulators", "hdd:/tools", "usb:/Games", "usb:/Apps", "usb:/Emulators" },
 		{ "hdd:/Content/0000000000000000" },
 	});
+}
+
+void Launcher::start_threads()
+{
+	brought_ = std::make_shared<Brought>();
+	reading_ = false;
+	worker_.emplace(LIBRARY_FILE, [] { (void)xsdk_thread_move(DISK_THREAD); });
+	scan();
 	start_ftp();
 }
 
 // Ends the last save too, so what's started next finds the console to itself.
 void Launcher::stop_threads()
 {
+	brought_->closing = true;
+	runner_.reset();
 	worker_.reset();
 	checker_.reset();
 	ftp_.reset();
@@ -203,7 +281,7 @@ void Launcher::stop_threads()
 
 void Launcher::start_ftp()
 {
-	if (account_.password.empty())
+	if (account_.password.empty() || !interface_.settings().ftp)
 		return;
 	x360::FtpSettings settings;
 	settings.account = account_;
@@ -214,6 +292,10 @@ void Launcher::start_ftp()
 	settings.address = [] {
 		in_addr address = {};
 		return xsdk_net_address(&address) == 0 ? address.s_addr : 0;
+	};
+	settings.on_transfer = [](const x360::FtpTransfer &transfer) {
+		if (transfer.upload)
+			last_upload = time(nullptr);
 	};
 	settings.site = [](std::string_view command) {
 		if (command == "RESTART")
@@ -226,24 +308,25 @@ void Launcher::start_ftp()
 			return false;
 		return true;
 	};
-	ftp_.emplace(std::move(settings));
+	ftp_ = std::make_shared<x360::FtpServer>(std::move(settings));
 }
 
 uint16_t Launcher::read_pads()
 {
 	x360::PadState pad;
-	status_.controllers = 0;
+	status_.pads.clear();
 	const auto larger = [](int16_t a, int16_t b) { return std::abs(int{ a }) > std::abs(int{ b }) ? a : b; };
 	for (uint32_t i = 0; i < CONTROLLERS; i++) {
 		INPUT_STATE input = {};
 		if (XamInputGetState(i, 0, &input) != ERROR_SUCCESS)
 			continue;
-		status_.controllers++;
-		pad.buttons |= input.gamepad.buttons;
-		pad.left_x = larger(input.gamepad.thumb_lx, pad.left_x);
-		pad.left_y = larger(input.gamepad.thumb_ly, pad.left_y);
-		pad.right_x = larger(input.gamepad.thumb_rx, pad.right_x);
-		pad.right_y = larger(input.gamepad.thumb_ry, pad.right_y);
+		const auto &now = input.gamepad;
+		status_.pads.push_back({ "Xbox 360", now.buttons, now.left_trigger, now.right_trigger, now.thumb_lx, now.thumb_ly, now.thumb_rx, now.thumb_ry });
+		pad.buttons |= now.buttons;
+		pad.left_x = larger(now.thumb_lx, pad.left_x);
+		pad.left_y = larger(now.thumb_ly, pad.left_y);
+		pad.right_x = larger(now.thumb_rx, pad.right_x);
+		pad.right_y = larger(now.thumb_ry, pad.right_y);
 	}
 	return navigation_.update(pad, static_cast<uint32_t>(
 		std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count()));
@@ -288,7 +371,7 @@ void Launcher::watch_menu(uint32_t frame)
 	uint32_t id = 0, open = 0;
 	while (system_events_ && XNotifyGetNext(system_events_, 0, &id, &open)) {
 		if (id == XN_SYS_SIGNIN_CHANGED)
-			avatar_wanted_ = true;
+			avatar_wanted_ = profile_changed_ = true;
 		if (id != XN_SYS_UI)
 			continue;
 		menu_open_ = open;
@@ -330,7 +413,34 @@ void Launcher::take_results()
 			game->size_bytes = measured->second;
 		measure_next();
 	}
+	if (auto readings = brought_->readings.take()) {
+		reading_ = false;
+		interface_.set_drives(readings->drives);
+		status_.heat = readings->heat;
+		if (readings->memory) {
+			status_.memory_total = readings->memory->total;
+			status_.memory_used = readings->memory->used;
+		}
+	}
+	for (int side = 0; side < 2; side++) {
+		if (auto folder = brought_->folders[side].take())
+			interface_.set_folder(side, folder->first, std::move(folder->second));
+	}
+	if (auto found = brought_->found.take())
+		interface_.set_found(found->first, std::move(found->second));
+	if (runner_) {
+		const x360::FileProgress progress = runner_->progress();
+		interface_.set_progress(progress);
+		if (progress.finished) {
+			log("files: " + progress.name + ": error " + std::to_string(static_cast<int>(progress.error)) + ", "
+				+ std::to_string(progress.done >> 20) + " MB in " + std::to_string(static_cast<int>(milliseconds_since(job_started_))) + " ms");
+			runner_.reset();
+			scan();
+		}
+	}
 	if (const int wanted = want_check.exchange(0); wanted && !checker_) {
+		if (wanted == 1)
+			(void)mkdir(INTERNAL_FOLDER, 0777);
 		check_started_ = Clock::now();
 		checking_internal_ = wanted == 1;
 		checker_.emplace(wanted == 1 ? INTERNAL_CHECK : HARD_DRIVE_CHECK, CHECK_BYTES, [] { (void)xsdk_thread_move(DISK_THREAD); });
@@ -339,7 +449,7 @@ void Launcher::take_results()
 		log("storage check: " + std::to_string(check->bytes >> 20) + " MB in " + std::to_string(static_cast<int>(milliseconds_since(check_started_)))
 			+ " ms, " + std::to_string(check->bad_files) + " bad files" + (check->complete ? "" : ", cut short"));
 		checker_.reset();
-		if (checking_internal_)
+		if (checking_internal_ && (check->complete || check->bad_files))
 			bad_memory_ = check->bad_files > 0;
 	}
 }
@@ -355,10 +465,111 @@ void Launcher::refresh_status()
 		status_.clock = text;
 	in_addr address = {};
 	char ip[INET_ADDRSTRLEN];
-	status_.note.clear();
-	if (ftp_ && ftp_->listening() && xsdk_net_address(&address) == 0 && inet_ntop(AF_INET, &address, ip, sizeof ip)) {
-		snprintf(text, sizeof text, "FTP: %s  %s  %s", ip, account_.user.c_str(), account_.password.c_str());
-		status_.note = text;
+	status_.ftp_address.clear();
+	if (ftp_ && ftp_->listening() && xsdk_net_address(&address) == 0 && inet_ntop(AF_INET, &address, ip, sizeof ip))
+		status_.ftp_address = ip;
+	status_.ftp_user = account_.user;
+	status_.ftp_password = account_.password;
+	status_.bad_memory = bad_memory_;
+	status_.checking_memory = checker_ && checking_internal_;
+	if (!reading_ && now % READINGS_SECONDS == 0) {
+		reading_ = true;
+		worker_->post([brought = brought_, internal = internal_memory_, system = interface_.settings().system_partitions && mount_system_partition()] {
+			if (!brought->closing)
+				brought->readings.put(read_console(internal, system));
+		});
+	}
+	// Games that came over FTP, once it's quiet.
+	int64_t uploaded = last_upload;
+	if (uploaded && now - uploaded > QUIET_SECONDS && last_upload.compare_exchange_strong(uploaded, 0))
+		scan();
+	if (std::exchange(profile_changed_, false))
+		refresh_profile();
+}
+
+// The name for the menu, and who to sign in next time.
+void Launcher::refresh_profile()
+{
+	const auto profile = signed_in();
+	status_.profile = profile ? profile->name : "";
+	if (!profile)
+		return;
+	char id[17];
+	snprintf(id, sizeof id, "%016llX", static_cast<unsigned long long>(profile->id));
+	if (id == profile_id_)
+		return;
+	profile_id_ = id;
+	worker_->save_text(PROFILE_FILE, id);
+}
+
+// The console signs no one in for a launcher, so this does it: who was there last, or the only one there is.
+void Launcher::sign_in_last()
+{
+	profile_id_ = x360::load_file(PROFILE_FILE, 64);
+	if (signed_in())
+		return;
+	worker_->post([wanted = strtoull(profile_id_.c_str(), nullptr, 16)] {
+		const std::vector<Profile> profiles = list_profiles();
+		xsdk_log_write("profile: %u on the console", static_cast<unsigned>(profiles.size()));
+		const auto same = std::find_if(profiles.begin(), profiles.end(), [&](const Profile &profile) { return profile.id == wanted; });
+		if (same != profiles.end())
+			(void)sign_in(same->id);
+		else if (profiles.size() == 1)
+			(void)sign_in(profiles[0].id);
+	});
+}
+
+// Does what the screens ask for, except starting a game.
+void Launcher::answer(const x360::Request &request)
+{
+	if (request.save_settings) {
+		worker_->save_text(SETTINGS_FILE, x360::write_settings(interface_.settings()));
+		if (interface_.settings().ftp && !ftp_)
+			start_ftp();
+		else if (!interface_.settings().ftp && ftp_)
+			// Closing it waits for its threads.
+			worker_->post([server = std::exchange(ftp_, nullptr)]() mutable { server.reset(); });
+	}
+	if (request.save_theme)
+		worker_->save_text(THEME_FILE, x360::write_theme(interface_.theme()));
+	if (!request.favorite.empty())
+		change_game(request.favorite, [](x360::Game &game) { game.favorite = !game.favorite; });
+	if (request.new_password) {
+		new_password();
+		ftp_.reset();
+		start_ftp();
+	}
+	if (request.check_memory)
+		want_check = 1;
+	if (request.sign_in)
+		(void)XamShowSigninUI(1, 0);
+	for (const auto &[side, folder] : request.list) {
+		worker_->post([brought = brought_, side, folder] {
+			if (!brought->closing)
+				brought->folders[side].put({ folder, x360::list_entries(folder) });
+		});
+	}
+	if (!request.find.empty()) {
+		worker_->post([brought = brought_, drive = request.find] {
+			std::vector<x360::Game> games = x360::find_games(drive, &brought->closing);
+			if (!brought->closing)
+				brought->found.put({ drive, std::move(games) });
+		});
+	}
+	if (request.job && !runner_) {
+		job_started_ = Clock::now();
+		runner_.emplace(*request.job, [] { (void)xsdk_thread_move(DISK_THREAD); });
+	}
+	if (request.cancel_job && runner_)
+		runner_->cancel();
+	if (request.power != x360::Power::None) {
+		stop_threads();
+		if (request.power == x360::Power::OriginalMenu)
+			(void)launch_original_menu();
+		else
+			leave_to_firmware(request.power == x360::Power::Restart ? Firmware::Restart : Firmware::PowerOff);
+		// It didn't work.
+		start_threads();
 	}
 }
 
@@ -469,6 +680,7 @@ bool Launcher::run()
 	volatile uint32_t *const clocks = xsdk_gpu_alloc(CLOCKED * WORDS * sizeof(uint32_t));
 	if (!clocks)
 		return false;
+	sign_in_last();
 	uint32_t frame = 0;
 	Clock::time_point last = Clock::now();
 	// Ending with the Xbox menu open freezes the console.
@@ -478,10 +690,7 @@ bool Launcher::run()
 		if (frame % 60 == 0)
 			refresh_status();
 		const x360::Request request = interface_.update(pressed);
-		if (request.save_settings)
-			worker_->save_text(SETTINGS_FILE, x360::write_settings(interface_.settings()));
-		if (!request.favorite.empty())
-			change_game(request.favorite, [](x360::Game &game) { game.favorite = !game.favorite; });
+		answer(request);
 		if (request.play) {
 			const x360::Game game = *request.play;
 			start(game);

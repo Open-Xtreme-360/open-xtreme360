@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "probe/console.h"
+#include "platform/xbox/console.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <utility>
 
 #include "xsdk/kernel.h"
 #include "xsdk/log.h"
@@ -14,12 +17,15 @@
 namespace {
 
 constexpr uint32_t KERNEL_BUILD = 17559;
+constexpr uint32_t ORDINAL_RETURN_TO_FIRMWARE = 0x28;
 constexpr uint32_t ORDINAL_SEND_SMC_MESSAGE = 0x29;
+constexpr uint32_t ORDINAL_USER_LOGON = 0x20B;
+constexpr uint32_t ORDINAL_PROFILE_CREATE_ENUMERATOR = 0x231;
+constexpr uint32_t ORDINAL_PROFILE_ENUMERATE = 0x232;
 constexpr uint32_t ORDINAL_XEX_LOAD_IMAGE = 0x199;
 constexpr uint32_t ORDINAL_CONTENT_OPEN_FILE = 0x269;
 
-constexpr char HDD_DEVICE[] = "\\Device\\Harddisk0\\Partition1";
-constexpr char HDD_LINK[] = "\\??\\xthdd:";
+constexpr char PACKAGE_LINK[] = "\\??\\xtpack:";
 constexpr char PACKAGE_DRIVE[] = "xtgame";
 
 std::string text(const char *format, unsigned value)
@@ -116,19 +122,31 @@ std::vector<Storage> list_storage()
 	return found;
 }
 
-bool mount_internal_memory()
+namespace {
+
+// Names the first of the devices that's there, for the file calls.
+bool mount(const char *link_name, const char *drive, std::initializer_list<const char *> devices)
 {
-	const ANSI_STRING link = ansi("\\??\\xtmu:");
-	for (const char *const device : { "\\Device\\BuiltInMuMmc\\Storage", "\\Device\\BuiltInMuUsb\\Storage", "\\Device\\BuiltInMuSfc" }) {
+	const ANSI_STRING link = ansi(link_name);
+	for (const char *const device : devices) {
 		const ANSI_STRING target = ansi(device);
 		(void)ObDeleteSymbolicLink(&link);
 		struct statvfs info;
-		if (NT_SUCCESS(ObCreateSymbolicLink(&link, &target)) && statvfs("xtmu:/", &info) == 0)
+		if (NT_SUCCESS(ObCreateSymbolicLink(&link, &target)) && statvfs(drive, &info) == 0)
 			return true;
 	}
 	(void)ObDeleteSymbolicLink(&link);
 	return false;
 }
+
+} // namespace
+
+bool mount_internal_memory()
+{
+	return mount("\\??\\xtmu:", "xtmu:/", { "\\Device\\BuiltInMuMmc\\Storage", "\\Device\\BuiltInMuUsb\\Storage", "\\Device\\BuiltInMuSfc" });
+}
+
+bool mount_system_partition() { return mount("\\??\\xtflash:", "xtflash:/", { "\\Device\\Flash" }); }
 
 std::string own_folder()
 {
@@ -155,17 +173,22 @@ std::string launch_package(const std::string &path, bool return_here)
 	if (!open_file)
 		return "XamContentOpenFile não encontrada";
 
-	constexpr std::string_view HDD = "hdd:/";
-	if (!path.starts_with(HDD))
-		return "por enquanto, só pacotes no HD";
-	const ANSI_STRING link = ansi(HDD_LINK);
-	const ANSI_STRING target = ansi(HDD_DEVICE);
+	const char *device = nullptr;
+	for (const auto &[drive, target] : { std::pair{ "hdd:/", "\\Device\\Harddisk0\\Partition1" }, { "usb:/", "\\Device\\Mass0" }, { "usb0:/", "\\Device\\Mass0" },
+			 { "usb1:/", "\\Device\\Mass1" }, { "usb2:/", "\\Device\\Mass2" } }) {
+		if (path.starts_with(drive))
+			device = target;
+	}
+	if (!device)
+		return "unidade desconhecida";
+	const ANSI_STRING link = ansi(PACKAGE_LINK);
+	const ANSI_STRING target = ansi(device);
 	(void)ObDeleteSymbolicLink(&link);
 	const NTSTATUS linked = ObCreateSymbolicLink(&link, &target);
 	if (!NT_SUCCESS(linked))
 		return text("ObCreateSymbolicLink falhou: 0x%08X", static_cast<unsigned>(linked));
 
-	std::string file = std::string(HDD_LINK) + "\\" + path.substr(HDD.size());
+	std::string file = std::string(PACKAGE_LINK) + "\\" + path.substr(path.find('/') + 1);
 	for (char &c : file) {
 		if (c == '/')
 			c = '\\';
@@ -180,6 +203,81 @@ std::string launch_package(const std::string &path, bool return_here)
 	if (stat(xex.c_str(), &info) != 0)
 		return "o pacote abriu, mas sem default.xex";
 	return launch_xex(xex, return_here);
+}
+
+std::vector<Profile> list_profiles()
+{
+	using CreateEnumerator = uint32_t (*)(uint32_t flags, HANDLE *enumerator);
+	using Enumerate = uint32_t (*)(HANDLE enumerator, uint32_t flags, void *result, void *overlapped);
+	constexpr size_t PROFILES_MAX = 32;
+	static const auto create = find_export<CreateEnumerator>("xam.xex", ORDINAL_PROFILE_CREATE_ENUMERATOR);
+	static const auto enumerate = find_export<Enumerate>("xam.xex", ORDINAL_PROFILE_ENUMERATE);
+	std::vector<Profile> profiles;
+	HANDLE enumerator = 0;
+	if (!create || !enumerate || create(0, &enumerator) != ERROR_SUCCESS)
+		return profiles;
+	// The profile's id, then its account and device, which don't matter here. More room than it needs, in case.
+	alignas(16) uint8_t result[1024];
+	while (profiles.size() < PROFILES_MAX) {
+		memset(result, 0, sizeof result);
+		if (enumerate(enumerator, 0, result, nullptr) != ERROR_SUCCESS)
+			break;
+		Profile profile = {};
+		memcpy(&profile.id, result, sizeof profile.id);
+		profiles.push_back(profile);
+	}
+	(void)NtClose(enumerator);
+	return profiles;
+}
+
+bool sign_in(uint64_t profile)
+{
+	using Logon = uint32_t (*)(const uint64_t *profiles, uint32_t flags, void *overlapped);
+	constexpr uint32_t ADD = 0x4, NO_DIALOG = 0x20, ALLOW_MESSAGE = 0x400;
+	constexpr uint64_t NO_ONE = ~uint64_t{ 0 };
+	static const auto logon = find_export<Logon>("xam.xex", ORDINAL_USER_LOGON);
+	const uint64_t profiles[4] = { profile, NO_ONE, NO_ONE, NO_ONE };
+	const uint32_t result = logon ? logon(profiles, ADD | NO_DIALOG | ALLOW_MESSAGE, nullptr) : ~0u;
+	xsdk_log_write("profile: signing in gave 0x%08X", static_cast<unsigned>(result));
+	return result == ERROR_SUCCESS;
+}
+
+std::optional<Profile> signed_in()
+{
+	constexpr uint32_t USERS = 4, ANY_KIND = 3;
+	for (uint32_t user = 0; user < USERS; user++) {
+		char name[32] = {};
+		Profile profile = {};
+		if (XamUserGetSigninState(user) == 0 || XamUserGetXUID(user, ANY_KIND, &profile.id) != ERROR_SUCCESS)
+			continue;
+		if (XamUserGetName(user, name, 16) == ERROR_SUCCESS)
+			profile.name = name;
+		return profile;
+	}
+	return std::nullopt;
+}
+
+void leave_to_firmware(Firmware action)
+{
+	using ReturnToFirmware = void (*)(uint32_t routine);
+	constexpr uint32_t REBOOT = 1, POWER_DOWN = 5;
+	const auto leave = find_export<ReturnToFirmware>("xboxkrnl.exe", ORDINAL_RETURN_TO_FIRMWARE);
+	if (leave)
+		leave(action == Firmware::Restart ? REBOOT : POWER_DOWN);
+}
+
+std::string launch_original_menu() { return launch_xex("\\Device\\Flash\\dash.xex"); }
+
+std::optional<Memory> read_memory()
+{
+	MM_QUERY_STATISTICS_RESULT statistics = {};
+	statistics.size = sizeof statistics;
+	if (!NT_SUCCESS(MmQueryStatistics(&statistics)))
+		return std::nullopt;
+	constexpr uint64_t PAGE = 4096;
+	const uint64_t total = statistics.total_physical_pages * PAGE;
+	const uint64_t free = uint64_t{ statistics.title.available_pages } * PAGE;
+	return Memory{ total, total - std::min(total, free) };
 }
 
 std::string load_plugin(const char *file_name, const char *device_path)

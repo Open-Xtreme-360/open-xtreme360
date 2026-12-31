@@ -3,18 +3,16 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <ctime>
 #include <iterator>
 
 #include "core/navigation.h"
 #include "ui/art.h"
+#include "ui/style.h"
 
 namespace x360 {
 namespace {
-
-constexpr uint32_t INK = 0xF3F5F4, DIM = 0xB9C1BD, TAB_DIM = 0xAAB3AF, HINT = 0xDBE1DE, KEY_EDGE = 0x6D7672, STAR = 0xF2CF4A;
-constexpr float LEFT = 64, WIDTH = 1152;
-constexpr float PANEL = 400;
 
 constexpr size_t RECENT = 3;
 
@@ -31,14 +29,6 @@ uint32_t art_seed(const Game &game)
 	return seed;
 }
 
-// Covers the same ground each second whatever the frame rate, slower as it gets there.
-void approach(float &value, float target, float seconds)
-{
-	value += (target - value) * (1 - std::exp(-18 * seconds));
-	if (std::fabs(target - value) < 0.2f)
-		value = target;
-}
-
 uint32_t lighter(uint32_t color, uint32_t by)
 {
 	uint32_t result = 0;
@@ -52,6 +42,41 @@ uint32_t lighter(uint32_t color, uint32_t by)
 // A step above the surface, for what sits on it, and one more for the marks on that.
 uint32_t Interface::raised() const { return lighter(theme_.surface, 18); }
 uint32_t Interface::track() const { return lighter(theme_.surface, 41); }
+
+Interface::Interface(Theme theme, std::vector<LanguageFile> languages, std::string console_language, Settings settings)
+	: theme_(std::move(theme)), languages_(std::move(languages)), console_language_(std::move(console_language)), texts_({}, {}),
+	  settings_(std::move(settings))
+{
+	const std::string &wanted = settings_.language.empty() ? console_language_ : settings_.language;
+	for (size_t i = 0; i < languages_.size(); i++) {
+		if (languages_[i].code == wanted)
+			language_line_ = i;
+	}
+	texts_ = Texts(languages_[0].texts, languages_[language_line_].texts);
+}
+
+bool Interface::covered() const { return panel_open_ || sheet_.open || dialog_ || name_ || picker_; }
+
+void Interface::go_to(Tab tab)
+{
+	tab_ = tab;
+	inside_ = in_place_ = in_results_ = false;
+	details_.clear();
+	ring_placed_ = false;
+	if (tab == Search) {
+		query_.clear();
+		keyboard_ = {};
+		build_index();
+		search();
+	}
+}
+
+void Interface::say(const char *key, std::initializer_list<std::string_view> values)
+{
+	constexpr float SECONDS = 4;
+	message_ = texts_.get(key, values);
+	message_left_ = SECONDS;
+}
 
 const Game *Interface::find(const std::string &path) const
 {
@@ -78,11 +103,14 @@ void Interface::arrange(Grid &grid, const std::string &selected)
 	const bool games = &grid == &games_;
 	if (games)
 		sort_games(grid.games, settings_.sort, settings_.reversed, settings_.favorites_first);
+	else
+		sort_games(grid.games, settings_.apps_sort, false, false);
 	const auto same = std::find_if(grid.games.begin(), grid.games.end(), [&](const Game &g) { return g.path == selected; });
 	if (same != grid.games.end())
 		grid.selected = static_cast<size_t>(same - grid.games.begin());
 	grid.selected = std::min(grid.selected, grid.games.empty() ? 0 : grid.games.size() - 1);
-	grid.placement = place_games(games ? settings_.layout : Layout::Covers, games ? settings_.size : CoverSize::Medium, grid.games.size());
+	grid.placement = games ? place_games(settings_.layout, settings_.size, grid.games.size(), settings_.show_names)
+						   : place_apps(settings_.apps_list, grid.games.size());
 }
 
 void Interface::set_library(const std::vector<Game> &games)
@@ -96,12 +124,34 @@ void Interface::set_library(const std::vector<Game> &games)
 	};
 	fill(games_, false);
 	fill(apps_, true);
-	recent_ = games_.games;
-	sort_games(recent_, SortOrder::LastPlayed, false, false);
-	recent_.resize(std::min(recent_.size(), RECENT));
+	arrange_all();
 	home_selected_ = std::min(home_selected_, home_tiles().size() - 1);
 	if (!details_.empty() && !find(details_))
 		details_.clear();
+	if (tab_ == Search) {
+		build_index();
+		search();
+	}
+}
+
+// After a change to the options: the games keep their selection.
+void Interface::arrange_all()
+{
+	for (Grid *const grid : { &games_, &apps_ })
+		arrange(*grid, grid->selected < grid->games.size() ? grid->games[grid->selected].path : "");
+	recent_ = games_.games;
+	sort_games(recent_, SortOrder::LastPlayed, false, false);
+	if (settings_.home_side != HomeSide::Recent && recent_.size() > 1) {
+		std::vector<Game> side(recent_.begin() + 1, recent_.end());
+		if (settings_.home_side == HomeSide::Favorites)
+			std::erase_if(side, [](const Game &game) { return !game.favorite; });
+		else
+			sort_games(side, SortOrder::PlayTime, false, false);
+		recent_.resize(1);
+		recent_.insert(recent_.end(), side.begin(), side.end());
+	}
+	recent_.resize(std::min(recent_.size(), RECENT));
+	list_place();
 }
 
 // The last played, in the design's places, then where to go next.
@@ -117,34 +167,45 @@ std::vector<Interface::Tile> Interface::home_tiles() const
 	return tiles;
 }
 
-std::vector<Interface::Option> Interface::options() const
+// Each screen's, its values' names by their keys. A choice applies at once.
+std::vector<Interface::Option> Interface::options(Tab tab)
 {
 	static const std::vector<const char *> DIRECTIONS[] = { { "direction_az", "direction_za" }, { "direction_newest", "direction_oldest" },
 		{ "direction_largest", "direction_smallest" }, { "direction_largest", "direction_smallest" } };
-	return {
-		{ "option_layout", { "layout_covers", "layout_mosaic", "layout_showcase", "layout_list" }, static_cast<int>(settings_.layout) },
-		{ "option_size", { "size_small", "size_medium", "size_large" }, static_cast<int>(settings_.size) },
-		{ "option_sort", { "sort_name", "game_last_time", "game_play_time", "game_space" }, static_cast<int>(settings_.sort) },
-		{ "option_direction", DIRECTIONS[static_cast<int>(settings_.sort)], settings_.reversed },
-		{ "option_favorites_first", { "state_no", "state_yes" }, settings_.favorites_first },
+	Settings &s = settings_;
+	const auto choice = [](const char *name, std::vector<const char *> values, auto &value) {
+		return Option{ name, std::move(values), static_cast<int>(value),
+			[&value](int to) { value = static_cast<std::remove_reference_t<decltype(value)>>(to); } };
 	};
-}
-
-void Interface::set_option(size_t line, int value)
-{
-	switch (line) {
-	case 0: settings_.layout = static_cast<Layout>(value); break;
-	case 1: settings_.size = static_cast<CoverSize>(value); break;
-	case 2: settings_.sort = static_cast<SortOrder>(value); break;
-	case 3: settings_.reversed = value; break;
-	default: settings_.favorites_first = value; break;
+	switch (tab) {
+	case Home: return { choice("option_home_side", { "home_recent", "home_favorites", "home_most_played" }, s.home_side) };
+	case Games: {
+		std::vector<Option> lines = {
+			choice("option_layout", { "layout_covers", "layout_mosaic", "layout_showcase", "layout_list" }, s.layout),
+			choice("option_size", { "size_small", "size_medium", "size_large" }, s.size),
+			choice("option_sort", { "sort_name", "game_last_time", "game_play_time", "game_space" }, s.sort),
+			choice("option_direction", DIRECTIONS[static_cast<int>(s.sort)], s.reversed),
+			choice("option_favorites_first", { "state_no", "state_yes" }, s.favorites_first),
+		};
+		if (s.layout == Layout::Covers || s.layout == Layout::Mosaic)
+			lines.push_back(choice("option_names", { "state_hide", "state_show" }, s.show_names));
+		return lines;
+	}
+	case Apps:
+		return { choice("option_layout", { "layout_blocks", "layout_list" }, s.apps_list),
+			choice("option_sort", { "sort_name", "game_last_time" }, s.apps_sort) };
+	case Files:
+		return { choice("option_files_view", { "files_by_place", "files_by_folder" }, s.files_by_folder),
+			choice("option_sort", { "option_size", "sort_name" }, s.files_by_name),
+			choice("option_system_partitions", { "state_hidden", "state_visible" }, s.system_partitions) };
+	default: return {};
 	}
 }
 
 // Every change shows at once behind the panel.
 void Interface::update_panel(uint16_t pressed, Request &request)
 {
-	const std::vector<Option> lines = options();
+	std::vector<Option> lines = options(tab_);
 	if (pressed & BUTTON_UP && panel_line_ > 0)
 		panel_line_--;
 	if (pressed & BUTTON_DOWN && panel_line_ + 1 < lines.size())
@@ -153,14 +214,23 @@ void Interface::update_panel(uint16_t pressed, Request &request)
 	const Option &line = lines[panel_line_];
 	const int count = static_cast<int>(line.values.size());
 	if (pressed & (BUTTON_RIGHT_SHOULDER | BUTTON_RIGHT))
-		set_option(panel_line_, (line.value + 1) % count);
+		line.set((line.value + 1) % count);
 	else if (pressed & (BUTTON_LEFT_SHOULDER | BUTTON_LEFT))
-		set_option(panel_line_, (line.value + count - 1) % count);
-	if (pressed & BUTTON_Y)
+		line.set((line.value + count - 1) % count);
+	if (pressed & BUTTON_Y) {
+		// Only this screen's.
 		settings_ = {};
+		std::vector<int> values;
+		for (const Option &option : options(tab_))
+			values.push_back(option.value);
+		settings_ = before;
+		for (size_t i = 0; i < values.size() && i < options(tab_).size(); i++)
+			options(tab_)[i].set(values[i]);
+	}
 	if (settings_ != before) {
-		const Game *const game = selected_game();
-		arrange(games_, game ? game->path : "");
+		arrange_all();
+		panel_line_ = std::min(panel_line_, options(tab_).size() - 1);
+		home_selected_ = std::min(home_selected_, home_tiles().size() - 1);
 		ring_placed_ = false;
 		request.save_settings = true;
 	}
@@ -168,39 +238,181 @@ void Interface::update_panel(uint16_t pressed, Request &request)
 		panel_open_ = false;
 }
 
+void Interface::ask(std::string title, std::string text, std::string yes, std::function<void(Request &)> run)
+{
+	dialog_ = Dialog{ std::move(title), std::move(text), std::move(yes), std::move(run), false };
+}
+
+void Interface::update_dialog(uint16_t pressed, Request &request)
+{
+	if (pressed & (BUTTON_LEFT | BUTTON_RIGHT))
+		dialog_->on_yes = !dialog_->on_yes;
+	if (pressed & BUTTON_B || (pressed & BUTTON_A && !dialog_->on_yes)) {
+		dialog_.reset();
+	} else if (pressed & BUTTON_A) {
+		const Dialog dialog = *std::exchange(dialog_, std::nullopt);
+		dialog.run(request);
+	}
+}
+
+void Interface::ask_name(std::string title, std::string text, std::function<void(Request &, const std::string &)> run)
+{
+	name_ = NameEntry{ std::move(title), std::move(text), {}, std::move(run) };
+}
+
+void Interface::update_name(uint16_t pressed, Request &request)
+{
+	constexpr size_t BYTES_MAX = 42;
+	for (const uint16_t direction : { BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT }) {
+		if (pressed & direction)
+			(void)name_->keyboard.step(direction);
+	}
+	std::string &text = name_->text;
+	if (pressed & BUTTON_A) {
+		// Words start with a capital.
+		const bool starts = text.empty() || text.back() == ' ';
+		const size_t size = text.size();
+		name_->keyboard.press(text, BYTES_MAX);
+		if (starts && text.size() > size && text.back() >= 'a' && text.back() <= 'z')
+			text.back() = static_cast<char>(text.back() - 32);
+	}
+	if (pressed & BUTTON_X)
+		Keyboard::erase(text);
+	if (pressed & BUTTON_B) {
+		name_.reset();
+	} else if (pressed & BUTTON_START) {
+		std::string wanted = text;
+		while (wanted.ends_with(' '))
+			wanted.pop_back();
+		if (!is_file_name(wanted))
+			return say("name_invalid");
+		const NameEntry entry = *std::exchange(name_, std::nullopt);
+		entry.run(request, wanted);
+	}
+}
+
+void Interface::open_sheet(Sheet sheet)
+{
+	sheet.open = true;
+	sheet.shown = sheet_.shown;
+	sheet_ = std::move(sheet);
+}
+
+void Interface::update_sheet(uint16_t pressed, Request &request)
+{
+	if (pressed & BUTTON_UP && sheet_.selected > 0)
+		sheet_.selected--;
+	if (pressed & BUTTON_DOWN && sheet_.selected + 1 < sheet_.items.size())
+		sheet_.selected++;
+	if (pressed & (BUTTON_B | BUTTON_BACK)) {
+		sheet_.open = false;
+	} else if (pressed & BUTTON_A && !sheet_.items.empty()) {
+		sheet_.open = false;
+		// A copy, as what it does may open another sheet.
+		const std::function<void(Request &)> run = sheet_.items[sheet_.selected].run;
+		if (run)
+			run(request);
+	}
+}
+
+// The launcher's own, for what the Xbox menu has in a smaller picture.
+void Interface::open_menu()
+{
+	const auto leave = [this](const char *title, Power power) {
+		return [this, title, power](Request &request) {
+			if (!progress_ || progress_->finished)
+				request.power = power;
+			else
+				ask(texts_.get(title), texts_.get("leave_while_copying"), texts_.get(title), [power](Request &r) { r.power = power; });
+		};
+	};
+	Sheet sheet;
+	sheet.shows_status = true;
+	sheet.items = {
+		{ texts_.get("menu_continue"), false, {} },
+		{ texts_.get("menu_profile"), false, [](Request &request) { request.sign_in = true; } },
+		{ texts_.get("menu_original"), false, leave("menu_original", Power::OriginalMenu) },
+		{ texts_.get("menu_restart"), false, leave("menu_restart", Power::Restart) },
+		{ texts_.get("menu_off"), true, leave("menu_off", Power::Off) },
+	};
+	open_sheet(std::move(sheet));
+}
+
+void Interface::ask_delete(const Game &game)
+{
+	ask(texts_.get("game_delete"), texts_.get("game_delete_confirm", { game.name }), texts_.get("action_delete"),
+		[this, game](Request &request) {
+			request.job = FileJob{ FileAction::Delete, game_files(game) };
+			details_.clear();
+		});
+}
+
+// Starting a game ends the launcher, and with it what it's copying.
+void Interface::play(const Game &game, Request &request)
+{
+	if (!progress_ || progress_->finished) {
+		request.play = &game;
+		return;
+	}
+	ask(game.name, texts_.get("leave_while_copying"), texts_.get("action_play"),
+		[this, path = game.path](Request &r) { r.play = find(path); });
+}
+
+void Interface::update_details(uint16_t pressed, Request &request)
+{
+	constexpr size_t LINES = 2;
+	if (pressed & BUTTON_UP && details_line_ > 0)
+		details_line_--;
+	if (pressed & BUTTON_DOWN && details_line_ + 1 < LINES)
+		details_line_++;
+	ring_placed_ = false;
+	const Game *const game = find(details_);
+	if (pressed & BUTTON_B || !game)
+		details_.clear();
+	else if (pressed & BUTTON_A && details_line_ == 0)
+		request.favorite = details_;
+	else if (pressed & BUTTON_A)
+		ask_delete(*game);
+}
+
 Request Interface::update(uint16_t pressed)
 {
 	Request request;
-	if (panel_open_) {
+	if (dialog_) {
+		update_dialog(pressed, request);
+	} else if (name_) {
+		update_name(pressed, request);
+	} else if (sheet_.open) {
+		update_sheet(pressed, request);
+	} else if (picker_) {
+		update_picker(pressed, request);
+	} else if (panel_open_) {
 		update_panel(pressed, request);
-		return request;
-	}
-	if (!details_.empty()) {
-		if (pressed & BUTTON_B)
-			details_.clear();
-		else if (pressed & BUTTON_A)
-			request.favorite = details_;
-		ring_placed_ = false;
-		return request;
-	}
-
-	const Tab was = tab_;
-	if (pressed & BUTTON_RIGHT_SHOULDER)
-		tab_ = static_cast<Tab>((tab_ + 1) % TAB_COUNT);
-	if (pressed & BUTTON_LEFT_SHOULDER)
-		tab_ = static_cast<Tab>((tab_ + TAB_COUNT - 1) % TAB_COUNT);
-	if (pressed & BUTTON_B)
-		tab_ = Home;
-	if (tab_ != was) {
-		ring_placed_ = false;
-		return request;
-	}
-	if (pressed & BUTTON_START && tab_ == Games) {
+	} else if (pressed & BUTTON_BACK) {
+		open_menu();
+	} else if (!details_.empty()) {
+		update_details(pressed, request);
+	} else if (pressed & (BUTTON_RIGHT_SHOULDER | BUTTON_LEFT_SHOULDER)) {
+		go_to(static_cast<Tab>((tab_ + (pressed & BUTTON_RIGHT_SHOULDER ? 1 : TAB_COUNT - 1)) % TAB_COUNT));
+	} else if (pressed & BUTTON_START && !options(tab_).empty()) {
 		panel_open_ = true;
 		panel_line_ = 0;
-		return request;
+	} else {
+		switch (tab_) {
+		case Files: update_files(pressed, request); break;
+		case Setup: update_setup(pressed, request); break;
+		case Search: update_search(pressed, request); break;
+		default: update_games(pressed, request); break;
+		}
 	}
+	want_files(request);
+	return request;
+}
 
+void Interface::update_games(uint16_t pressed, Request &request)
+{
+	if (pressed & BUTTON_B && tab_ != Home)
+		return go_to(Home);
 	if (tab_ == Home) {
 		const std::vector<Tile> tiles = home_tiles();
 		const size_t below = tiles.size() - 2;
@@ -213,11 +425,8 @@ Request Interface::update(uint16_t pressed)
 			at = below + (at > 0);
 		else if (pressed & BUTTON_UP && at >= below && below > 0)
 			at = std::min(at - below, below - 1);
-		if (pressed & BUTTON_A && !tiles[at].game) {
-			tab_ = tiles[at].goes_to;
-			ring_placed_ = false;
-			return request;
-		}
+		if (pressed & BUTTON_A && !tiles[at].game)
+			return go_to(tiles[at].goes_to);
 	} else {
 		Grid &grid = this->grid();
 		for (const uint16_t direction : { BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT }) {
@@ -226,25 +435,47 @@ Request Interface::update(uint16_t pressed)
 		}
 	}
 	if (const Game *const game = selected_game()) {
-		if (pressed & BUTTON_A)
-			request.play = game;
-		else if (pressed & BUTTON_Y)
+		if (pressed & BUTTON_A) {
+			play(*game, request);
+		} else if (pressed & BUTTON_Y) {
 			details_ = game->path;
+			details_line_ = 0;
+		}
 	}
-	return request;
 }
 
-std::string Interface::size_text(const Game &game) const
+std::string Interface::bytes_text(uint64_t bytes) const
 {
-	if (!game.size_bytes)
-		return "…";
-	const bool large = game.size_bytes >= 1'000'000'000;
-	const uint64_t tenths = game.size_bytes / (large ? 100'000'000 : 100'000);
+	const bool large = bytes >= 1'000'000'000, small = bytes < 1'000'000;
+	if (small)
+		return std::to_string(bytes ? std::max<uint64_t>(1, bytes / 1000) : 0) + " KB";
+	const uint64_t tenths = bytes / (large ? 100'000'000 : 100'000);
 	std::string text = std::to_string(tenths / 10);
-	if (large)
+	if (large && tenths < 1000)
 		text += texts_.get("decimal_point") + std::to_string(tenths % 10);
 	return text + (large ? " GB" : " MB");
 }
+
+std::string Interface::size_text(const Game &game) const { return game.size_bytes ? bytes_text(game.size_bytes) : "…"; }
+
+const char *Interface::kind_key(const Game &game) const
+{
+	return game.kind == GameKind::Folder ? "format_folder" : game.kind == GameKind::Arcade ? "format_arcade" : "format_god";
+}
+
+std::string Interface::drive_name(const Drive &drive) const
+{
+	switch (drive.kind) {
+	case Drive::Internal: return texts_.get("files_internal");
+	case Drive::HardDrive: return texts_.get("files_hdd");
+	case Drive::External: return texts_.get("files_external");
+	case Drive::Usb: return texts_.get("files_usb", { std::to_string(drive.number) });
+	case Drive::System: break;
+	}
+	return texts_.get("settings_system");
+}
+
+std::string Interface::free_text(const Drive &drive) const { return texts_.get("files_free", { bytes_text(drive.free_bytes) }); }
 
 std::string Interface::time_text(const Game &game) const
 {
@@ -285,33 +516,72 @@ void Interface::ring(const Box &target, float seconds)
 	approach(ring_.h, target.h, seconds);
 }
 
+void Interface::focus(Canvas &canvas, const Box &box, float corner) const
+{
+	canvas.outline(box.grown(4), theme_.background_top, corner + 4, 4);
+	canvas.outline(box.grown(8), covered() ? EDGE : theme_.accent, corner + 8, 4);
+}
+
 void Interface::draw_ring(Canvas &canvas, float across, float down) const
 {
-	Box box = ring_;
-	box.x += across;
-	box.y += down;
-	const auto radius = static_cast<float>(theme_.corner_radius);
-	canvas.outline(box.grown(4), theme_.background_top, radius + 4, 4);
-	canvas.outline(box.grown(8), panel_open_ ? 0x8B9590 : theme_.accent, radius + 8, 4);
+	focus(canvas, { ring_.x + across, ring_.y + down, ring_.w, ring_.h }, radius());
+}
+
+void Interface::meter(Canvas &canvas, const Box &box, float share, uint32_t color) const
+{
+	canvas.fill(box, track(), 1, box.h / 2);
+	if (share > 0)
+		canvas.fill({ box.x, box.y, std::max(box.h, box.w * std::min(share, 1.0f)), box.h }, color, 1, box.h / 2);
+}
+
+void Interface::button(Canvas &canvas, const Box &box, const std::string &text, bool on) const
+{
+	canvas.fill(box, on ? theme_.accent : raised(), 1, small_radius());
+	canvas.text(Font::TextSemiBold, 20, box.x + box.w / 2, box.y + box.h / 2, on ? text_color_on(theme_.accent) : INK, text, Align::Center, box.w - 16);
+}
+
+// The game's own cover or a drawn one, cut to fit the box. A drawn one says which game it is, unless a name is near.
+void Interface::cover(Canvas &canvas, const Box &box, const Game &game, float corner, ImDrawFlags corners, bool name) const
+{
+	const std::optional<ImTextureRef> own = cover_ ? cover_(game) : std::nullopt;
+	const float shown = std::min(1.0f, box.h / box.w * 3 / 4), top = (1 - shown) * 0.45f;
+	const float across = std::min(1.0f, box.w / box.h * 4 / 3), left = (1 - across) / 2;
+	canvas.image(box, own ? *own : drawn_cover(art_seed(game)), corner, corners, { left, top }, { left + across, top + shown });
+	if (own || !name)
+		return;
+	const float size = std::clamp(box.w * 0.12f, 13.0f, 24.0f), strip = size * 2.2f;
+	canvas.fill({ box.x, box.y + box.h - strip, box.w, strip }, DARK, 0.74f, std::min(corner, strip / 2), ImDrawFlags_RoundCornersBottom);
+	canvas.text(Font::TextSemiBold, size, box.x + size * 0.7f, box.y + box.h - strip / 2, INK, game.name, Align::Left, box.w - size * 1.4f);
 }
 
 void Interface::draw(const Status &status, float width, float seconds)
 {
 	Canvas canvas(width);
-	if (theme_.background_top == theme_.background_bottom)
-		canvas.fill({ 0, 0, 1280, 720 }, theme_.background_top);
-	else
-		canvas.gradient({ 0, 0, 1280, 720 }, theme_.background_top, theme_.background_bottom);
+	cover_ = status.cover;
+	canvas.gradient({ 0, 0, 1280, 720 }, theme_.background_top, theme_.background_bottom);
 	const Game *const details = find(details_);
-	if (details)
+	if (details) {
 		draw_details(canvas, *details, status);
-	else if (tab_ == Home)
-		draw_home(canvas, status, seconds);
-	else
-		draw_grid(canvas, grid(), status, seconds);
+	} else {
+		switch (tab_) {
+		case Home: draw_home(canvas, status, seconds); break;
+		case Files: draw_files(canvas, seconds); break;
+		case Setup: draw_setup(canvas, status); break;
+		case Search: draw_search(canvas); break;
+		default: draw_grid(canvas, grid(), status, seconds); break;
+		}
+	}
 	draw_bar(canvas, status);
-	draw_panel(canvas, seconds);
 	draw_hints(canvas, status);
+	draw_panel(canvas, seconds);
+	draw_sheet(canvas, status, seconds);
+	if (picker_)
+		draw_picker(canvas);
+	if (name_)
+		draw_name(canvas);
+	if (dialog_)
+		draw_dialog(canvas);
+	draw_message(canvas, seconds);
 }
 
 void Interface::draw_bar(Canvas &canvas, const Status &status) const
@@ -325,16 +595,22 @@ void Interface::draw_bar(Canvas &canvas, const Status &status) const
 	};
 	float x = LEFT;
 	x += key(x, "LB") + 30;
-	const char *const NAMES[TAB_COUNT] = { "tab_home", "tab_games", "tab_apps" };
-	for (int i = 0; i < TAB_COUNT; i++) {
+	const char *const NAMES[] = { "tab_home", "tab_games", "tab_apps", "tab_files", "tab_settings" };
+	for (int i = 0; i < Search; i++) {
 		const bool here = i == tab_;
 		x += canvas.text(here ? Font::DisplayExtraBold : Font::Text, here ? 34 : 24, x, MIDDLE, here ? INK : TAB_DIM,
 				 texts_.get(NAMES[i]))
 			+ 30;
 	}
-	key(x, "RB");
+	const bool here = tab_ == Search;
+	const float size = here ? 36 : 26, reach = size * 0.29f, middle = x + size * 0.44f;
+	const uint32_t color = here ? INK : TAB_DIM;
+	canvas.ring(middle, MIDDLE - size * 0.06f, reach, color, here ? 4.2f : 2.4f);
+	canvas.line({ { middle + reach * 0.75f, MIDDLE - size * 0.06f + reach * 0.75f }, { middle + size * 0.42f, MIDDLE + size * 0.36f } }, color,
+		here ? 4.2f : 2.4f);
+	key(x + size + 30, "RB");
 
-	float right = LEFT + WIDTH;
+	float right = RIGHT;
 	if (status.has_avatar) {
 		canvas.circle(right - 32, MIDDLE, 32, raised());
 		canvas.image({ right - 64, MIDDLE - 32, 64, 64 }, status.avatar, 32);
@@ -346,6 +622,7 @@ void Interface::draw_bar(Canvas &canvas, const Status &status) const
 void Interface::draw_hints(Canvas &canvas, const Status &status) const
 {
 	constexpr float MIDDLE = 672;
+	constexpr uint32_t GREEN = 0x5FD17C, RED = 0xF0776A, BLUE = 0x6DB3FF, YELLOW = 0xF2CF4A, GRAY = 0xC3CBC7;
 	float x = LEFT;
 	const auto hint = [&](const char *button, uint32_t color, const char *text) {
 		const bool letter = !button[1];
@@ -355,64 +632,127 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 		x += width + 10;
 		x += canvas.text(Font::Text, 18, x, MIDDLE, HINT, texts_.get(text)) + 30;
 	};
-	constexpr uint32_t GREEN = 0x5FD17C, RED = 0xF0776A, YELLOW = 0xF2CF4A, GRAY = 0xC3CBC7;
+	if (dialog_) {
+		hint("A", GREEN, "action_choose");
+		hint("B", RED, "action_cancel");
+		return;
+	}
+	if (name_) {
+		hint("A", GREEN, "search_type");
+		hint("X", BLUE, "search_erase");
+		hint("START", GRAY, "action_done");
+		hint("B", RED, "action_cancel");
+		return;
+	}
+	if (sheet_.open) {
+		hint("A", GREEN, "action_choose");
+		hint("B", RED, "options_close");
+		return;
+	}
+	if (picker_) {
+		hint("LB RB", GRAY, "picker_hue");
+		hint("A", GREEN, "picker_use");
+		hint("B", RED, "action_cancel");
+		return;
+	}
 	if (panel_open_) {
 		hint("LB RB", GRAY, "options_change");
 		hint("Y", YELLOW, "options_reset");
 		hint("B", RED, "options_close");
 		return;
 	}
-	if (const Game *const game = find(details_)) {
-		hint("A", GREEN, game->favorite ? "game_unfavorite" : "game_favorite");
+	if (find(details_)) {
+		hint("A", GREEN, "action_choose");
 		hint("B", RED, "action_back");
 		return;
 	}
-	const Game *const game = selected_game();
-	if (game)
-		hint("A", GREEN, tab_ == Apps ? "action_open" : "action_play");
-	else if (tab_ == Home)
-		hint("A", GREEN, "action_open");
-	if (game)
-		hint("Y", YELLOW, "action_details");
+	const Game *const game = tab_ <= Apps ? selected_game() : nullptr;
+	switch (tab_) {
+	case Home:
+	case Games:
+	case Apps:
+		if (game)
+			hint("A", GREEN, tab_ == Apps ? "action_open" : "action_play");
+		else if (tab_ == Home)
+			hint("A", GREEN, "action_open");
+		if (game)
+			hint("Y", YELLOW, "action_details");
+		break;
+	case Files:
+		if (settings_.files_by_folder) {
+			hint("A", GREEN, "action_open");
+			hint("X", BLUE, "action_copy");
+			hint("Y", YELLOW, "action_more");
+		} else if (const Drive *const drive = place()) {
+			const bool usb = drive->kind == Drive::Usb || drive->kind == Drive::External;
+			if (!in_place_)
+				hint("A", GREEN, "action_open");
+			else if (usb)
+				hint("A", GREEN, "action_mark");
+			else if (drive->kind == Drive::HardDrive)
+				hint("A", GREEN, "action_details");
+			if (usb)
+				hint("X", BLUE, "action_copy");
+		}
+		break;
+	case Setup:
+		if (section_ == Network && inside_)
+			hint("A", GREEN, network_line_ ? "ftp_change" : settings_.ftp ? "ftp_turn_off" : "ftp_turn_on");
+		else if (section_ == Look || section_ == Tongue || section_ == Network)
+			hint("A", GREEN, "action_choose");
+		if (section_ == System)
+			hint("X", BLUE, status.bad_memory ? "system_check_again" : "system_check");
+		break;
+	default:
+		hint("A", GREEN, in_results_ ? "action_open" : "search_type");
+		if (!in_results_)
+			hint("X", BLUE, "search_erase");
+		else if (result_ < results_.size() && entries_[results_[result_]].kind <= Result::AnApp)
+			hint("Y", YELLOW, "action_details");
+		break;
+	}
 	if (tab_ != Home)
 		hint("B", RED, "action_back");
-	if (tab_ == Games)
+	if (tab_ <= Files)
 		hint("START", GRAY, "options");
-	canvas.text(Font::Text, 16, LEFT + WIDTH, MIDDLE, DIM, status.note, Align::Right, LEFT + WIDTH - x);
+	hint("BACK", GRAY, "menu");
+	// A copy goes on whatever the screen.
+	if (progress_ && !progress_->finished && progress_->total && tab_ != Files && RIGHT - x > 200) {
+		const float share = static_cast<float>(progress_->done) / static_cast<float>(progress_->total);
+		canvas.text(Font::Text, 16, RIGHT - 130, MIDDLE, DIM, texts_.get("files_copying_short"), Align::Right, RIGHT - x - 130);
+		meter(canvas, { RIGHT - 118, MIDDLE - 4, 118, 8 }, share, theme_.accent);
+	}
 }
 
-void Interface::draw_home(Canvas &canvas, const Status &status, float seconds)
+void Interface::draw_home(Canvas &canvas, const Status &, float seconds)
 {
-	const auto radius = static_cast<float>(theme_.corner_radius);
 	const std::vector<Tile> tiles = home_tiles();
+	const Drive *const drive = hard_drive();
 	for (size_t i = 0; i < tiles.size(); i++) {
 		const auto &[box, game, goes_to] = tiles[i];
-		canvas.shadow(box, radius, theme_.shadow);
+		canvas.shadow(box, radius(), theme_.shadow);
 		if (!game) {
-			canvas.fill(box, theme_.surface, 1, radius);
+			canvas.fill(box, theme_.surface, 1, radius());
 			const bool apps = goes_to == Apps;
 			canvas.text(Font::DisplayBold, 26, box.x + 24, box.y + 40, INK, texts_.get(apps ? "tab_apps" : "home_all_games"));
 			const size_t count = (apps ? apps_ : games_).games.size();
 			canvas.text(Font::Text, 20, box.x + 24, box.y + 72, DIM, texts_.get("home_installed", { std::to_string(count) }));
-			if (!apps && !status.hard_drive_free.empty())
-				canvas.text(Font::Text, 20, box.x + box.w - 24, box.y + 72, DIM,
-					"HD: " + texts_.get("files_free", { status.hard_drive_free }), Align::Right);
+			if (!apps && drive)
+				canvas.text(Font::Text, 20, box.x + box.w - 24, box.y + 72, DIM, drive_name(*drive) + ": " + free_text(*drive), Align::Right);
 			continue;
 		}
 		const bool large = i == 0;
-		// The cover's middle, as the tile is wider than a cover.
-		const float shown = std::min(1.0f, box.h / box.w * 3 / 4), top = (1 - shown) * 0.45f;
-		canvas.image(box, drawn_cover(art_seed(*game)), radius, 0, { 0, top }, { 1, top + shown });
+		cover(canvas, box, *game, radius(), 0, false);
 		const float strip = large ? 92 : 62;
-		canvas.fill({ box.x, box.y + box.h - strip, box.w, strip }, 0x0A0C0E, 0.74f, radius, ImDrawFlags_RoundCornersBottom);
+		canvas.fill({ box.x, box.y + box.h - strip, box.w, strip }, DARK, 0.74f, radius(), ImDrawFlags_RoundCornersBottom);
 		const float middle = box.y + box.h - strip / 2;
 		if (large) {
 			const std::string action = texts_.get(game->last_played ? "action_continue" : "action_play");
 			const float width = Canvas::text_width(Font::DisplayBold, 20, action) + 48;
-			const Box button = { box.x + box.w - 26 - width, middle - 24, width, 48 };
-			canvas.fill(button, theme_.accent, 1, radius * 0.7f);
-			canvas.text(Font::DisplayBold, 20, button.x + width / 2, middle, text_color_on(theme_.accent), action, Align::Center);
-			canvas.text(Font::DisplayExtraBold, 34, box.x + 26, middle, INK, game->name, Align::Left, button.x - box.x - 50);
+			const Box place = { box.x + box.w - 26 - width, middle - 24, width, 48 };
+			canvas.fill(place, theme_.accent, 1, radius() * 0.7f);
+			canvas.text(Font::DisplayBold, 20, place.x + width / 2, middle, text_color_on(theme_.accent), action, Align::Center);
+			canvas.text(Font::DisplayExtraBold, 34, box.x + 26, middle, INK, game->name, Align::Left, place.x - box.x - 50);
 		} else {
 			canvas.text(Font::DisplayBold, 22, box.x + 20, middle, INK, game->name, Align::Left, box.w - 40);
 		}
@@ -423,8 +763,7 @@ void Interface::draw_home(Canvas &canvas, const Status &status, float seconds)
 
 void Interface::draw_facts(Canvas &canvas, const Game &game, const Status &status, float x, float y, float column, float size) const
 {
-	const std::string kind = texts_.get(game.kind == GameKind::Folder ? "format_folder" : game.kind == GameKind::Arcade ? "format_arcade" : "format_god");
-	const std::pair<const char *, std::string> FACTS[] = { { "game_space", size_text(game) }, { "game_format", kind },
+	const std::pair<const char *, std::string> FACTS[] = { { "game_space", size_text(game) }, { "game_format", texts_.get(kind_key(game)) },
 		{ "game_play_time", time_text(game) }, { "game_last_time", date_text(game, status.now) } };
 	for (size_t i = 0; i < std::size(FACTS); i++) {
 		const float left = x + static_cast<float>(i % 2) * column, top = y + static_cast<float>(i / 2) * (size + 48);
@@ -435,42 +774,51 @@ void Interface::draw_facts(Canvas &canvas, const Game &game, const Status &statu
 
 void Interface::draw_details(Canvas &canvas, const Game &game, const Status &status)
 {
-	const auto radius = static_cast<float>(theme_.corner_radius);
 	constexpr Box COVER = { LEFT, 116, 378, 504 };
 	constexpr float X = LEFT + 378 + 48;
-	canvas.shadow(COVER, radius, theme_.shadow);
-	canvas.image(COVER, drawn_cover(art_seed(game)), radius);
-	canvas.text(Font::DisplayExtraBold, 52, X, 146, INK, game.name, Align::Left, LEFT + WIDTH - X);
+	canvas.shadow(COVER, radius(), theme_.shadow);
+	cover(canvas, COVER, game, radius(), 0, false);
+	canvas.text(Font::DisplayExtraBold, 52, X, 146, INK, game.name, Align::Left, RIGHT - X);
 	draw_facts(canvas, game, status, X, 206, 312, 32);
-	const Box row = { X, 564, 460, 56 };
-	canvas.fill(row, theme_.accent, 1, radius * 0.6f);
-	canvas.text(Font::TextSemiBold, 20, row.x + 22, row.y + row.h / 2, text_color_on(theme_.accent),
-		texts_.get(game.favorite ? "game_unfavorite" : "game_favorite"));
+	const std::string lines[] = { texts_.get(game.favorite ? "game_unfavorite" : "game_favorite"), texts_.get("game_delete") };
+	for (size_t i = 0; i < std::size(lines); i++) {
+		const Box row = { X, 502 + static_cast<float>(i) * 62, 460, 54 };
+		const bool here = i == details_line_;
+		canvas.fill(row, here ? covered() ? raised() : theme_.accent : theme_.surface, 1, small_radius());
+		canvas.text(here ? Font::TextSemiBold : Font::Text, 20, row.x + 22, row.y + row.h / 2,
+			here && !covered() ? text_color_on(theme_.accent) : i ? WARM : INK, lines[i]);
+	}
+}
+
+// Where a panel slides in from the right, with a shade before it.
+void Interface::draw_side(Canvas &canvas, float shown) const
+{
+	const Box box = { 1280 - PANEL * shown, 0, PANEL, 720 };
+	for (int i = 1; i <= 6; i++)
+		canvas.fill({ box.x - static_cast<float>(i) * 7, 0, static_cast<float>(i) * 7, 720 }, 0x000000, 0.09f);
+	canvas.fill(box, theme_.background_bottom);
 }
 
 void Interface::draw_panel(Canvas &canvas, float seconds)
 {
-	approach(panel_shown_, panel_open_ ? 1 : 0, seconds);
-	if (std::fabs(panel_shown_ - (panel_open_ ? 1.0f : 0.0f)) < 0.004f)
-		panel_shown_ = panel_open_ ? 1 : 0;
+	approach(panel_shown_, panel_open_ ? 1 : 0, seconds, 0.004f);
 	if (panel_shown_ <= 0)
 		return;
-	const Box box = { 1280 - PANEL * panel_shown_, 0, PANEL, 720 };
-	for (int i = 1; i <= 6; i++)
-		canvas.fill({ box.x - static_cast<float>(i) * 7, 0, static_cast<float>(i) * 7, 720 }, 0x000000, 0.09f);
-	canvas.fill(box, theme_.background_bottom);
-	const float x = box.x + 32;
-	canvas.text(Font::DisplayExtraBold, 30, x, 54, INK, texts_.get("options_title", { texts_.get("tab_games") }), Align::Left, PANEL - 64);
-	const std::vector<Option> lines = options();
-	const auto radius = static_cast<float>(theme_.corner_radius);
+	const std::vector<Option> lines = options(tab_);
+	if (lines.empty())
+		return;
+	draw_side(canvas, panel_shown_);
+	const float x = 1280 - PANEL * panel_shown_ + 32;
+	const char *const NAMES[] = { "tab_home", "tab_games", "tab_apps", "tab_files" };
+	canvas.text(Font::DisplayExtraBold, 30, x, 54, INK, texts_.get("options_title", { texts_.get(NAMES[tab_]) }), Align::Left, PANEL - 64);
 	for (size_t i = 0; i < lines.size(); i++) {
 		const Option &line = lines[i];
 		const Box row = { x, 102 + static_cast<float>(i) * 96, PANEL - 64, 84 };
 		const bool here = i == panel_line_;
-		canvas.fill(row, theme_.surface, 1, radius);
+		canvas.fill(row, theme_.surface, 1, radius());
 		if (here) {
-			canvas.outline(row.grown(4), theme_.background_bottom, radius + 4, 4);
-			canvas.outline(row.grown(8), theme_.accent, radius + 8, 4);
+			canvas.outline(row.grown(4), theme_.background_bottom, radius() + 4, 4);
+			canvas.outline(row.grown(8), theme_.accent, radius() + 8, 4);
 		}
 		canvas.text(Font::Text, 17, row.x + 20, row.y + 21, DIM, texts_.get(line.name));
 		canvas.text(Font::DisplayBold, 24, row.x + 20, row.y + 46, INK, texts_.get(line.values[static_cast<size_t>(line.value)]), Align::Left,
@@ -479,34 +827,163 @@ void Interface::draw_panel(Canvas &canvas, float seconds)
 			canvas.fill({ row.x + 20 + static_cast<float>(v) * 23, row.y + 67, 18, 4 }, static_cast<int>(v) == line.value ? theme_.accent : track(), 1, 2);
 		for (int side = 0; here && side < 2; side++) {
 			const Box key = { row.x + row.w - 110 + static_cast<float>(side) * 50, row.y + 22, 44, 40 };
-			canvas.outline(key, 0x8B9590, 10, 2);
+			canvas.outline(key, EDGE, 10, 2);
 			canvas.text(Font::TextSemiBold, 17, key.x + key.w / 2, key.y + key.h / 2, INK, side ? "RB" : "LB", Align::Center);
 		}
 	}
+}
+
+void Interface::draw_sheet(Canvas &canvas, const Status &status, float seconds)
+{
+	approach(sheet_.shown, sheet_.open ? 1 : 0, seconds, 0.004f);
+	if (sheet_.shown <= 0)
+		return;
+	draw_side(canvas, sheet_.shown);
+	const float x = 1280 - PANEL * sheet_.shown + 32, width = PANEL - 64;
+	float y = 102;
+	if (sheet_.shows_status) {
+		const float name = status.has_avatar ? x + 92 : x;
+		if (status.has_avatar) {
+			canvas.circle(x + 38, 70, 38, raised());
+			canvas.image({ x, 32, 76, 76 }, status.avatar, 38);
+		}
+		canvas.text(Font::DisplayExtraBold, 28, name, 58, INK, status.profile.empty() ? texts_.get("menu_no_profile") : status.profile, Align::Left,
+			x + width - name);
+		canvas.text(Font::Text, 18, name, 90, DIM, status.clock);
+		y = 140;
+	} else {
+		canvas.text(Font::DisplayExtraBold, 30, x, 54, INK, sheet_.title, Align::Left, width);
+	}
+	for (size_t i = 0; i < sheet_.items.size(); i++) {
+		const SheetItem &item = sheet_.items[i];
+		const Box row = { x, y, width, 58 };
+		const bool here = i == sheet_.selected && sheet_.open;
+		canvas.fill(row, here ? theme_.accent : theme_.surface, 1, small_radius());
+		canvas.text(Font::TextSemiBold, 21, row.x + 22, row.y + row.h / 2, here ? text_color_on(theme_.accent) : item.warns ? WARM : INK, item.text,
+			Align::Left, width - 44);
+		y += 68;
+	}
+	if (!sheet_.shows_status)
+		return;
+	const auto fact = [&](float left, float top, const char *key, const std::string &value) {
+		canvas.text(Font::Text, 17, left, top, DIM, texts_.get(key));
+		canvas.text(Font::DisplayBold, 26, left, top + 28, INK, value);
+	};
+	if (status.heat) {
+		fact(x, 556, "system_cpu", degrees(status.heat->cpu));
+		fact(x + 120, 556, "system_gpu", degrees(status.heat->gpu));
+		fact(x + 230, 556, "system_memory", degrees(status.heat->memory));
+	}
+	fact(x, 634, "settings_controllers", std::to_string(status.pads.size()));
+}
+
+void Interface::draw_dialog(Canvas &canvas) const
+{
+	canvas.fill({ 0, 0, 1280, 640 }, 0x000000, 0.62f);
+	constexpr Box BOX = { 300, 230, 680, 250 };
+	canvas.shadow(BOX, radius(), 100);
+	canvas.fill(BOX, theme_.surface, 1, radius());
+	canvas.text(Font::DisplayExtraBold, 30, BOX.x + 36, BOX.y + 48, INK, dialog_->title, Align::Left, BOX.w - 72);
+	canvas.paragraph(Font::Text, 20, BOX.x + 36, BOX.y + 92, DIM, dialog_->text, BOX.w - 72, 2);
+	button(canvas, { BOX.x + 36, BOX.y + 168, 296, 54 }, texts_.get("action_cancel"), !dialog_->on_yes);
+	button(canvas, { BOX.x + 348, BOX.y + 168, 296, 54 }, dialog_->yes, dialog_->on_yes);
+}
+
+void Interface::draw_name(Canvas &canvas) const
+{
+	canvas.fill({ 0, 0, 1280, 640 }, 0x000000, 0.62f);
+	constexpr Box BOX = { 412, 40, 456, 596 };
+	canvas.shadow(BOX, radius(), 100);
+	canvas.fill(BOX, theme_.background_bottom, 1, radius());
+	canvas.text(Font::DisplayBold, 24, BOX.x + 32, BOX.y + 34, INK, name_->title, Align::Left, BOX.w - 64);
+	const Box field = { BOX.x + 32, BOX.y + 62, 392, 62 };
+	canvas.fill(field, theme_.surface, 1, radius());
+	const float width = canvas.text(Font::DisplayBold, 24, field.x + 20, field.y + 31, INK, name_->text, Align::Left, field.w - 48);
+	canvas.fill({ field.x + 24 + width, field.y + 14, 3, 34 }, theme_.accent);
+	draw_keys(canvas, BOX.x + 32, BOX.y + 142, name_->keyboard, true, {});
+}
+
+void Interface::draw_message(Canvas &canvas, float seconds)
+{
+	if (message_left_ <= 0)
+		return;
+	message_left_ -= seconds;
+	const float shown = std::min(1.0f, message_left_ * 4), width = std::min(900.0f, Canvas::text_width(Font::TextSemiBold, 20, message_) + 56);
+	const Box box = { 640 - width / 2, 580 + (1 - shown) * 12, width, 52 };
+	canvas.fill(box, 0xF3F5F4, shown, 26);
+	canvas.text(Font::TextSemiBold, 20, 640, box.y + 26, 0x0D100F, message_, Align::Center, width - 40);
 }
 
 // A game as a line of the list.
 void Interface::draw_row(Canvas &canvas, const Box &box, const Game &game, bool selected, const Status &status) const
 {
 	const float middle = box.y + box.h / 2, art = box.h - 10;
-	const uint32_t ink = selected && !panel_open_ ? text_color_on(theme_.accent) : INK;
+	const uint32_t ink = selected && !covered() ? text_color_on(theme_.accent) : INK;
 	if (selected)
-		canvas.fill(box, panel_open_ ? raised() : theme_.accent, 1, static_cast<float>(theme_.corner_radius) * 0.6f);
-	canvas.image({ box.x + 8, box.y + 5, art * 0.75f, art }, drawn_cover(art_seed(game)), 6);
+		canvas.fill(box, covered() ? raised() : theme_.accent, 1, small_radius());
+	cover(canvas, { box.x + 8, box.y + 5, art * 0.75f, art }, game, 6, 0, false);
 	const float name = box.x + 22 + art * 0.75f;
 	canvas.text(Font::TextSemiBold, 20, name, middle, ink, game.name, Align::Left, box.x + 408 - name);
 	if (game.favorite) {
 		canvas.circle(box.x + 426, middle, 12, 0x161B19);
 		canvas.star(box.x + 426, middle, 8, STAR);
 	}
-	const char *const kind = game.kind == GameKind::Folder ? "format_folder" : game.kind == GameKind::Arcade ? "format_arcade" : "format_god";
-	canvas.text(Font::Text, 18, box.x + 450, middle, ink, texts_.get(kind), Align::Left, 60);
+	canvas.text(Font::Text, 18, box.x + 450, middle, ink, texts_.get(kind_key(game)), Align::Left, 60);
 	const auto column = [&](SortOrder order, float right, const std::string &text) {
 		canvas.text(settings_.sort == order ? Font::TextSemiBold : Font::Text, 18, box.x + right, middle, ink, text, Align::Right);
 	};
 	column(SortOrder::PlayTime, 640, game.play_minutes ? time_text(game) : "");
 	column(SortOrder::LastPlayed, 758, game.last_played ? date_text(game, status.now) : "");
 	column(SortOrder::Size, 852, game.size_bytes ? size_text(game) : "");
+}
+
+// Its first letter on a color of its own, unless it has a picture.
+void Interface::draw_apps(Canvas &canvas, float seconds)
+{
+	const Placement &placement = apps_.placement;
+	const bool placed = ring_placed_, rows = settings_.apps_list;
+	ring(placement.boxes[apps_.selected], seconds);
+	const float target = placement.scroll(apps_.selected);
+	if (!placed)
+		apps_.scroll = target;
+	approach(apps_.scroll, target, seconds);
+	const float down = placement.view.y - apps_.scroll;
+	canvas.clip({ 0, 94, 1280, 546 });
+	for (size_t i = 0; i < apps_.games.size(); i++) {
+		constexpr uint32_t COLORS[] = { 0xFFB27A, 0xB7A6FF, 0x7FD6C2, 0xF2CF4A, 0x8FC4FF, 0xFF9DB8 };
+		const Game &app = apps_.games[i];
+		Box box = placement.boxes[i];
+		box.x += placement.view.x;
+		box.y += down;
+		if (box.y > 640 || box.y + box.h < 94)
+			continue;
+		canvas.shadow(box, radius(), theme_.shadow);
+		canvas.fill(box, theme_.surface, 1, radius());
+		const float size = rows ? 60 : 76, inset = rows ? 16 : 26;
+		const Box icon = { box.x + (rows ? 20 : 26), box.y + inset, size, size };
+		const std::optional<ImTextureRef> own = cover_ ? cover_(app) : std::nullopt;
+		if (own) {
+			// The middle of the cover, where its picture is.
+			canvas.image(icon, *own, small_radius() * 1.4f, 0, { 0.1f, 0.2f }, { 0.9f, 0.8f });
+		} else {
+			size_t letter = 1;
+			while (letter < app.name.size() && (static_cast<unsigned char>(app.name[letter]) & 0xC0) == 0x80)
+				letter++;
+			canvas.fill(icon, COLORS[art_seed(app) % std::size(COLORS)], 1, small_radius() * 1.4f);
+			canvas.text(Font::DisplayExtraBold, size * 0.46f, icon.x + size / 2, icon.y + size / 2, 0x0D100F, app.name.substr(0, letter), Align::Center);
+		}
+		const std::string kind = texts_.get(app.path.contains("/Emulators/") ? "app_emulator" : "app_program");
+		if (rows) {
+			canvas.text(Font::DisplayBold, 25, icon.x + size + 20, box.y + 34, INK, app.name, Align::Left, box.w - 400);
+			canvas.text(Font::Text, 18, icon.x + size + 20, box.y + 62, DIM, kind);
+			canvas.text(Font::Text, 18, box.x + box.w - 24, box.y + box.h / 2, DIM, app.size_bytes ? size_text(app) : "", Align::Right);
+		} else {
+			canvas.text(Font::DisplayBold, 28, box.x + 26, box.y + box.h - 68, INK, app.name, Align::Left, box.w - 52);
+			canvas.text(Font::Text, 19, box.x + 26, box.y + box.h - 38, DIM, kind);
+		}
+	}
+	draw_ring(canvas, placement.view.x, down);
+	canvas.unclip();
 }
 
 void Interface::draw_grid(Canvas &canvas, Grid &grid, const Status &status, float seconds)
@@ -516,10 +993,11 @@ void Interface::draw_grid(Canvas &canvas, Grid &grid, const Status &status, floa
 		canvas.text(Font::Text, 20, 640, 376, DIM, texts_.get(tab_ == Apps ? "apps_empty_note" : "games_empty_note"), Align::Center);
 		return;
 	}
-	const Layout layout = tab_ == Apps ? Layout::Covers : settings_.layout;
+	if (tab_ == Apps)
+		return draw_apps(canvas, seconds);
+	const Layout layout = settings_.layout;
 	const Placement &placement = grid.placement;
 	const Game &chosen = grid.games[grid.selected];
-	const auto radius = static_cast<float>(theme_.corner_radius);
 	const bool placed = ring_placed_;
 	ring(placement.boxes[grid.selected], seconds);
 	const float target = placement.scroll(grid.selected);
@@ -530,17 +1008,18 @@ void Interface::draw_grid(Canvas &canvas, Grid &grid, const Status &status, floa
 	const float down = placement.view.y - (placement.sideways ? 0 : grid.scroll);
 
 	if (layout == Layout::Showcase) {
-		canvas.image({ 0, 0, 1280, 720 }, drawn_cover(art_seed(chosen)), 0, 0, { 0, 0.3f }, { 1, 0.72f }, 0.2f);
+		const std::optional<ImTextureRef> own = cover_ ? cover_(chosen) : std::nullopt;
+		canvas.image({ 0, 0, 1280, 720 }, own ? *own : drawn_cover(art_seed(chosen)), 0, 0, { 0, 0.3f }, { 1, 0.72f }, 0.2f);
 		constexpr Box COVER = { LEFT, 108, 252, 336 };
-		canvas.shadow(COVER, radius, theme_.shadow);
-		canvas.image(COVER, drawn_cover(art_seed(chosen)), radius);
-		canvas.text(Font::DisplayExtraBold, 52, 360, 196, INK, chosen.name, Align::Left, LEFT + WIDTH - 360);
+		canvas.shadow(COVER, radius(), theme_.shadow);
+		cover(canvas, COVER, chosen, radius(), 0, false);
+		canvas.text(Font::DisplayExtraBold, 52, 360, 196, INK, chosen.name, Align::Left, RIGHT - 360);
 		draw_facts(canvas, chosen, status, 360, 258, 248, 26);
 	}
 	if (layout == Layout::List) {
 		constexpr Box COVER = { 968, 104, 248, 331 };
-		canvas.shadow(COVER, radius, theme_.shadow);
-		canvas.image(COVER, drawn_cover(art_seed(chosen)), radius);
+		canvas.shadow(COVER, radius(), theme_.shadow);
+		cover(canvas, COVER, chosen, radius(), 0, false);
 	}
 
 	// The list ends at its last row; the others leave room for the ring and the shadows.
@@ -558,19 +1037,19 @@ void Interface::draw_grid(Canvas &canvas, Grid &grid, const Status &status, floa
 			draw_row(canvas, box, game, i == grid.selected, status);
 			continue;
 		}
-		canvas.shadow(box, radius, theme_.shadow);
-		const ImTextureRef cover = drawn_cover(art_seed(game));
+		canvas.shadow(box, radius(), theme_.shadow);
+		const bool label = placement.label > 0;
 		if (layout == Layout::Mosaic) {
-			const float part = std::min(1.0f, box.h / box.w * 3 / 4), top = (1 - part) * 0.45f;
-			canvas.image(box, cover, radius, 0, { 0, top }, { 1, top + part });
-			canvas.fill({ box.x, box.y + box.h - placement.label, box.w, placement.label }, 0x0A0C0E, 0.74f, std::min(radius, placement.label / 2),
-				ImDrawFlags_RoundCornersBottom);
+			cover(canvas, box, game, radius(), 0, !label);
+			if (label)
+				canvas.fill({ box.x, box.y + box.h - placement.label, box.w, placement.label }, DARK, 0.74f, std::min(radius(), placement.label / 2),
+					ImDrawFlags_RoundCornersBottom);
 		} else {
-			if (placement.label > 0)
-				canvas.fill(box, theme_.surface, 1, radius);
-			canvas.image({ box.x, box.y, box.w, box.h - placement.label }, cover, radius, placement.label > 0 ? ImDrawFlags_RoundCornersTop : 0);
+			if (label)
+				canvas.fill(box, theme_.surface, 1, radius());
+			cover(canvas, { box.x, box.y, box.w, box.h - placement.label }, game, radius(), label ? ImDrawFlags_RoundCornersTop : 0, !label);
 		}
-		if (placement.label > 0)
+		if (label)
 			canvas.text(Font::TextSemiBold, 18, box.x + 12, box.y + box.h - placement.label / 2, INK, game.name, Align::Left, box.w - 24);
 		if (game.favorite) {
 			canvas.circle(box.x + box.w - 22, box.y + 22, 14, 0x0C0F0E, 0.78f);
