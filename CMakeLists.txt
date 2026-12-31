@@ -22,8 +22,11 @@ if(XSDK)
 	target_include_directories(imgui SYSTEM PUBLIC ${IMGUI} ${IMGUI}/backends)
 	target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS IMGUI_DISABLE_DEMO_WINDOWS)
 
-	add_executable(probe src/probe/main.cpp src/probe/console.cpp)
-	target_link_libraries(probe PRIVATE core imgui)
+	add_subdirectory(third_party/open-avatar-lib avatar EXCLUDE_FROM_ALL)
+	target_compile_options(xsdk_avatar PRIVATE $<$<COMPILE_LANGUAGE:C>:-include${CMAKE_CURRENT_SOURCE_DIR}/src/platform/xbox/avatar_signin.h>)
+
+	add_executable(probe src/probe/main.cpp src/probe/console.cpp src/platform/xbox/avatar_signin.c)
+	target_link_libraries(probe PRIVATE core imgui xsdk_avatar m)
 	target_compile_options(probe PRIVATE ${warnings})
 	xsdk_add_xex(probe TITLE_ID 0x58333650 NAME "Xtreme360 Probe" VERSION 0.0.1.0)
 

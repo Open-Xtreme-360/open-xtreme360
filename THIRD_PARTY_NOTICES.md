@@ -4,6 +4,7 @@
 |---|---|---|
 | [xsdk](https://github.com/xenosworks/xsdk) | `third_party/xsdk` (submodule) | MIT |
 | [imgui-xenon](https://github.com/xenosworks/imgui-xenon), Dear ImGui with an Xbox 360 backend | `third_party/imgui-xenon` (submodule) | MIT |
+| [Open Avatar Lib](https://github.com/F4b1-/open-avatar-lib), which draws the profile's avatar from the console's own files | `third_party/open-avatar-lib` (submodule) | MIT |
 | [cJSON](https://github.com/DaveGamble/cJSON) 1.7.19 | `third_party/cjson` | MIT |
 
 Each component keeps its own license text in its folder; cJSON's is at the top of its source files.

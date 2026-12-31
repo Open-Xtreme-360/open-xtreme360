@@ -4,3 +4,6 @@
 [submodule "third_party/imgui-xenon"]
 	path = third_party/imgui-xenon
 	url = https://github.com/xenosworks/imgui-xenon.git
+[submodule "third_party/open-avatar-lib"]
+	path = third_party/open-avatar-lib
+	url = https://github.com/F4b1-/open-avatar-lib.git
