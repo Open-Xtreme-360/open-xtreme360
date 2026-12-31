@@ -157,6 +157,10 @@ void Interface::arrange_all()
 		recent_.insert(recent_.end(), side.begin(), side.end());
 	}
 	recent_.resize(std::min(recent_.size(), RECENT));
+	// With few games, the apps last used take the places left.
+	std::vector<Game> apps = apps_.games;
+	sort_games(apps, SortOrder::LastPlayed, false, false);
+	recent_.insert(recent_.end(), apps.begin(), apps.begin() + static_cast<std::ptrdiff_t>(std::min(apps.size(), RECENT - recent_.size())));
 	list_place();
 }
 
