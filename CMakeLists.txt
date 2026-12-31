@@ -36,14 +36,14 @@ if(XSDK)
 	set_source_files_properties(src/ui/assets.S PROPERTIES COMPILE_DEFINITIONS XSDK_ASSETS)
 
 	add_subdirectory(third_party/open-avatar-lib avatar EXCLUDE_FROM_ALL)
-	target_compile_options(xsdk_avatar PRIVATE $<$<COMPILE_LANGUAGE:C>:-include${CMAKE_CURRENT_SOURCE_DIR}/src/platform/xbox/avatar_signin.h>)
+	target_compile_options(xsdk_avatar PRIVATE $<$<COMPILE_LANGUAGE:C>:-include${CMAKE_CURRENT_SOURCE_DIR}/src/platform/xbox/avatar_shim.h> -DXTREME360_AVATAR_LIBRARY)
 
-	add_executable(probe src/probe/main.cpp src/probe/console.cpp src/platform/xbox/avatar_signin.c)
+	add_executable(probe src/probe/main.cpp src/probe/console.cpp src/platform/xbox/avatar_shim.c)
 	target_link_libraries(probe PRIVATE core imgui xsdk_avatar m)
 	target_compile_options(probe PRIVATE ${warnings})
 	xsdk_add_xex(probe TITLE_ID 0x58333650 NAME "Xtreme360 Probe" VERSION 0.0.1.0)
 
-	add_executable(xtreme360 src/app/main.cpp src/probe/console.cpp src/platform/xbox/avatar_signin.c)
+	add_executable(xtreme360 src/app/main.cpp src/probe/console.cpp src/platform/xbox/avatar_shim.c)
 	target_link_libraries(xtreme360 PRIVATE ui xsdk_avatar m)
 	target_compile_options(xtreme360 PRIVATE ${warnings})
 	xsdk_add_xex(xtreme360 TITLE_ID 0x58333630 NAME "Xtreme360" VERSION 0.1.0.0)

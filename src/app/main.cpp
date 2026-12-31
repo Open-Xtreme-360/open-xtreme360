@@ -9,7 +9,7 @@
 #include <ctime>
 #include <optional>
 #include <string>
-#include <sys/stat.h>
+#include <thread>
 #include <unistd.h>
 #include <vector>
 
@@ -19,6 +19,7 @@
 #include "core/storage_check.h"
 #include "imgui.h"
 #include "imgui_impl_xsdk.h"
+#include "platform/xbox/avatar_shim.h"
 #include "probe/console.h"
 #include "services/ftp.h"
 #include "ui/assets.h"
@@ -103,6 +104,7 @@ private:
 	void take_results();
 	void refresh_status();
 	void load_avatar();
+	void take_avatar();
 	void draw_avatar();
 	void save_shot(uint32_t address) const;
 
@@ -118,6 +120,8 @@ private:
 	FrameTimes times_;
 	XsdkAvatar *avatar_ = nullptr;
 	XsdkTexture avatar_picture_ = {};
+	std::thread avatar_thread_;
+	std::atomic<bool> avatar_loaded_ = false;
 	uint32_t width_ = 0, height_ = 0;
 	bool internal_memory_ = false;
 	bool bad_memory_ = false;
@@ -169,6 +173,10 @@ void Launcher::stop_threads()
 	worker_.reset();
 	checker_.reset();
 	ftp_.reset();
+	if (avatar_thread_.joinable()) {
+		avatar_loaded_ = false;
+		take_avatar();
+	}
 }
 
 void Launcher::start_ftp()
@@ -254,14 +262,26 @@ void Launcher::refresh_status()
 	}
 }
 
+// On a thread of its own, as it reads the console's files for a quarter of a second.
 void Launcher::load_avatar()
 {
+	(void)xsdk_thread_move(DISK_THREAD);
 	const Clock::time_point began = Clock::now();
 	int result = XSDK_AVATAR_ERROR_NOT_FOUND;
 	for (uint32_t user = 0; user < CONTROLLERS && result != XSDK_AVATAR_OK; user++)
 		result = xsdk_avatar_load_profile(&avatar_, user);
 	xsdk_log_write("avatar: result %d in %.0f ms", result, static_cast<double>(milliseconds_since(began)));
-	if (result != XSDK_AVATAR_OK
+	if (result != XSDK_AVATAR_OK)
+		avatar_ = nullptr;
+	avatar_loaded_ = true;
+}
+
+// Back on the thread that draws.
+void Launcher::take_avatar()
+{
+	avatar_thread_.join();
+	xtreme360_avatar_load_end();
+	if (!avatar_
 		|| !NT_SUCCESS(xsdk_texture_create(&avatar_picture_, XSDK_FORMAT_A8R8G8B8, AVATAR_SIZE, AVATAR_SIZE, 1, true))) {
 		avatar_ = nullptr;
 		return;
@@ -280,9 +300,9 @@ void Launcher::draw_avatar()
 	xsdk_gpu_set_target(AVATAR_SIZE, AVATAR_SIZE);
 	xsdk_gpu_resolve_texture(&avatar_picture_, 0);
 	xsdk_gpu_set_target(AVATAR_SIZE, AVATAR_SIZE);
-	const float eye[3] = { 0.0f, 1.55f, 2.6f }, target[3] = { 0.0f, 1.5f, 0.0f };
+	const float eye[3] = { 0.0f, 1.3f, 2.6f }, target[3] = { 0.0f, 1.24f, 0.0f };
 	float view_projection[16];
-	xsdk_avatar_camera(view_projection, eye, target, 0.32f, 1.0f, 0.1f, 30.0f);
+	xsdk_avatar_camera(view_projection, eye, target, 0.27f, 1.0f, 0.1f, 30.0f);
 	XsdkDepthStencil setting = {};
 	setting.depth_test = setting.depth_write = true;
 	setting.depth_compare = XSDK_COMPARE_LESS_EQUAL;
@@ -367,10 +387,13 @@ bool Launcher::run()
 		const float gpu_ms = frame < CLOCKED ? 0
 			: static_cast<float>(xsdk_gpu_clock_value(words + XSDK_GPU_CLOCK_WORDS) - xsdk_gpu_clock_value(words)) / GPU_CLOCKS_PER_MS;
 		xsdk_gpu_write_clock(xsdk_gpu_address(words), true);
-		// The first frame doesn't wait for the avatar.
-		if (frame == 2)
-			load_avatar();
-		if (avatar_)
+		if (frame == 0) {
+			xtreme360_avatar_load_begin();
+			avatar_thread_ = std::thread([this] { load_avatar(); });
+		}
+		if (avatar_loaded_.exchange(false))
+			take_avatar();
+		if (status_.has_avatar)
 			draw_avatar();
 		ImGui_ImplXsdk_NewFrame(width_, height_);
 		ImGui::NewFrame();
@@ -409,6 +432,7 @@ int main()
 		return 1;
 	x360::Canvas::load_fonts();
 	Launcher launcher;
+	xsdk_log_write("start: time zone %s", getenv("TZ") ? getenv("TZ") : "not set");
 	xsdk_log_write("start: ready to draw after %.0f ms", static_cast<double>(milliseconds_since(opened)));
 	return launcher.run() ? 0 : 1;
 }

@@ -77,13 +77,21 @@ ImTextureData *draw(size_t index)
 	constexpr float UNIT = 150.0f / WIDTH;
 	for (int px = 0; px < WIDTH; px++) {
 		const float x = (static_cast<float>(px) + 0.5f) * UNIT;
-		const float land = land_at(cover.shape, x), ground = 162 + 8 * std::sin(x * 0.055f + 3.4f);
+		// Across the pixel too, as a steep edge is soft only that way.
+		constexpr int ACROSS = 4;
+		float land[ACROSS];
+		for (int i = 0; i < ACROSS; i++)
+			land[i] = land_at(cover.shape, x + ((static_cast<float>(i) + 0.5f) / ACROSS - 0.5f) * UNIT);
+		const float ground = 162 + 8 * std::sin(x * 0.055f + 3.4f);
 		for (int py = 0; py < HEIGHT; py++) {
 			const float y = (static_cast<float>(py) + 0.5f) * UNIT;
 			Color color = {};
 			color.mix(cover.sky, 1);
 			color.mix(cover.sun, (cover.r - std::hypot(x - cover.x, y - cover.y)) / UNIT + 0.5f);
-			color.mix(cover.land, (y - land) / UNIT + 0.5f);
+			float share = 0;
+			for (const float edge : land)
+				share += std::clamp((y - edge) / UNIT + 0.5f, 0.0f, 1.0f) / ACROSS;
+			color.mix(cover.land, share);
 			color.mix(cover.ground, (y - ground) / UNIT + 0.5f);
 			const ImU32 value = IM_COL32(static_cast<int>(color.r), static_cast<int>(color.g), static_cast<int>(color.b), 255);
 			*reinterpret_cast<ImU32 *>(texture->GetPixelsAt(px, py)) = value;
