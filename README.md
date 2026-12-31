@@ -43,6 +43,11 @@ Cada idioma é um arquivo em [`lang/`](lang). Para adicionar um:
 
 Não precisa programar nem compilar. Texto que faltar aparece em inglês.
 
+## Contribuir
+
+Commits e pull requests em inglês, no padrão [Conventional Commits](https://www.conventionalcommits.org), como
+`feat(core): sort games by play time`.
+
 ## Pastas
 
 | Pasta | O que tem |

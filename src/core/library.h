@@ -15,7 +15,10 @@ struct Game {
 	uint8_t disc_count = 0;
 	std::string name; // UTF-8
 	std::string path; // the default.xex, or the package
-	uint64_t size_bytes = 0; // 0 is unknown, as a folder's is until it's measured
+	uint64_t size_bytes = 0;   // 0 is unknown, as a folder's is until it's measured
+	int64_t last_played = 0;   // seconds since 1970; 0 is never
+	uint32_t play_minutes = 0; // 0 is never
+	bool favorite = false;
 };
 
 struct LibraryRoots {
@@ -25,5 +28,11 @@ struct LibraryRoots {
 
 // Finds the games under roots, sorted by name. What can't be read is left out; a missing root isn't an error.
 std::vector<Game> scan_library(const LibraryRoots &roots);
+
+enum class SortOrder { Name, LastPlayed, PlayTime, Size };
+
+// Sorts in place. Reversed turns the order around, but games with no size or play yet stay last, and favorites first
+// stay first. Ties go by name, so the order never changes by itself.
+void sort_games(std::vector<Game> &games, SortOrder order, bool reversed, bool favorites_first);
 
 } // namespace x360

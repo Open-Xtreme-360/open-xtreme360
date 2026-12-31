@@ -144,6 +144,35 @@ static void test_library()
 	fs::remove_all(root);
 }
 
+static std::string order_of(std::vector<Game> games, SortOrder order, bool reversed, bool favorites_first = false)
+{
+	sort_games(games, order, reversed, favorites_first);
+	std::string names;
+	for (const Game &game : games)
+		names += game.name;
+	return names;
+}
+
+static void test_sort()
+{
+	std::vector<Game> games(4);
+	const char *const names[] = { "b", "A", "d", "C" };
+	for (size_t i = 0; i < 4; i++)
+		games[i].name = names[i];
+	games[0].last_played = 100;
+	games[2].last_played = 200;
+	games[1].play_minutes = 7;
+	games[3].play_minutes = 7;
+	games[0].size_bytes = 5'000'000'000;
+	games[3].size_bytes = 1;
+	games[3].favorite = true;
+	CHECK(order_of(games, SortOrder::Name, false) == "AbCd" && order_of(games, SortOrder::Name, true) == "dCbA");
+	CHECK(order_of(games, SortOrder::LastPlayed, false) == "dbAC" && order_of(games, SortOrder::LastPlayed, true) == "bdAC");
+	CHECK(order_of(games, SortOrder::PlayTime, false) == "ACbd");
+	CHECK(order_of(games, SortOrder::Size, false) == "bCAd" && order_of(games, SortOrder::Size, true) == "CbAd");
+	CHECK(order_of(games, SortOrder::Name, false, true) == "CAbd" && order_of(games, SortOrder::Name, true, true) == "CdbA");
+}
+
 static void test_theme()
 {
 	Theme theme;
@@ -210,6 +239,7 @@ int main(int argc, char **argv)
 	test_xex();
 	test_package();
 	test_library();
+	test_sort();
 	test_theme();
 	test_language();
 	if (argc > 1)

@@ -99,7 +99,38 @@ int compare_names(const Game &a, const Game &b)
 	return a.disc != b.disc ? a.disc - b.disc : a.path.compare(b.path);
 }
 
+// Below 0 if a goes first. A game without the value goes last either way round.
+template <typename Value> int compare_largest_first(Value a, Value b, bool reversed)
+{
+	if (a == b)
+		return 0;
+	if (a == 0 || b == 0)
+		return a == 0 ? 1 : -1;
+	return (a > b) != reversed ? -1 : 1;
+}
+
+int compare(const Game &a, const Game &b, SortOrder order, bool reversed)
+{
+	switch (order) {
+	case SortOrder::Name: return reversed ? compare_names(b, a) : compare_names(a, b);
+	case SortOrder::LastPlayed: return compare_largest_first(a.last_played, b.last_played, reversed);
+	case SortOrder::PlayTime: return compare_largest_first(a.play_minutes, b.play_minutes, reversed);
+	case SortOrder::Size: return compare_largest_first(a.size_bytes, b.size_bytes, reversed);
+	}
+	return 0;
+}
+
 } // namespace
+
+void sort_games(std::vector<Game> &games, SortOrder order, bool reversed, bool favorites_first)
+{
+	std::sort(games.begin(), games.end(), [=](const Game &a, const Game &b) {
+		if (favorites_first && a.favorite != b.favorite)
+			return a.favorite;
+		const int result = compare(a, b, order, reversed);
+		return result != 0 ? result < 0 : compare_names(a, b) < 0;
+	});
+}
 
 std::vector<Game> scan_library(const LibraryRoots &roots)
 {
@@ -113,7 +144,7 @@ std::vector<Game> scan_library(const LibraryRoots &roots)
 			scan_packages(root + "/" + title, "000D0000", GameKind::Arcade, buffer, games);
 		}
 	}
-	std::sort(games.begin(), games.end(), [](const Game &a, const Game &b) { return compare_names(a, b) < 0; });
+	sort_games(games, SortOrder::Name, false, false);
 	return games;
 }
 
