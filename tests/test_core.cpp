@@ -8,6 +8,7 @@
 #include "core/language.h"
 #include "core/library.h"
 #include "core/package.h"
+#include "core/saved_library.h"
 #include "core/theme.h"
 #include "core/xex.h"
 
@@ -248,8 +249,71 @@ static void test_language_files(const fs::path &folder)
 	}
 }
 
+static Game make_game(std::string path, uint32_t title_id, uint32_t play_minutes)
+{
+	Game game;
+	game.name = "Ação \"" + path + "\"";
+	game.path = std::move(path);
+	game.title_id = title_id;
+	game.play_minutes = play_minutes;
+	return game;
+}
+
+static void test_saved_library()
+{
+	SavedLibrary known;
+	known.games = { make_game("a", 0xFFFFFFFE, 10), make_game("b", 2, 20), make_game("usb/c", 3, 30), make_game("d", 4, 0) };
+	known.games[0].favorite = true;
+	known.games[0].kind = GameKind::Arcade;
+	known.games[0].last_played = 1798743662;
+	known.games[0].size_bytes = 7838695424;
+	known.games[1].size_bytes = 5;
+
+	const SavedLibrary read = parse_library(write_library(known));
+	CHECK(read.games.size() == 4 && read.away.empty());
+	if (read.games.size() == 4) {
+		const Game &a = read.games[0];
+		CHECK(a.kind == GameKind::Arcade && a.name == known.games[0].name && a.path == "a" && a.title_id == 0xFFFFFFFE);
+		CHECK(a.favorite && a.last_played == 1798743662 && a.size_bytes == 7838695424 && a.play_minutes == 10);
+	}
+
+	// b moved, the USB drive is out, d is gone with nothing to remember, and another game took a's folder.
+	const SavedLibrary merged = merge_library({ make_game("a", 9, 0), make_game("new/b", 2, 0) }, known);
+	CHECK(merged.games.size() == 2 && merged.games[0].play_minutes == 0 && !merged.games[0].favorite);
+	CHECK(merged.games.size() == 2 && merged.games[1].play_minutes == 20 && merged.games[1].size_bytes == 5);
+	CHECK(merged.away.size() == 2 && merged.away[0].path == "a" && merged.away[1].path == "usb/c");
+
+	// Everything's back, after a trip through the file.
+	const SavedLibrary back = merge_library({ make_game("a", 0xFFFFFFFE, 0), make_game("usb/c", 3, 0) },
+		parse_library(write_library(merged)));
+	CHECK(back.games.size() == 2 && back.games[0].favorite && back.games[1].play_minutes == 30);
+	CHECK(back.away.size() == 1 && back.away[0].path == "new/b");
+
+	// Two copies of one game: which one moved can't be known, so neither takes the other's time.
+	const SavedLibrary copies = merge_library({ make_game("x", 2, 0), make_game("y", 2, 0) }, known);
+	CHECK(copies.games[0].play_minutes == 0 && copies.games[1].play_minutes == 0);
+
+	for (const char *const bad : { "", "{", "[]", "{\"games\":7}", "{\"games\":[7,{},{\"kind\":\"folder\",\"name\":\"n\"}]}" })
+		CHECK(parse_library(bad).games.empty());
+	const SavedLibrary odd = parse_library(
+		R"({"games":[{"kind":"god","name":"n","path":"p","title_id":-1,"disc":999,"size":1e300,"play_minutes":"x"}]})");
+	CHECK(odd.games.size() == 1 && odd.games[0].title_id == 0 && odd.games[0].disc == 0 && odd.games[0].size_bytes == 0);
+	const std::string whole = write_library(known);
+	for (size_t size = 0; size < whole.size(); size++)
+		(void)parse_library(std::string_view(whole).substr(0, size));
+
+	const fs::path folder = fs::temp_directory_path() / "xtreme360-saved";
+	fs::create_directories(folder);
+	const std::string path = (folder / "library.json").string();
+	CHECK(save_file(path, "one") && save_file(path, whole) && load_file(path, 1 << 20) == whole);
+	CHECK(load_file(path, 10).empty() && load_file(path + ".none", 10).empty() && !fs::exists(path + ".part"));
+	CHECK(!save_file((folder / "missing" / "library.json").string(), "x"));
+	fs::remove_all(folder);
+}
+
 int main(int argc, char **argv)
 {
+	test_saved_library();
 	test_xex();
 	test_package();
 	test_library();
