@@ -13,6 +13,7 @@
 #include "core/navigation.h"
 #include "core/package.h"
 #include "core/saved_library.h"
+#include "core/settings.h"
 #include "core/storage_check.h"
 #include "core/theme.h"
 #include "core/xex.h"
@@ -215,6 +216,11 @@ static void test_theme()
 		wide += "é";
 	CHECK(parse_theme("{\"name\":\"" + wide + "\"}").name.size() == 63);
 
+	const Settings settings = { Layout::List, CoverSize::Large, SortOrder::PlayTime, true, true };
+	CHECK(parse_settings(write_settings(settings)) == settings);
+	for (const char *const bad : { "", "[]", "{\"games\":3}", "{\"games\":{\"layout\":\"x\",\"size\":9,\"sort\":null,\"reversed\":1}}" })
+		CHECK(parse_settings(bad) == Settings{});
+
 	CHECK(text_color_on(0xFFFFFF) == 0x000000 && text_color_on(0x4CCB6C) == 0x000000);
 	CHECK(text_color_on(0x000000) == 0xFFFFFF && text_color_on(0x264A94) == 0xFFFFFF);
 }
@@ -354,6 +360,19 @@ static void test_library_worker()
 		}
 	}
 	CHECK(load_file(file, LIBRARY_BYTES_MAX) == write_library(library));
+	{
+		write(root / "Games" / "Game 1" / "more" / "data.bin", Buffer(1000));
+		LibraryWorker worker(file);
+		worker.save_text(file + ".settings", "old");
+		worker.save_text(file + ".settings", "new");
+		const std::string game = (root / "Games" / "Game 1" / "default.xex").string();
+		worker.measure(game);
+		std::optional<std::pair<std::string, uint64_t>> measured;
+		for (int i = 0; i < 2000 && !(measured = worker.take_measure()); i++)
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		CHECK(measured && measured->first == game && measured->second == 1000 + make_xex(1).size());
+	}
+	CHECK(load_file(file + ".settings", 100) == "new");
 
 	// The same library isn't written again, which spares the internal memory.
 	const auto written = fs::last_write_time(file);

@@ -40,6 +40,30 @@ void LibraryWorker::save(SavedLibrary library)
 	wake_.notify_one();
 }
 
+void LibraryWorker::save_text(std::string path, std::string text)
+{
+	{
+		const std::lock_guard lock(mutex_);
+		texts_[std::move(path)] = std::move(text);
+	}
+	wake_.notify_one();
+}
+
+void LibraryWorker::measure(std::string game_path)
+{
+	{
+		const std::lock_guard lock(mutex_);
+		to_measure_ = std::move(game_path);
+	}
+	wake_.notify_one();
+}
+
+std::optional<std::pair<std::string, uint64_t>> LibraryWorker::take_measure()
+{
+	const std::lock_guard lock(mutex_);
+	return std::exchange(measured_, std::nullopt);
+}
+
 std::optional<std::vector<Game>> LibraryWorker::take_scan()
 {
 	if (!ready_.load(std::memory_order_acquire))
@@ -55,7 +79,7 @@ void LibraryWorker::run(void (*on_start)())
 		on_start();
 	std::unique_lock lock(mutex_);
 	for (;;) {
-		wake_.wait(lock, [this] { return stop_ || to_save_ || to_scan_; });
+		wake_.wait(lock, [this] { return stop_ || to_save_ || to_scan_ || !texts_.empty() || !to_measure_.empty(); });
 		if (to_save_) {
 			const SavedLibrary library = *std::exchange(to_save_, std::nullopt);
 			lock.unlock();
@@ -63,8 +87,21 @@ void LibraryWorker::run(void (*on_start)())
 			if (!text.empty() && text != load_file(file_, LIBRARY_BYTES_MAX) && save_file(file_, text).damaged)
 				damaged_.store(true, std::memory_order_relaxed);
 			lock.lock();
+		} else if (!texts_.empty()) {
+			const auto text = texts_.extract(texts_.begin());
+			lock.unlock();
+			if (save_file(text.key(), text.mapped()).damaged)
+				damaged_.store(true, std::memory_order_relaxed);
+			lock.lock();
 		} else if (stop_) {
 			return;
+		} else if (!to_measure_.empty()) {
+			const std::string path = std::exchange(to_measure_, {});
+			lock.unlock();
+			const uint64_t bytes = folder_bytes(path.substr(0, path.rfind('/')), &stop_);
+			lock.lock();
+			if (!stop_)
+				measured_.emplace(path, bytes);
 		} else {
 			const LibraryRoots roots = *std::exchange(to_scan_, std::nullopt);
 			lock.unlock();

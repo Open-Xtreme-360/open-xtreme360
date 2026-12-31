@@ -136,7 +136,11 @@ static std::vector<Game> make_library(size_t games, size_t apps)
 			game.name += " " + std::to_string(i / std::size(NAMES) + 1);
 		game.path = (i < games ? "hdd:/Games/" : "hdd:/Emulators/") + std::to_string(i) + "/default.xex";
 		game.title_id = static_cast<uint32_t>(i * 7919);
-		game.last_played = i < 5 ? static_cast<int64_t>(1000 - i) : 0;
+		game.last_played = i < 5 ? 1798750000 - static_cast<int64_t>(i) * 40000 : 0;
+		game.play_minutes = i < 5 ? static_cast<uint32_t>(1100 - i * 260) : 0;
+		game.size_bytes = i % 4 == 3 ? 0 : 6'200'000'000 - i * 311'000'000;
+		game.favorite = i % 5 == 1;
+		game.kind = static_cast<GameKind>(i % 3);
 		library.push_back(game);
 	}
 	return library;
@@ -153,11 +157,12 @@ int main(int argc, char **argv)
 
 	Status status;
 	status.clock = "21:40";
+	status.now = 1798750000;
 	status.hard_drive_free = "412 GB";
 	status.note = "FTP: 192.168.0.10";
 	const auto texts = [] { return Texts(parse_language(assets::lang_en()), parse_language(assets::lang_pt_br())); };
-	const auto shot = [&](const char *name, size_t games, size_t apps, std::initializer_list<uint16_t> presses, int width, Theme theme = {}) {
-		Interface interface(theme, texts());
+	const auto shot = [&](const char *name, size_t games, size_t apps, std::initializer_list<uint16_t> presses, int width, Theme theme = {}, Settings settings = {}) {
+		Interface interface(theme, texts(), settings);
 		interface.set_library(make_library(games, apps));
 		Picture picture{ width, width * 9 / 16 };
 		for (const uint16_t press : presses) {
@@ -180,28 +185,67 @@ int main(int argc, char **argv)
 	theme.surface = 0x1E2A3A;
 	theme.corner_radius = 0;
 	shot("theme", 14, 3, {}, 1280, theme);
+	shot("panel", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_START, BUTTON_DOWN, BUTTON_DOWN, BUTTON_RIGHT_SHOULDER }, 1280);
+	shot("details", 14, 3, { BUTTON_RIGHT, BUTTON_Y }, 1280);
+	shot("small", 40, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_DOWN }, 1280, {}, { .size = CoverSize::Small });
+	shot("mosaic", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT, BUTTON_DOWN }, 1280, {}, { .layout = Layout::Mosaic });
+	shot("showcase", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT }, 1280, {}, { .layout = Layout::Showcase });
+	shot("list", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_DOWN }, 1280, {}, { .layout = Layout::List, .sort = SortOrder::LastPlayed });
 	shot("apps-none", 3, 0, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT_SHOULDER }, 1280);
+
+	// In every layout each game has a place of its own, all can be reached from the first, and the way back is there too.
+	for (int layout = 0; layout < 4; layout++) {
+		for (int size = 0; size < 3; size++) {
+			for (const size_t count : { 0, 1, 2, 6, 7, 23, 60 }) {
+				const Placement placement = place_games(static_cast<Layout>(layout), static_cast<CoverSize>(size), count);
+				CHECK(placement.boxes.size() == count);
+				std::vector<size_t> reached = count ? std::vector<size_t>{ 0 } : std::vector<size_t>{};
+				for (size_t i = 0; i < reached.size(); i++) {
+					const Box &box = placement.boxes[reached[i]];
+					const float scroll = placement.scroll(reached[i]);
+					const float near = (placement.sideways ? box.x : box.y) - scroll, far = near + (placement.sideways ? box.w : box.h);
+					CHECK(near > -0.1f && far < (placement.sideways ? placement.view.w : placement.view.h) + 0.6f);
+					for (const uint16_t direction : { BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT }) {
+						const size_t next = placement.step(reached[i], direction);
+						if (std::find(reached.begin(), reached.end(), next) == reached.end())
+							reached.push_back(next);
+					}
+				}
+				CHECK(reached.size() == count);
+				for (size_t i = 0; i < count; i++) {
+					for (size_t j = 0; j < i; j++) {
+						const Box &a = placement.boxes[i], &b = placement.boxes[j];
+						CHECK(a.x + a.w <= b.x + 0.1f || b.x + b.w <= a.x + 0.1f || a.y + a.h <= b.y + 0.1f || b.y + b.h <= a.y + 0.1f);
+					}
+				}
+			}
+		}
+	}
 
 	std::mt19937 random(360);
 	Picture picture{ 1280, 720 };
-	Interface interface({}, texts());
+	Interface interface({}, texts(), {});
 	const uint16_t BUTTONS[] = { BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT, BUTTON_A, BUTTON_B, BUTTON_LEFT_SHOULDER,
-		BUTTON_RIGHT_SHOULDER };
-	size_t started = 0;
+		BUTTON_RIGHT_SHOULDER, BUTTON_START, BUTTON_Y };
+	size_t started = 0, changes = 0;
 	for (int i = 0; i < 20000; i++) {
 		if (i % 100 == 0)
 			interface.set_library(make_library(random() % 40, random() % 10));
 		uint16_t pressed = 0;
 		for (unsigned j = 0; j <= random() % 3; j++)
 			pressed |= BUTTONS[random() % std::size(BUTTONS)];
-		if (const Game *const game = interface.update(pressed)) {
-			CHECK(!game->name.empty() && game->path.starts_with("hdd:/"));
+		const Request request = interface.update(pressed);
+		if (request.play) {
+			CHECK(!request.play->name.empty() && request.play->path.starts_with("hdd:/"));
 			started++;
 		}
+		CHECK(request.favorite.empty() || request.favorite.starts_with("hdd:/"));
+		CHECK(!request.save_settings || parse_settings(write_settings(interface.settings())) == interface.settings());
+		changes += request.save_settings;
 		if (i % 20 == 0)
 			frame(interface, status, picture, 0.016f, false);
 	}
-	CHECK(started > 1000);
+	CHECK(started > 500 && changes > 500);
 	const ImDrawData *const data = ImGui::GetDrawData();
 	printf("%zu games started, %d vertices in the last frame\n", started, data->TotalVtxCount);
 	printf(failures ? "%d checks failed\n" : "all checks passed\n", failures);

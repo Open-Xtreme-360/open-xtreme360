@@ -4,16 +4,12 @@
 #include <string_view>
 
 #include "imgui.h"
+#include "ui/layout.h"
 
 namespace x360 {
 
 enum class Font { DisplayExtraBold, DisplayBold, Text, TextSemiBold };
 enum class Align { Left, Center, Right };
-
-struct Box {
-	float x = 0, y = 0, w = 0, h = 0;
-	Box grown(float by) const { return { x - by, y - by, w + 2 * by, h + 2 * by }; }
-};
 
 // Draws on ImGui's background in the design's 1280x720 units, whatever the screen's size. Colors are 0xRRGGBB.
 class Canvas {
@@ -29,8 +25,9 @@ public:
 	// Soft, falling a little below the box. strength is the theme's, 0 to 100.
 	void shadow(const Box &box, float radius, int strength);
 	void image(const Box &box, ImTextureRef texture, float radius, ImDrawFlags corners = 0, ImVec2 uv0 = { 0, 0 },
-		ImVec2 uv1 = { 1, 1 });
-	void circle(float x, float y, float radius, uint32_t color);
+		ImVec2 uv1 = { 1, 1 }, float alpha = 1);
+	void circle(float x, float y, float radius, uint32_t color, float alpha = 1);
+	void star(float x, float y, float radius, uint32_t color);
 	// y is the line's middle. Text wider than max_width, if that's set, ends in an ellipsis. Returns the width drawn.
 	float text(Font font, float size, float x, float y, uint32_t color, std::string_view text, Align align = Align::Left,
 		float max_width = 0);

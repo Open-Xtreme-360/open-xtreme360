@@ -40,6 +40,7 @@ using Clock = std::chrono::steady_clock;
 
 constexpr char ACCOUNT_FILE[] = "game:/ftp.json";
 constexpr char LIBRARY_FILE[] = "game:/library.json";
+constexpr char SETTINGS_FILE[] = "game:/settings.json";
 constexpr char SHOT_FILE[] = "hdd:/xtreme360-shot.tga";
 constexpr char INTERNAL_CHECK[] = "xtmu:/Xtreme360/check";
 constexpr char HARD_DRIVE_CHECK[] = "hdd:/Xtreme360/check";
@@ -101,7 +102,9 @@ private:
 	void start_ftp();
 	void start(const x360::Game &game);
 	uint16_t read_pads();
+	template <typename Change> void change_game(const std::string &path, Change change);
 	void take_results();
+	void measure_next();
 	void refresh_status();
 	void load_avatar();
 	void take_avatar();
@@ -114,6 +117,7 @@ private:
 	x360::Status status_;
 	x360::FtpAccount account_;
 	std::optional<x360::LibraryWorker> worker_;
+	std::vector<std::string> to_measure_; // folders whose size isn't known yet
 	std::optional<x360::FtpServer> ftp_;
 	std::optional<x360::StorageChecker> checker_;
 	Clock::time_point check_started_;
@@ -133,7 +137,7 @@ x360::Texts texts()
 		x360::parse_language(xsdk_system_language() == XSDK_LANGUAGE_PORTUGUESE ? x360::assets::lang_pt_br() : x360::assets::lang_en()) };
 }
 
-Launcher::Launcher() : interface_({}, texts())
+Launcher::Launcher() : interface_({}, texts(), x360::parse_settings(x360::load_file(SETTINGS_FILE, 64 * 1024)))
 {
 	library_ = x360::parse_library(x360::load_file(LIBRARY_FILE, x360::LIBRARY_BYTES_MAX));
 	interface_.set_library(library_.games);
@@ -223,6 +227,29 @@ uint16_t Launcher::read_pads()
 		std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count()));
 }
 
+// Shows a change to one game at once and saves it.
+template <typename Change> void Launcher::change_game(const std::string &path, Change change)
+{
+	const auto game = std::find_if(library_.games.begin(), library_.games.end(), [&](const x360::Game &g) { return g.path == path; });
+	if (game == library_.games.end())
+		return;
+	change(*game);
+	interface_.set_library(library_.games);
+	worker_->save(library_);
+}
+
+// One folder at a time, and what they add up to shows and is saved once at the end.
+void Launcher::measure_next()
+{
+	if (to_measure_.empty()) {
+		interface_.set_library(library_.games);
+		worker_->save(library_);
+		return;
+	}
+	worker_->measure(std::move(to_measure_.back()));
+	to_measure_.pop_back();
+}
+
 // What the other threads finished.
 void Launcher::take_results()
 {
@@ -230,7 +257,20 @@ void Launcher::take_results()
 		library_ = x360::merge_library(std::move(*scanned), library_);
 		interface_.set_library(library_.games);
 		worker_->save(library_);
+		to_measure_.clear();
+		for (const x360::Game &game : library_.games) {
+			if (!game.size_bytes)
+				to_measure_.push_back(game.path);
+		}
+		if (!to_measure_.empty())
+			measure_next();
 		xsdk_log_write("library: %u games", static_cast<unsigned>(library_.games.size()));
+	}
+	if (const auto measured = worker_->take_measure()) {
+		const auto game = std::find_if(library_.games.begin(), library_.games.end(), [&](const x360::Game &g) { return g.path == measured->first; });
+		if (game != library_.games.end())
+			game->size_bytes = measured->second;
+		measure_next();
 	}
 	if (const int wanted = want_check.exchange(0); wanted && !checker_) {
 		check_started_ = Clock::now();
@@ -251,6 +291,7 @@ void Launcher::refresh_status()
 	const time_t now = time(nullptr);
 	tm local = {};
 	char text[128];
+	status_.now = now;
 	if (localtime_r(&now, &local) && strftime(text, sizeof text, "%H:%M", &local))
 		status_.clock = text;
 	in_addr address = {};
@@ -341,11 +382,7 @@ void Launcher::save_shot(uint32_t address) const
 // Returns only if the game didn't start.
 void Launcher::start(const x360::Game &game)
 {
-	const auto known = std::find_if(library_.games.begin(), library_.games.end(), [&](const x360::Game &g) { return g.path == game.path; });
-	if (known != library_.games.end()) {
-		known->last_played = time(nullptr);
-		worker_->save(library_);
-	}
+	change_game(game.path, [](x360::Game &played) { played.last_played = time(nullptr); });
 	stop_threads();
 	const std::string error = game.kind == x360::GameKind::Folder ? launch_xex(game.path) : launch_package(game.path);
 	xsdk_log_write("start: %s: %s", game.name.c_str(), error.c_str());
@@ -370,8 +407,13 @@ bool Launcher::run()
 		take_results();
 		if (frame % 60 == 0)
 			refresh_status();
-		if (const x360::Game *const chosen = interface_.update(pressed)) {
-			const x360::Game game = *chosen;
+		const x360::Request request = interface_.update(pressed);
+		if (request.save_settings)
+			worker_->save_text(SETTINGS_FILE, x360::write_settings(interface_.settings()));
+		if (!request.favorite.empty())
+			change_game(request.favorite, [](x360::Game &game) { game.favorite = !game.favorite; });
+		if (request.play) {
+			const x360::Game game = *request.play;
 			start(game);
 			last = Clock::now();
 			continue;

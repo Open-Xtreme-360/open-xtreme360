@@ -11,6 +11,7 @@ namespace {
 
 // ImGui sizes a font by its line, the design by its em: Red Hat's lines are 1018 up and 305 down of 1000.
 constexpr float LINE_OF_EM = 1.323f;
+constexpr float PI = 3.14159265f;
 constexpr char ELLIPSIS[] = "…";
 
 ImFont *fonts[4];
@@ -71,15 +72,26 @@ void Canvas::shadow(const Box &box, float radius, int strength)
 	}
 }
 
-void Canvas::image(const Box &box, ImTextureRef texture, float radius, ImDrawFlags corners, ImVec2 uv0, ImVec2 uv1)
+void Canvas::image(const Box &box, ImTextureRef texture, float radius, ImDrawFlags corners, ImVec2 uv0, ImVec2 uv1,
+	float alpha)
 {
-	list_->AddImageRounded(texture, at(box.x, box.y), at(box.x + box.w, box.y + box.h), uv0, uv1, IM_COL32_WHITE,
+	list_->AddImageRounded(texture, at(box.x, box.y), at(box.x + box.w, box.y + box.h), uv0, uv1, rgba(0xFFFFFF, alpha),
 		radius * scale_, corners);
 }
 
-void Canvas::circle(float x, float y, float radius, uint32_t color)
+void Canvas::circle(float x, float y, float radius, uint32_t color, float alpha)
 {
-	list_->AddCircleFilled(at(x, y), radius * scale_, rgba(color, 1));
+	list_->AddCircleFilled(at(x, y), radius * scale_, rgba(color, alpha));
+}
+
+void Canvas::star(float x, float y, float radius, uint32_t color)
+{
+	ImVec2 points[10];
+	for (int i = 0; i < 10; i++) {
+		const float angle = static_cast<float>(i) * PI / 5 - PI / 2, reach = i % 2 ? radius * 0.45f : radius;
+		points[i] = at(x + std::cos(angle) * reach, y + std::sin(angle) * reach);
+	}
+	list_->AddConcavePolyFilled(points, 10, rgba(color, 1));
 }
 
 float Canvas::text_width(Font font, float size, std::string_view text)

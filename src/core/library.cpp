@@ -212,6 +212,24 @@ void sort_games(std::vector<Game> &games, SortOrder order, bool reversed, bool f
 		games[i] = std::move(rows[places[i]].game);
 }
 
+uint64_t folder_bytes(const std::string &folder, const std::atomic<bool> *stop)
+{
+	uint64_t bytes = 0;
+	for (const std::string &name : list(folder, false)) {
+		struct stat info;
+		if (stopped(stop))
+			return 0;
+		if (stat((folder + "/" + name).c_str(), &info) == 0)
+			bytes += static_cast<uint64_t>(info.st_size);
+	}
+	for (const std::string &name : list(folder, true)) {
+		if (stopped(stop))
+			return 0;
+		bytes += folder_bytes(folder + "/" + name, stop);
+	}
+	return stopped(stop) ? 0 : bytes;
+}
+
 std::vector<Game> scan_library(const LibraryRoots &roots, const std::atomic<bool> *stop)
 {
 	std::vector<uint8_t> buffer;

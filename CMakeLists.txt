@@ -11,7 +11,7 @@ add_library(cjson STATIC third_party/cjson/cJSON.c)
 target_include_directories(cjson SYSTEM PUBLIC third_party/cjson)
 
 add_library(core STATIC src/core/file.cpp src/core/language.cpp src/core/library.cpp src/core/library_worker.cpp
-	src/core/navigation.cpp src/core/package.cpp src/core/saved_library.cpp src/core/storage_check.cpp src/core/theme.cpp
+	src/core/navigation.cpp src/core/package.cpp src/core/saved_library.cpp src/core/settings.cpp src/core/storage_check.cpp src/core/theme.cpp
 	src/core/xex.cpp src/services/ftp.cpp)
 target_include_directories(core PUBLIC src)
 find_package(Threads REQUIRED)
@@ -26,7 +26,8 @@ target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS IM
 file(GLOB assets CONFIGURE_DEPENDS assets/fonts/*.ttf lang/*.json)
 set_source_files_properties(src/ui/assets.S PROPERTIES OBJECT_DEPENDS "${assets}"
 	COMPILE_OPTIONS "-Wa,-I,${CMAKE_CURRENT_SOURCE_DIR}")
-add_library(ui STATIC src/ui/art.cpp src/ui/assets.S src/ui/canvas.cpp src/ui/interface.cpp)
+add_library(ui STATIC src/ui/art.cpp src/ui/assets.S src/ui/canvas.cpp src/ui/interface.cpp
+	src/ui/layout.cpp)
 target_link_libraries(ui PUBLIC core imgui)
 target_compile_options(ui PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${warnings}>)
 
