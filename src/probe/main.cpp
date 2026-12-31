@@ -7,6 +7,7 @@
 #include <atomic>
 #include <chrono>
 #include <string>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 
@@ -47,6 +48,8 @@ constexpr uint32_t LIBRARY_THREAD = 4;
 constexpr uint32_t FTP_THREAD = 2;
 constexpr char ACCOUNT_FILE[] = "game:/ftp.json";
 constexpr char LIBRARY_FILE[] = "game:/library.json";
+// Wherever it is, on the hard drive or the internal memory, the launcher's folder holds only the launcher.
+constexpr char HARD_DRIVE_INSTALL[] = "hdd:/Xtreme360/default.xex";
 constexpr char PLUGIN_FILE[] = "xtremepad.xex";
 
 const ImVec4 GREEN(0.30f, 0.80f, 0.42f, 1.0f);
@@ -110,6 +113,8 @@ std::string load_pad_plugin()
 
 // Set by SITE RESTART, which has a new version of this app start without anyone at the console.
 std::atomic<bool> restart = false;
+// Set by SITE HDD before restart: the copy on the hard drive starts instead of this one.
+std::atomic<bool> start_hard_drive = false;
 // Set by SITE 720, SITE 1080 and SITE SHOT, and read by the screen's thread.
 std::atomic<bool> want_full_hd = false;
 std::atomic<bool> want_shot = false;
@@ -146,6 +151,8 @@ void start_ftp(State &state)
 	settings.site = [](std::string_view command) {
 		if (command == "RESTART")
 			restart = true;
+		else if (struct stat info; command == "HDD" && stat(HARD_DRIVE_INSTALL, &info) == 0)
+			start_hard_drive = restart = true;
 		else if (command == "SHOT")
 			want_shot = true;
 		else if (command == "720" || command == "1080")
@@ -336,7 +343,7 @@ void start_worker(State &state)
 	});
 	state.scan_started = Clock::now();
 	state.worker->scan({
-		{ "hdd:/Games", "hdd:/Apps", "hdd:/tools", "usb:/Games", "usb:/Apps" },
+		{ "hdd:/Games", "hdd:/Apps", "hdd:/Emulators", "hdd:/tools", "usb:/Games", "usb:/Apps" },
 		{ "hdd:/Content/0000000000000000" },
 	});
 }
@@ -547,7 +554,7 @@ int main()
 	state.ftp.reset();
 	if (restart) {
 		xsdk_log_write("probe: starting again");
-		xsdk_log_write("probe: %s", launch_xex(ExLoadedImageName).c_str());
+		xsdk_log_write("probe: %s", launch_xex(start_hard_drive ? HARD_DRIVE_INSTALL : ExLoadedImageName).c_str());
 	}
 	ImGui_ImplXsdk_Shutdown();
 	ImGui::DestroyContext();
