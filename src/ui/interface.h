@@ -100,7 +100,8 @@ public:
 	void say(const char *key, std::initializer_list<std::string_view> values = {});
 
 	// Takes the buttons just pressed.
-	Request update(uint16_t pressed);
+	// What's held is the controllers' own buttons, without the sticks, which count as directions among those pressed.
+	Request update(uint16_t pressed, uint16_t held = 0xFFFF);
 	const Settings &settings() const { return settings_; }
 	const Theme &theme() const { return theme_; }
 	void draw(const Status &status, float width, float seconds);
@@ -222,7 +223,7 @@ private:
 	void draw_row(Canvas &canvas, const Box &box, const Game &game, bool selected, const Status &status) const;
 	void draw_facts(Canvas &canvas, const Game &game, const Status &status, float x, float y, float column, float size) const;
 	void draw_details(Canvas &canvas, const Game &game, const Status &status);
-	void draw_side(Canvas &canvas, float shown) const;
+	void draw_side(Canvas &canvas, float shown, bool left = false) const;
 	void draw_panel(Canvas &canvas, float seconds);
 	void draw_sheet(Canvas &canvas, const Status &status, float seconds);
 	void draw_dialog(Canvas &canvas) const;
@@ -239,6 +240,7 @@ private:
 	void apply_picker();
 	void choose_language(size_t index);
 	void draw_setup(Canvas &canvas, const Status &status);
+	bool testing() const;
 	void draw_controllers(Canvas &canvas, const Status &status) const;
 	void draw_look(Canvas &canvas) const;
 	void draw_picker(Canvas &canvas) const;

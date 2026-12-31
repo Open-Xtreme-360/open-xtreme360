@@ -122,17 +122,37 @@ std::vector<Storage> list_storage()
 	return found;
 }
 
+std::optional<Space> read_space(const char *root)
+{
+	constexpr uint32_t CASE_INSENSITIVE = 0x40;
+	const ANSI_STRING name = ansi(root);
+	OBJECT_ATTRIBUTES attributes = {};
+	attributes.name = &name;
+	attributes.attributes = CASE_INSENSITIVE;
+	IO_STATUS_BLOCK io_status;
+	HANDLE handle = 0;
+	if (!NT_SUCCESS(NtCreateFile(&handle, GENERIC_READ | SYNCHRONIZE, &attributes, &io_status, nullptr, FILE_ATTRIBUTE_NORMAL,
+			FILE_SHARE_READ | FILE_SHARE_WRITE, FILE_OPEN, FILE_SYNCHRONOUS_IO_NONALERT)))
+		return std::nullopt;
+	FILE_FS_SIZE_INFORMATION size = {};
+	const NTSTATUS status = NtQueryVolumeInformationFile(handle, &io_status, &size, sizeof size, FILE_FS_SIZE_INFORMATION_CLASS);
+	(void)NtClose(handle);
+	if (!NT_SUCCESS(status))
+		return std::nullopt;
+	const uint64_t unit = uint64_t{ size.sectors_per_allocation_unit } * size.bytes_per_sector;
+	return Space{ unit * size.total_allocation_units, unit * size.available_allocation_units };
+}
+
 namespace {
 
 // Names the first of the devices that's there, for the file calls.
-bool mount(const char *link_name, const char *drive, std::initializer_list<const char *> devices)
+bool mount(const char *link_name, std::initializer_list<const char *> devices)
 {
 	const ANSI_STRING link = ansi(link_name);
 	for (const char *const device : devices) {
 		const ANSI_STRING target = ansi(device);
 		(void)ObDeleteSymbolicLink(&link);
-		struct statvfs info;
-		if (NT_SUCCESS(ObCreateSymbolicLink(&link, &target)) && statvfs(drive, &info) == 0)
+		if (NT_SUCCESS(ObCreateSymbolicLink(&link, &target)) && read_space((std::string(link_name) + "\\").c_str()))
 			return true;
 	}
 	(void)ObDeleteSymbolicLink(&link);
@@ -143,10 +163,10 @@ bool mount(const char *link_name, const char *drive, std::initializer_list<const
 
 bool mount_internal_memory()
 {
-	return mount("\\??\\xtmu:", "xtmu:/", { "\\Device\\BuiltInMuMmc\\Storage", "\\Device\\BuiltInMuUsb\\Storage", "\\Device\\BuiltInMuSfc" });
+	return mount("\\??\\xtmu:", { "\\Device\\BuiltInMuMmc\\Storage", "\\Device\\BuiltInMuUsb\\Storage", "\\Device\\BuiltInMuSfc" });
 }
 
-bool mount_system_partition() { return mount("\\??\\xtflash:", "xtflash:/", { "\\Device\\Flash" }); }
+bool mount_system_partition() { return mount("\\??\\xtflash:", { "\\Device\\Flash" }); }
 
 std::string own_folder()
 {

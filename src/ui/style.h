@@ -13,6 +13,8 @@ inline constexpr uint32_t INK = 0xF3F5F4, DIM = 0xB9C1BD, TAB_DIM = 0xAAB3AF, HI
 						  STAR = 0xF2CF4A, WARM = 0xFF8A78, DARK = 0x0A0C0E;
 inline constexpr float LEFT = 64, WIDTH = 1152, RIGHT = LEFT + WIDTH;
 inline constexpr float PANEL = 400;
+inline constexpr float MARGIN = 72; // the screens' left edge, inside what every TV shows
+inline constexpr float LEFT_PANEL = MARGIN + PANEL - 32;
 
 // Icons, on a square of 24 units, drawn as outlines.
 inline constexpr std::string_view ICON_APP = "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",

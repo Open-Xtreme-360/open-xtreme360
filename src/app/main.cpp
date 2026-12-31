@@ -70,6 +70,9 @@ constexpr int64_t QUIET_SECONDS = 5;
 std::atomic<bool> restart = false;
 std::atomic<bool> want_shot = false;
 std::atomic<int64_t> last_upload = 0; // seconds since 1970, 0 once its games were looked for
+#ifdef XTREME360_DEV
+x360::Mailbox<std::vector<uint16_t>> remote_presses;
+#endif
 std::atomic<int> want_check = 0; // 1 for the internal memory, 2 for the hard drive
 
 float milliseconds_since(Clock::time_point start)
@@ -125,23 +128,22 @@ Readings read_console(bool internal_memory, bool system_partition)
 	constexpr uint64_t DISK_BYTES = 200'000'000'000;
 	using x360::Drive;
 	Readings readings;
-	const auto add = [&](Drive::Kind kind, int number, const char *root) {
-		struct statvfs info;
-		if (statvfs(root, &info) != 0)
+	const auto add = [&](Drive::Kind kind, int number, const char *root, const char *device) {
+		const auto space = read_space(device);
+		if (!space)
 			return;
-		const uint64_t unit = info.f_frsize, total = unit * info.f_blocks;
-		if (kind == Drive::Usb && total >= DISK_BYTES)
+		if (kind == Drive::Usb && space->total >= DISK_BYTES)
 			kind = Drive::External;
-		readings.drives.push_back({ kind, number, root, total, unit * info.f_bavail });
+		readings.drives.push_back({ kind, number, root, space->total, space->free });
 	};
 	if (internal_memory)
-		add(Drive::Internal, 0, "xtmu:/");
-	add(Drive::HardDrive, 0, "hdd:/");
-	add(Drive::Usb, 1, "usb0:/");
-	add(Drive::Usb, 2, "usb1:/");
-	add(Drive::Usb, 3, "usb2:/");
+		add(Drive::Internal, 0, "xtmu:/", "\\??\\xtmu:\\");
+	add(Drive::HardDrive, 0, "hdd:/", "\\Device\\Harddisk0\\Partition1\\");
+	add(Drive::Usb, 1, "usb0:/", "\\Device\\Mass0\\");
+	add(Drive::Usb, 2, "usb1:/", "\\Device\\Mass1\\");
+	add(Drive::Usb, 3, "usb2:/", "\\Device\\Mass2\\");
 	if (system_partition)
-		add(Drive::System, 0, "xtflash:/");
+		add(Drive::System, 0, "xtflash:/", "\\??\\xtflash:\\");
 	if (const auto heat = read_temperatures())
 		readings.heat = x360::Heat{ heat->cpu, heat->gpu, heat->memory };
 	readings.memory = read_memory();
@@ -194,7 +196,12 @@ private:
 		std::atomic<bool> closing = false;
 	};
 	std::shared_ptr<Brought> brought_ = std::make_shared<Brought>();
+	uint16_t held_ = 0;
 	bool reading_ = false;
+	std::vector<std::string> scanned_; // the drives with games, as they were when last looked through
+#ifdef XTREME360_DEV
+	std::vector<uint16_t> presses_;
+#endif
 	std::string profile_id_;
 	std::optional<x360::StorageChecker> checker_;
 	Clock::time_point check_started_, job_started_;
@@ -250,18 +257,21 @@ void Launcher::new_password()
 
 void Launcher::scan()
 {
-	worker_->scan({
-		{ "hdd:/Games", "hdd:/Apps", "hdd:/Emulators", "hdd:/tools", "usb:/Games", "usb:/Apps", "usb:/Emulators" },
-		{ "hdd:/Content/0000000000000000" },
-	});
+	std::vector<std::string> folders, packages;
+	for (const std::string &root : scanned_) {
+		for (const char *const folder : { "Games", "Apps", "Emulators", "Homebrew", "Tools" })
+			folders.push_back(root + folder);
+		packages.push_back(root + "Content/0000000000000000");
+	}
+	worker_->scan({ std::move(folders), std::move(packages) });
 }
 
 void Launcher::start_threads()
 {
 	brought_ = std::make_shared<Brought>();
 	reading_ = false;
+	scanned_.clear();
 	worker_.emplace(LIBRARY_FILE, [] { (void)xsdk_thread_move(DISK_THREAD); });
-	scan();
 	start_ftp();
 }
 
@@ -302,6 +312,20 @@ void Launcher::start_ftp()
 			restart = true;
 		else if (command == "SHOT")
 			want_shot = true;
+#ifdef XTREME360_DEV
+		else if (command.starts_with("PRESS ")) {
+			// Buttons in hexadecimal, one press after the other, to go through the screens from a computer.
+			std::vector<uint16_t> presses;
+			const std::string list(command.substr(6));
+			for (char *at = const_cast<char *>(list.c_str()), *end = nullptr;; at = end) {
+				const unsigned long press = strtoul(at, &end, 16);
+				if (end == at)
+					break;
+				presses.push_back(static_cast<uint16_t>(press));
+			}
+			remote_presses.put(std::move(presses));
+		}
+#endif
 		else if (command == "CHECK" || command == "CHECK HDD")
 			want_check = command == "CHECK" ? 1 : 2;
 		else
@@ -328,8 +352,21 @@ uint16_t Launcher::read_pads()
 		pad.right_x = larger(now.thumb_rx, pad.right_x);
 		pad.right_y = larger(now.thumb_ry, pad.right_y);
 	}
-	return navigation_.update(pad, static_cast<uint32_t>(
+	uint16_t pressed_remotely = 0;
+	uint16_t pressed = navigation_.update(pad, static_cast<uint32_t>(
 		std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count()));
+#ifdef XTREME360_DEV
+	if (auto more = remote_presses.take())
+		presses_.insert(presses_.end(), more->begin(), more->end());
+	static uint32_t frame = 0;
+	if (++frame % 12 == 0 && !presses_.empty()) {
+		pressed_remotely = presses_.front();
+		pressed |= pressed_remotely;
+		presses_.erase(presses_.begin());
+	}
+#endif
+	held_ = pad.buttons | pressed_remotely;
+	return pressed;
 }
 
 // Shows a change to one game at once and saves it.
@@ -416,6 +453,15 @@ void Launcher::take_results()
 	if (auto readings = brought_->readings.take()) {
 		reading_ = false;
 		interface_.set_drives(readings->drives);
+		std::vector<std::string> roots;
+		for (const x360::Drive &drive : readings->drives) {
+			if (drive.kind != x360::Drive::Internal && drive.kind != x360::Drive::System)
+				roots.push_back(drive.root);
+		}
+		if (roots != scanned_) {
+			scanned_ = std::move(roots);
+			scan();
+		}
 		status_.heat = readings->heat;
 		if (readings->memory) {
 			status_.memory_total = readings->memory->total;
@@ -472,7 +518,7 @@ void Launcher::refresh_status()
 	status_.ftp_password = account_.password;
 	status_.bad_memory = bad_memory_;
 	status_.checking_memory = checker_ && checking_internal_;
-	if (!reading_ && now % READINGS_SECONDS == 0) {
+	if (!reading_ && (scanned_.empty() || now % READINGS_SECONDS == 0)) {
 		reading_ = true;
 		worker_->post([brought = brought_, internal = internal_memory_, system = interface_.settings().system_partitions && mount_system_partition()] {
 			if (!brought->closing)
@@ -689,7 +735,7 @@ bool Launcher::run()
 		take_results();
 		if (frame % 60 == 0)
 			refresh_status();
-		const x360::Request request = interface_.update(pressed);
+		const x360::Request request = interface_.update(pressed, held_);
 		answer(request);
 		if (request.play) {
 			const x360::Game game = *request.play;

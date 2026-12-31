@@ -92,7 +92,7 @@ void Interface::update_setup(uint16_t pressed, Request &request)
 			section_ = static_cast<Section>(section_ - 1);
 		if (pressed & BUTTON_DOWN && section_ + 1 < SECTION_COUNT)
 			section_ = static_cast<Section>(section_ + 1);
-		if (pressed & (BUTTON_A | BUTTON_RIGHT) && section_ != Controllers && section_ != System) {
+		if (pressed & (BUTTON_A | BUTTON_RIGHT) && section_ != System) {
 			inside_ = true;
 			look_at_ = chosen(theme_, look_line_);
 			return;
@@ -238,6 +238,10 @@ void Interface::draw_setup(Canvas &canvas, const Status &status)
 	const Box pane = { PANE, 116, PANE_WIDTH, 504 };
 	canvas.shadow(pane, radius(), theme_.shadow);
 	canvas.fill(pane, theme_.surface, 1, radius());
+	if (testing()) {
+		canvas.outline(pane.grown(4), theme_.background_bottom, radius() + 4, 4);
+		canvas.outline(pane.grown(8), theme_.accent, radius() + 8, 4);
+	}
 	switch (section_) {
 	case Controllers: draw_controllers(canvas, status); break;
 	case Look: draw_look(canvas); break;
@@ -247,6 +251,8 @@ void Interface::draw_setup(Canvas &canvas, const Status &status)
 	}
 }
 
+bool Interface::testing() const { return tab_ == Setup && section_ == Controllers && inside_; }
+
 // What's pressed lights up, so that this is also where to see whether a controller works.
 void Interface::draw_controllers(Canvas &canvas, const Status &status) const
 {
@@ -255,7 +261,7 @@ void Interface::draw_controllers(Canvas &canvas, const Status &status) const
 	for (const Pad &one : status.pads)
 		held |= one.buttons;
 	canvas.text(Font::DisplayExtraBold, 32, INSIDE, 158, INK, status.pads.empty() ? texts_.get("pad_none") : pad.name, Align::Left, 420);
-	canvas.text(Font::Text, 19, INSIDE, 194, DIM, texts_.get(status.pads.empty() ? "pad_none_note" : "pad_note"), Align::Left, INSIDE_WIDTH);
+	canvas.text(Font::Text, 19, INSIDE, 194, DIM, texts_.get(status.pads.empty() ? "pad_none_note" : testing() ? "pad_note" : "pad_test_note"), Align::Left, INSIDE_WIDTH);
 	if (!status.pads.empty())
 		canvas.text(Font::TextSemiBold, 19, RIGHT - 32, 158, DIM, texts_.get("pad_connected", { std::to_string(status.pads.size()) }), Align::Right);
 

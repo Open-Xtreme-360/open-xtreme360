@@ -236,6 +236,7 @@ int main(int argc, char **argv)
 	shot("file-actions", 14, 3, { RB, RB, RB, DOWN, DOWN, A, DOWN, BUTTON_Y }, 1280, {}, { .files_by_folder = true });
 	shot("rename", 14, 3, { RB, RB, RB, DOWN, DOWN, A, DOWN, BUTTON_Y, DOWN, DOWN, A, A }, 1280, {}, { .files_by_folder = true });
 	shot("controllers", 14, 3, { LB, LB }, 1280);
+	shot("pad-test", 14, 3, { LB, LB, A, RB, DOWN }, 1280);
 	shot("look", 14, 3, { LB, LB, DOWN, A, DOWN }, 1280);
 	shot("picker", 14, 3, { LB, LB, DOWN, A, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, A, RB, RB, RB, RB, RB, RB, RB, RB }, 1280);
 	shot("picker-ground", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT, RIGHT, RIGHT, RIGHT, A }, 1280);

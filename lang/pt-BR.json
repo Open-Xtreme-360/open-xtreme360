@@ -61,7 +61,7 @@
 	"settings_language": "Idioma",
 	"pad_press": "Pressione {0}",
 	"pad_skip": "Segure B para pular.",
-	"pad_test": "Testar",
+	"pad_test": "Testar controle",
 	"pad_dead_zone": "Zona morta: {0}%",
 	"look_title": "Deixe com a sua cara",
 	"look_accent": "Destaque",
@@ -235,5 +235,6 @@
 	"system_ram": "Memória RAM",
 	"system_storage": "Armazenamento",
 	"system_used": "{0} de {1} MB",
-	"system_version": "Versão {0}"
+	"system_version": "Versão {0}",
+	"pad_test_note": "Aperte A ou direita para testar os botões."
 }

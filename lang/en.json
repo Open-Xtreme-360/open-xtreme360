@@ -61,7 +61,7 @@
 	"settings_language": "Language",
 	"pad_press": "Press {0}",
 	"pad_skip": "Hold B to skip.",
-	"pad_test": "Test",
+	"pad_test": "Test the controller",
 	"pad_dead_zone": "Dead zone: {0}%",
 	"look_title": "Make it yours",
 	"look_accent": "Accent",
@@ -235,5 +235,6 @@
 	"system_ram": "Memory (RAM)",
 	"system_storage": "Storage",
 	"system_used": "{0} of {1} MB",
-	"system_version": "Version {0}"
+	"system_version": "Version {0}",
+	"pad_test_note": "Press A or right to test the buttons."
 }

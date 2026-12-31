@@ -27,6 +27,6 @@ fi
 in_container sh -c 'd=third_party/xsdk/xenos-toolchain/tools/glslang/bin; mkdir -p $d; ln -sf /usr/bin/glslangValidator $d/glslang.exe'
 in_container make -s -C third_party/xsdk -j"$JOBS" TOOLCHAIN=/tc/bin/powerpc-xsdk-elf- build/libxsdk.a build/libxsdk_plugin.a build/host/libxsc.so
 in_container cmake -S . -B build-xbox -G Ninja -DCMAKE_BUILD_TYPE=Release \
-	-DCMAKE_TOOLCHAIN_FILE=/src/third_party/xsdk/cmake/xsdk.cmake -DXSDK_TOOLCHAIN=/tc
+	-DCMAKE_TOOLCHAIN_FILE=/src/third_party/xsdk/cmake/xsdk.cmake -DXSDK_TOOLCHAIN=/tc -DXTREME360_DEV="${DEV:-OFF}"
 in_container cmake --build build-xbox
 ls -l build-xbox/*.xex

@@ -294,7 +294,7 @@ void Interface::update_name(uint16_t pressed, Request &request)
 void Interface::open_sheet(Sheet sheet)
 {
 	sheet.open = true;
-	sheet.shown = sheet_.shown;
+	sheet.shown = sheet.shows_status == sheet_.shows_status ? sheet_.shown : 0;
 	sheet_ = std::move(sheet);
 }
 
@@ -375,9 +375,15 @@ void Interface::update_details(uint16_t pressed, Request &request)
 		ask_delete(*game);
 }
 
-Request Interface::update(uint16_t pressed)
+Request Interface::update(uint16_t pressed, uint16_t held)
 {
 	Request request;
+	if (testing()) {
+		// Every other button only lights up, the left stick included.
+		if (pressed & BUTTON_B || pressed & held & BUTTON_LEFT)
+			inside_ = false;
+		return request;
+	}
 	if (dialog_) {
 		update_dialog(pressed, request);
 	} else if (name_) {
@@ -572,9 +578,14 @@ void Interface::draw(const Status &status, float width, float seconds)
 		}
 	}
 	draw_bar(canvas, status);
-	draw_hints(canvas, status);
+	// The menu would cover the hints.
+	const bool menu = sheet_.open && sheet_.shows_status && !dialog_;
+	if (!menu)
+		draw_hints(canvas, status);
 	draw_panel(canvas, seconds);
 	draw_sheet(canvas, status, seconds);
+	if (menu)
+		draw_hints(canvas, status);
 	if (picker_)
 		draw_picker(canvas);
 	if (name_)
@@ -632,6 +643,10 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 		x += width + 10;
 		x += canvas.text(Font::Text, 18, x, MIDDLE, HINT, texts_.get(text)) + 30;
 	};
+	if (testing()) {
+		hint("B", RED, "action_back");
+		return;
+	}
 	if (dialog_) {
 		hint("A", GREEN, "action_choose");
 		hint("B", RED, "action_cancel");
@@ -700,6 +715,8 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 			hint("A", GREEN, network_line_ ? "ftp_change" : settings_.ftp ? "ftp_turn_off" : "ftp_turn_on");
 		else if (section_ == Look || section_ == Tongue || section_ == Network)
 			hint("A", GREEN, "action_choose");
+		else if (section_ == Controllers && !status.pads.empty())
+			hint("A", GREEN, "pad_test");
 		if (section_ == System)
 			hint("X", BLUE, status.bad_memory ? "system_check_again" : "system_check");
 		break;
@@ -791,11 +808,13 @@ void Interface::draw_details(Canvas &canvas, const Game &game, const Status &sta
 }
 
 // Where a panel slides in from the right, with a shade before it.
-void Interface::draw_side(Canvas &canvas, float shown) const
+void Interface::draw_side(Canvas &canvas, float shown, bool left) const
 {
-	const Box box = { 1280 - PANEL * shown, 0, PANEL, 720 };
-	for (int i = 1; i <= 6; i++)
-		canvas.fill({ box.x - static_cast<float>(i) * 7, 0, static_cast<float>(i) * 7, 720 }, 0x000000, 0.09f);
+	const Box box = left ? Box{ LEFT_PANEL * (shown - 1), 0, LEFT_PANEL, 720 } : Box{ 1280 - PANEL * shown, 0, PANEL, 720 };
+	for (int i = 1; i <= 6; i++) {
+		const float width = static_cast<float>(i) * 7;
+		canvas.fill({ left ? box.x + box.w : box.x - width, 0, width, 720 }, 0x000000, 0.09f);
+	}
 	canvas.fill(box, theme_.background_bottom);
 }
 
@@ -838,8 +857,10 @@ void Interface::draw_sheet(Canvas &canvas, const Status &status, float seconds)
 	approach(sheet_.shown, sheet_.open ? 1 : 0, seconds, 0.004f);
 	if (sheet_.shown <= 0)
 		return;
-	draw_side(canvas, sheet_.shown);
-	const float x = 1280 - PANEL * sheet_.shown + 32, width = PANEL - 64;
+	// The menu comes from the left, over the hints' side, and what's about the screen itself from the right.
+	const bool left = sheet_.shows_status;
+	draw_side(canvas, sheet_.shown, left);
+	const float x = left ? LEFT_PANEL * (sheet_.shown - 1) + MARGIN : 1280 - PANEL * sheet_.shown + 32, width = PANEL - 64;
 	float y = 102;
 	if (sheet_.shows_status) {
 		const float name = status.has_avatar ? x + 92 : x;
@@ -870,11 +891,11 @@ void Interface::draw_sheet(Canvas &canvas, const Status &status, float seconds)
 		canvas.text(Font::DisplayBold, 26, left, top + 28, INK, value);
 	};
 	if (status.heat) {
-		fact(x, 556, "system_cpu", degrees(status.heat->cpu));
-		fact(x + 120, 556, "system_gpu", degrees(status.heat->gpu));
-		fact(x + 230, 556, "system_memory", degrees(status.heat->memory));
+		fact(x, 516, "system_cpu", degrees(status.heat->cpu));
+		fact(x + 120, 516, "system_gpu", degrees(status.heat->gpu));
+		fact(x + 230, 516, "system_memory", degrees(status.heat->memory));
 	}
-	fact(x, 634, "settings_controllers", std::to_string(status.pads.size()));
+	fact(x, 582, "settings_controllers", std::to_string(status.pads.size()));
 }
 
 void Interface::draw_dialog(Canvas &canvas) const
