@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "core/package.h"
+#include "core/text.h"
 #include "core/xex.h"
 
 namespace x360 {
@@ -56,31 +57,12 @@ Bytes read_start(const std::string &path, std::vector<uint8_t> &buffer, size_t b
 	return Bytes(buffer).first(fread(buffer.data(), 1, bytes, file.get()));
 }
 
-// The name in lower case and without Latin accents, so that "Última" sorts under U.
-std::string sort_key(const std::string &name)
-{
-	// U+00C0 to U+00FF, which UTF-8 writes as C3 80 to C3 BF; a dot keeps the character as it is.
-	constexpr char BASE[] = "aaaaaaaceeeeiiii.nooooo.ouuuuy..aaaaaaaceeeeiiii.nooooo.ouuuuy.y";
-	std::string key;
-	for (size_t i = 0; i < name.size(); i++) {
-		const auto c = static_cast<unsigned char>(name[i]);
-		const auto next = static_cast<unsigned char>(i + 1 < name.size() ? name[i + 1] : 0);
-		if (c == 0xC3 && next >= 0x80 && next <= 0xBF && BASE[next - 0x80] != '.') {
-			key += BASE[next - 0x80];
-			i++;
-		} else {
-			key += c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : static_cast<char>(c);
-		}
-	}
-	return key;
-}
-
 // The folder's default.xex, or its only .xex, as some apps name theirs. Empty if there's neither.
 std::string find_xex(const std::string &folder)
 {
 	std::vector<std::string> found;
 	for (const std::string &file : list(folder, false)) {
-		const std::string key = sort_key(file);
+		const std::string key = fold_text(file);
 		if (key == "default.xex")
 			return folder + "/" + file;
 		if (key.ends_with(".xex"))
@@ -129,25 +111,48 @@ void scan_folders(const std::string &root, const std::atomic<bool> *stop, std::v
 	}
 }
 
-void scan_packages(const std::string &title_folder, const char *type, GameKind kind, std::vector<uint8_t> &buffer,
-	std::vector<Game> &games)
+bool add_package(const std::string &folder, const std::string &file, std::vector<uint8_t> &buffer, std::vector<Game> &games)
 {
-	const std::string folder = title_folder + "/" + type;
+	const std::string path = folder + "/" + file;
+	const auto package = read_package(read_start(path, buffer, PACKAGE_HEADER_BYTES));
+	if (!package)
+		return false;
+	Game game;
+	if (package->content_type == static_cast<uint32_t>(ContentType::GameOnDemand))
+		game.kind = GameKind::GameOnDemand;
+	else if (package->content_type == static_cast<uint32_t>(ContentType::Arcade))
+		game.kind = GameKind::Arcade;
+	else
+		return false;
+	const std::string &name = package->name.empty() ? package->title_name : package->name;
+	game.title_id = package->title_id;
+	game.disc = package->disc;
+	game.disc_count = package->disc_count;
+	game.name = name.empty() ? file : name;
+	game.path = path;
+	game.size_bytes = package->size_bytes;
+	games.push_back(std::move(game));
+	return true;
+}
+
+// A folder that's a game isn't looked into further.
+void find_in(const std::string &folder, const std::string &name, int levels, const std::atomic<bool> *stop,
+	std::vector<uint8_t> &buffer, std::vector<Game> &games)
+{
+	if (stopped(stop))
+		return;
+	if (!name.empty() && add_folder(folder, name, buffer, games)) {
+		games.back().size_bytes = folder_bytes(folder, stop);
+		return;
+	}
 	for (const std::string &file : list(folder, false)) {
-		const std::string path = folder + "/" + file;
-		const auto package = read_package(read_start(path, buffer, PACKAGE_HEADER_BYTES));
-		if (!package)
-			continue;
-		const std::string &name = package->name.empty() ? package->title_name : package->name;
-		Game game;
-		game.kind = kind;
-		game.title_id = package->title_id;
-		game.disc = package->disc;
-		game.disc_count = package->disc_count;
-		game.name = name.empty() ? file : name;
-		game.path = path;
-		game.size_bytes = package->size_bytes;
-		games.push_back(std::move(game));
+		// Packages have no extension, and a drive of films or photos isn't to be read whole.
+		if (!stopped(stop) && !file.contains('.'))
+			(void)add_package(folder, file, buffer, games);
+	}
+	for (const std::string &inner : levels ? list(folder, true) : std::vector<std::string>()) {
+		if (!inner.ends_with(".data") && !inner.starts_with('$') && inner != "System Volume Information")
+			find_in(folder + "/" + inner, inner, levels - 1, stop, buffer, games);
 	}
 }
 
@@ -194,7 +199,7 @@ void sort_games(std::vector<Game> &games, SortOrder order, bool reversed, bool f
 	std::vector<Row> rows;
 	rows.reserve(games.size());
 	for (Game &game : games) {
-		std::string key = sort_key(game.name);
+		std::string key = fold_text(game.name);
 		rows.push_back({ std::move(game), std::move(key) });
 	}
 	// Places are sorted, not the games themselves, which are large to move.
@@ -230,6 +235,17 @@ uint64_t folder_bytes(const std::string &folder, const std::atomic<bool> *stop)
 	return stopped(stop) ? 0 : bytes;
 }
 
+std::vector<Game> find_games(const std::string &drive, const std::atomic<bool> *stop)
+{
+	// Content's own packages are four folders down.
+	constexpr int LEVELS = 4;
+	std::vector<uint8_t> buffer;
+	std::vector<Game> games;
+	find_in(drive.ends_with('/') ? drive.substr(0, drive.size() - 1) : drive, "", LEVELS, stop, buffer, games);
+	sort_games(games, SortOrder::Size, false, false);
+	return games;
+}
+
 std::vector<Game> scan_library(const LibraryRoots &roots, const std::atomic<bool> *stop)
 {
 	std::vector<uint8_t> buffer;
@@ -240,8 +256,11 @@ std::vector<Game> scan_library(const LibraryRoots &roots, const std::atomic<bool
 		for (const std::string &title : list(root, true)) {
 			if (stopped(stop))
 				break;
-			scan_packages(root + "/" + title, "00007000", GameKind::GameOnDemand, buffer, games);
-			scan_packages(root + "/" + title, "000D0000", GameKind::Arcade, buffer, games);
+			for (const char *const type : { "/00007000", "/000D0000" }) {
+				const std::string folder = root + "/" + title + type;
+				for (const std::string &file : list(folder, false))
+					(void)add_package(folder, file, buffer, games);
+			}
 		}
 	}
 	sort_games(games, SortOrder::Name, false, false);

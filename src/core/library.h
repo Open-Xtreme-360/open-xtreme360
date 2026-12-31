@@ -34,6 +34,9 @@ std::vector<Game> scan_library(const LibraryRoots &roots, const std::atomic<bool
 // What a folder's files take, those of its folders included. 0 if it can't be read or stop was set.
 uint64_t folder_bytes(const std::string &folder, const std::atomic<bool> *stop = nullptr);
 
+// The games in any folder of a drive, down to a few levels, with their sizes. A stop leaves only part of them.
+std::vector<Game> find_games(const std::string &drive, const std::atomic<bool> *stop = nullptr);
+
 enum class SortOrder { Name, LastPlayed, PlayTime, Size };
 
 // Sorts in place. Reversed turns the order around, but games with no size or play yet stay last, and favorites first

@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <vector>
 
 #include "core/file.h"
+#include "core/files.h"
 #include "core/language.h"
 #include "core/library.h"
 #include "core/library_worker.h"
 #include "core/navigation.h"
 #include "core/package.h"
 #include "core/saved_library.h"
+#include "core/search.h"
 #include "core/settings.h"
 #include "core/storage_check.h"
 #include "core/theme.h"
@@ -164,6 +168,12 @@ static void test_library()
 		CHECK(games[4].name == "zebra" && games[4].kind == GameKind::Folder && games[4].path.ends_with("default.xex"));
 	}
 	fs::remove_all(root);
+}
+
+static Buffer read_file(const fs::path &path)
+{
+	std::ifstream file(path, std::ios::binary);
+	return { std::istreambuf_iterator<char>(file), {} };
 }
 
 static std::string order_of(std::vector<Game> games, SortOrder order, bool reversed, bool favorites_first = false)
@@ -520,8 +530,120 @@ static void test_ftp_account()
 		CHECK(!parse_ftp_account(text));
 }
 
+static void test_settings()
+{
+	Settings settings;
+	settings.layout = Layout::List;
+	settings.show_names = false;
+	settings.home_side = HomeSide::MostPlayed;
+	settings.apps_list = true;
+	settings.apps_sort = SortOrder::LastPlayed;
+	settings.files_by_folder = settings.files_by_name = settings.system_partitions = settings.ftp = true;
+	settings.language = "pt-BR";
+	CHECK(parse_settings(write_settings(settings)) == settings && parse_settings(write_settings({})) == Settings());
+	CHECK(parse_settings("{") == Settings() && parse_settings(R"({"ftp":1,"language":5,"games":[],"apps":7})") == Settings());
+}
+
+static void test_search()
+{
+	SearchIndex index;
+	for (const auto &[name, tags] : { std::pair{ "Órbita 9", "jogo xbla" }, { "Nome dos jogos", "opcao" }, { "Bosque: Edição", "jogo" },
+			 { "Controles", "gamesir manete" }, { "Rede e FTP", "wi-fi" } })
+		index.add(name, tags);
+	using Found = std::vector<size_t>;
+	CHECK((index.find("orb") == Found{ 0 }) && (index.find("ÓRBITA") == Found{ 0 }) && (index.find("edi") == Found{ 2 }));
+	CHECK((index.find("jogo") == Found{ 1, 0, 2 }) && (index.find("j x") == Found{ 0 }) && (index.find("gamesir") == Found{ 3 }));
+	CHECK((index.find("ftp") == Found{ 4 }) && (index.find("fi") == Found{ 4 }) && index.find("bita").empty());
+	CHECK(index.find("").empty() && index.find("  ").empty() && (index.find(" orb  9") == Found{ 0 }));
+	CHECK(index.leads("or", 'b') && !index.leads("or", 'x') && index.leads("orbita", ' ') && index.leads("", 'n'));
+}
+
+static FileProgress run_job(FileJob job)
+{
+	const FileRunner runner(std::move(job));
+	while (!runner.progress().finished)
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	return runner.progress();
+}
+
+// The drives are folders with a drive's name, so that the paths look as they do on the console.
+static void test_files()
+{
+	const fs::path root = fs::temp_directory_path() / "xtreme360-files", before = fs::current_path();
+	fs::remove_all(root);
+	fs::create_directories(root / "hdd:");
+	fs::current_path(root);
+	Buffer large(5 * 1024 * 1024 + 7);
+	for (size_t i = 0; i < large.size(); i++)
+		large[i] = static_cast<uint8_t>(i * 31 + (i >> 11));
+	write("usb0:/My things/Rally/default.xex", make_xex(3));
+	write("usb0:/My things/Rally/data/tracks.bin", large);
+	write("usb0:/My things/film.mkv", Buffer(9));
+	write("usb0:/Content/0000000000000000/00000001/00007000/ABCD", make_package(0x7000, 1, u"alpha"));
+	write("usb0:/Content/0000000000000000/00000001/00007000/ABCD.data/Data0000", large);
+	write("usb0:/loose/EF01", make_package(0xD0000, 2, {}));
+	write("usb0:/loose/UPDATE", make_package(0xB0000, 2, u"Update"));
+
+	const auto found = find_games("usb0:/");
+	CHECK(found.size() == 3 && find_games("usb1:/").empty());
+	const auto named = [&](std::string_view name) {
+		const auto game = std::find_if(found.begin(), found.end(), [&](const Game &g) { return g.name == name; });
+		CHECK(game != found.end());
+		return game != found.end() ? *game : Game();
+	};
+	const Game rally = named("Rally"), alpha = named("alpha"), arcade = named("EF01");
+	CHECK(rally.size_bytes > large.size() && rally.path == "usb0:/My things/Rally/default.xex");
+
+	FileJob copy;
+	for (const Game &game : { rally, alpha, arcade }) {
+		for (const FileItem &item : game_items(game, "hdd:/", false))
+			copy.items.push_back(item);
+	}
+	copy.verify = true;
+	const FileProgress copied = run_job(copy);
+	CHECK(copied.error == FileError::None && copied.done == copied.total && copied.total > 2 * large.size());
+	CHECK(read_file("hdd:/Games/Rally/data/tracks.bin") == large && !fs::exists("hdd:/Games/.xtpart"));
+	CHECK(read_file("hdd:/Content/0000000000000000/00000001/00007000/ABCD.data/Data0000") == large);
+	CHECK(scan_library({ { "hdd:/Games" }, { "hdd:/Content/0000000000000000" } }).size() == 3);
+	CHECK(run_job(copy).error == FileError::Exists);
+	CHECK(game_items(rally, "hdd:/", true)[0].to == "hdd:/Apps/Rally");
+
+	CHECK(run_job({ FileAction::MakeFolder, { { "", "hdd:/New" } } }).error == FileError::None && fs::is_directory("hdd:/New"));
+	CHECK(run_job({ FileAction::Rename, { { "hdd:/New", "hdd:/Old" } } }).error == FileError::None && fs::is_directory("hdd:/Old"));
+	CHECK(run_job({ FileAction::Move, { { "hdd:/Games/Rally", "usb0:/Rally" } } }).error == FileError::None);
+	CHECK(!fs::exists("hdd:/Games/Rally") && read_file("usb0:/Rally/data/tracks.bin") == large);
+	CHECK(run_job({ FileAction::Copy, { { "usb0:/Rally", "usb0:/Rally/in/itself" } } }).error == FileError::Exists);
+	CHECK(run_job({ FileAction::Copy, { { "usb0:/none", "hdd:/none" } } }).error == FileError::Read);
+	CHECK(run_job({ FileAction::Delete, game_files(alpha) }).error == FileError::None && find_games("usb0:/").size() == 3);
+
+	write("hdd:/Content/E0000A/profile", Buffer(3));
+	for (const char *const path : { "hdd:/", "hdd:", "hdd:/Content", "hdd:/content/E0000A/profile", "hdd:/Content/0000000000000000",
+			 "hdd:/Xtreme360/default.xex", "hdd:/App", "hdd:/launch.ini", "xtmu:/Xtreme360", "xtflash:/dash.xex", "hdd:/Games/../Content", "" }) {
+		CHECK(is_protected(path));
+		CHECK(run_job({ FileAction::Delete, { { path, "" } } }).error == FileError::Protected);
+	}
+	CHECK(fs::exists("hdd:/Content/E0000A/profile"));
+	for (const char *const path : { "hdd:/Games", "hdd:/Content/0000000000000000/584108A9", "usb0:/Content", "hdd:/Apps/Xtreme360" })
+		CHECK(!is_protected(path));
+	CHECK(is_file_name("Rally 2") && !is_file_name("") && !is_file_name("..") && !is_file_name("a/b") && !is_file_name(std::string(43, 'a')));
+
+	const auto entries = list_entries("usb0:/My things");
+	CHECK(entries.size() == 2 && entries[0].name == "Rally" && entries[0].folder && entries[1].bytes == 9);
+	{
+		// Let go of halfway: nothing's left of it.
+		FileRunner runner({ FileAction::Copy, { { "usb0:/Rally", "hdd:/Games/Cut" } } });
+		runner.cancel();
+	}
+	CHECK(!fs::exists("hdd:/Games/.xtpart"));
+	fs::current_path(before);
+	fs::remove_all(root);
+}
+
 int main(int argc, char **argv)
 {
+	test_settings();
+	test_search();
+	test_files();
 	test_saved_library();
 	test_xex();
 	test_package();

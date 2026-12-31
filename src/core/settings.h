@@ -9,14 +9,24 @@ namespace x360 {
 
 enum class Layout { Covers, Mosaic, Showcase, List };
 enum class CoverSize { Small, Medium, Large };
+enum class HomeSide { Recent, Favorites, MostPlayed };
 
-// What each screen's options panel changes, kept in settings.json.
+// What the options panels and Settings change, kept in settings.json. The look is the theme's.
 struct Settings {
 	Layout layout = Layout::Covers;
 	CoverSize size = CoverSize::Medium;
 	SortOrder sort = SortOrder::Name;
 	bool reversed = false;
 	bool favorites_first = false;
+	bool show_names = true;
+	HomeSide home_side = HomeSide::Recent; // the games beside the last played
+	bool apps_list = false;
+	SortOrder apps_sort = SortOrder::Name;
+	bool files_by_folder = false;
+	bool files_by_name = false; // rather than the largest first
+	bool system_partitions = false;
+	std::string language = {}; // such as "pt-BR"; empty follows the console's
+	bool ftp = false;
 
 	bool operator==(const Settings &) const = default;
 };

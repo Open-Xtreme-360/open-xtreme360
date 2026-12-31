@@ -10,8 +10,9 @@ set(warnings -Wall -Wextra -Werror)
 add_library(cjson STATIC third_party/cjson/cJSON.c)
 target_include_directories(cjson SYSTEM PUBLIC third_party/cjson)
 
-add_library(core STATIC src/core/file.cpp src/core/language.cpp src/core/library.cpp src/core/library_worker.cpp
-	src/core/navigation.cpp src/core/package.cpp src/core/saved_library.cpp src/core/settings.cpp src/core/storage_check.cpp src/core/theme.cpp
+add_library(core STATIC src/core/file.cpp src/core/files.cpp src/core/language.cpp src/core/library.cpp src/core/library_worker.cpp
+	src/core/navigation.cpp src/core/package.cpp src/core/saved_library.cpp src/core/search.cpp src/core/settings.cpp src/core/storage_check.cpp
+	src/core/text.cpp src/core/theme.cpp
 	src/core/xex.cpp src/services/ftp.cpp)
 target_include_directories(core PUBLIC src)
 find_package(Threads REQUIRED)

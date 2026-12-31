@@ -2,6 +2,7 @@
 #include "core/settings.h"
 
 #include <cJSON.h>
+#include <cstring>
 #include <iterator>
 #include <memory>
 
@@ -13,10 +14,13 @@ struct DeleteJson {
 };
 using Json = std::unique_ptr<cJSON, DeleteJson>;
 
+constexpr size_t LANGUAGE_BYTES_MAX = 16;
+
 // In each enum's order.
 constexpr const char *LAYOUTS[] = { "covers", "mosaic", "showcase", "list" };
 constexpr const char *SIZES[] = { "small", "medium", "large" };
 constexpr const char *SORTS[] = { "name", "last_played", "play_time", "size" };
+constexpr const char *SIDES[] = { "recent", "favorites", "most_played" };
 
 template <typename Value, size_t N> void read(const cJSON *json, const char *key, const char *const (&names)[N], Value &value)
 {
@@ -25,6 +29,13 @@ template <typename Value, size_t N> void read(const cJSON *json, const char *key
 		if (std::string_view(item->valuestring) == names[i])
 			value = static_cast<Value>(i);
 	}
+}
+
+void read(const cJSON *json, const char *key, bool &value)
+{
+	const cJSON *const item = cJSON_GetObjectItemCaseSensitive(json, key);
+	if (cJSON_IsBool(item))
+		value = cJSON_IsTrue(item);
 }
 
 } // namespace
@@ -37,8 +48,21 @@ Settings parse_settings(std::string_view text)
 	read(games, "layout", LAYOUTS, settings.layout);
 	read(games, "size", SIZES, settings.size);
 	read(games, "sort", SORTS, settings.sort);
-	settings.reversed = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(games, "reversed"));
-	settings.favorites_first = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(games, "favorites_first"));
+	read(games, "reversed", settings.reversed);
+	read(games, "favorites_first", settings.favorites_first);
+	read(games, "show_names", settings.show_names);
+	read(cJSON_GetObjectItemCaseSensitive(json.get(), "home"), "side", SIDES, settings.home_side);
+	const cJSON *const apps = cJSON_GetObjectItemCaseSensitive(json.get(), "apps");
+	read(apps, "list", settings.apps_list);
+	read(apps, "sort", SORTS, settings.apps_sort);
+	const cJSON *const files = cJSON_GetObjectItemCaseSensitive(json.get(), "files");
+	read(files, "by_folder", settings.files_by_folder);
+	read(files, "by_name", settings.files_by_name);
+	read(files, "system_partitions", settings.system_partitions);
+	const cJSON *const language = cJSON_GetObjectItemCaseSensitive(json.get(), "language");
+	if (cJSON_IsString(language) && strlen(language->valuestring) <= LANGUAGE_BYTES_MAX)
+		settings.language = language->valuestring;
+	read(json.get(), "ftp", settings.ftp);
 	return settings;
 }
 
@@ -51,6 +75,17 @@ std::string write_settings(const Settings &settings)
 	cJSON_AddStringToObject(games, "sort", SORTS[static_cast<int>(settings.sort)]);
 	cJSON_AddBoolToObject(games, "reversed", settings.reversed);
 	cJSON_AddBoolToObject(games, "favorites_first", settings.favorites_first);
+	cJSON_AddBoolToObject(games, "show_names", settings.show_names);
+	cJSON_AddStringToObject(cJSON_AddObjectToObject(json.get(), "home"), "side", SIDES[static_cast<int>(settings.home_side)]);
+	cJSON *const apps = cJSON_AddObjectToObject(json.get(), "apps");
+	cJSON_AddBoolToObject(apps, "list", settings.apps_list);
+	cJSON_AddStringToObject(apps, "sort", SORTS[static_cast<int>(settings.apps_sort)]);
+	cJSON *const files = cJSON_AddObjectToObject(json.get(), "files");
+	cJSON_AddBoolToObject(files, "by_folder", settings.files_by_folder);
+	cJSON_AddBoolToObject(files, "by_name", settings.files_by_name);
+	cJSON_AddBoolToObject(files, "system_partitions", settings.system_partitions);
+	cJSON_AddStringToObject(json.get(), "language", settings.language.c_str());
+	cJSON_AddBoolToObject(json.get(), "ftp", settings.ftp);
 	const std::unique_ptr<char, decltype(&cJSON_free)> text(cJSON_Print(json.get()), cJSON_free);
 	return text ? text.get() : "";
 }
