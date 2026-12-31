@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Presses buttons at random to see that the screens hold. With a folder it draws them there instead, as .tga files: all
-// of them, or only those named after it.
+// of them, or only those named after it. The texts are in Portuguese, or in English with --en after the folder.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -127,16 +127,22 @@ static void save(const Picture &picture, const std::string &path)
 		fclose(file);
 }
 
+static bool english;
+
 static std::vector<Game> make_library(size_t games, size_t apps)
 {
-	const char *const NAMES[] = { "Vale dos Ventos", "Neon Rali", "Maré Alta", "Órbita 9", "Fortaleza", "Pista Livre",
+	constexpr size_t COUNT = 11;
+	const char *const PORTUGUESE[COUNT] = { "Vale dos Ventos", "Neon Rali", "Maré Alta", "Órbita 9", "Fortaleza", "Pista Livre",
 		"Bosque Fundo: Edição Completa do Ano", "Última Torre", "Areia Quente", "Gelo Fino", "Cidade Baixa" };
+	const char *const ENGLISH[COUNT] = { "Valley of Winds", "Neon Rally", "High Tide", "Orbit 9", "Stronghold", "Open Track",
+		"Deep Woods: Game of the Year Edition", "Last Tower", "Hot Sands", "Thin Ice", "Lower City" };
+	const char *const *const names = english ? ENGLISH : PORTUGUESE;
 	std::vector<Game> library;
 	for (size_t i = 0; i < games + apps; i++) {
 		Game game;
-		game.name = NAMES[i % std::size(NAMES)];
-		if (i >= std::size(NAMES))
-			game.name += " " + std::to_string(i / std::size(NAMES) + 1);
+		game.name = names[i % COUNT];
+		if (i >= COUNT)
+			game.name += " " + std::to_string(i / COUNT + 1);
 		game.path = (i < games ? "hdd:/Games/" : "hdd:/Emulators/") + std::to_string(i) + "/default.xex";
 		game.title_id = static_cast<uint32_t>(i * 7919);
 		game.last_played = i < 5 ? 1798750000 - static_cast<int64_t>(i) * 40000 : 0;
@@ -152,6 +158,8 @@ static std::vector<Game> make_library(size_t games, size_t apps)
 int main(int argc, char **argv)
 {
 	const std::string folder = argc > 1 ? argv[1] : "";
+	english = argc > 2 && std::string_view(argv[2]) == "--en";
+	char **const wanted_names = argv + std::min(argc, english ? 3 : 2);
 	ImGui::CreateContext();
 	ImGuiIO &io = ImGui::GetIO();
 	io.IniFilename = nullptr;
@@ -161,7 +169,7 @@ int main(int argc, char **argv)
 	Status status;
 	status.clock = "21:40";
 	status.now = 1798750000;
-	status.profile = "Jogador 1";
+	status.profile = english ? "Player 1" : "Jogador 1";
 	status.heat = Heat{ 58.4f, 55.1f, 49 };
 	status.memory_total = 512u << 20;
 	status.memory_used = 214u << 20;
@@ -197,9 +205,9 @@ int main(int argc, char **argv)
 	};
 	UpdateStatus shown_update;
 	const auto shot = [&](const char *name, size_t games, size_t apps, std::initializer_list<uint16_t> presses, int width, Theme theme = {}, Settings settings = {}) {
-		if (argc > 2 && std::none_of(argv + 2, argv + argc, [&](const char *wanted) { return std::string_view(wanted) == name; }))
+		if (wanted_names != argv + argc && std::none_of(wanted_names, argv + argc, [&](const char *wanted) { return std::string_view(wanted) == name; }))
 			return;
-		Interface interface(theme, languages(), "pt-BR", settings);
+		Interface interface(theme, languages(), english ? "en" : "pt-BR", settings);
 		interface.set_drives(drives);
 		interface.set_library(make_library(games, apps));
 		interface.set_update(shown_update);
@@ -225,6 +233,22 @@ int main(int argc, char **argv)
 	theme.surface = 0x1E2A3A;
 	theme.corner_radius = 0;
 	shot("theme", 14, 3, {}, 1280, theme);
+	// The colors Settings offers, for the site's own picker: look-<accent>-<background>.
+	const uint32_t ACCENTS[] = { 0x4CCB6C, 0x5AA9FF, 0xFF9A4D, 0xFF86B0, 0xF2CF4A, 0xF3F5F4 };
+	const uint32_t GROUNDS[][3] = { { 0x151918, 0x151918, 0x222827 }, { 0x1A2A3F, 0x0C121B, 0x1C2736 },
+		{ 0x352139, 0x150F18, 0x2B2030 }, { 0x1B3A2B, 0x0C130F, 0x1B2822 } };
+	if (!folder.empty()) {
+		for (size_t i = 0; i < std::size(ACCENTS); i++) {
+			for (size_t j = 0; j < std::size(GROUNDS); j++) {
+				Theme look;
+				look.accent = ACCENTS[i];
+				look.background_top = GROUNDS[j][0];
+				look.background_bottom = GROUNDS[j][1];
+				look.surface = GROUNDS[j][2];
+				shot(("look-" + std::to_string(i) + "-" + std::to_string(j)).c_str(), 14, 3, {}, 1280, look);
+			}
+		}
+	}
 	shot("panel", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_START, BUTTON_DOWN, BUTTON_DOWN, BUTTON_RIGHT_SHOULDER }, 1280);
 	shot("details", 14, 3, { BUTTON_RIGHT, BUTTON_Y }, 1280);
 	shot("small", 40, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_DOWN }, 1280, {}, { .size = CoverSize::Small });

@@ -1,112 +1,106 @@
 # Xtreme360
 
-Launcher livre para Xbox 360 com RGH ou JTAG: simples, rápido e personalizável.
+[Português](README.pt-BR.md) · **[Website](https://msntsroot.github.io/xtreme360/)**
 
-![Tela de início do Xtreme360](docs/screens/home.png)
+A free, open source launcher for Xbox 360 consoles with RGH or JTAG: simple, fast and yours to customize.
 
-**Em beta.** Testado em um só console, então pode ter erros.
+![Xtreme360's home screen](docs/screens/home.png)
 
-- **[Baixar](https://github.com/msntsroot/xtreme360/releases)**
-- **[Guia de instalação](docs/instalar.md)**, com pendrive ou com o Aurora
+**In beta.** It has been tested on a single console, so expect bugs.
 
-## O que já funciona
+- **[Download](https://github.com/msntsroot/xtreme360/releases)**
+- **[Installation guide](docs/install.md)**, with a USB drive or with Aurora
 
-- Jogos em pasta, GOD e XBLA, homebrews e emuladores, em capas, mosaico, vitrine ou lista
-- Capa e fundo de cada jogo, baixados pelo launcher ou escolhidos por você
-- Copiar, mover, renomear e excluir entre HD, memória interna e USB, com as pastas do sistema protegidas
-- Servidor FTP, desligado por padrão
-- Atualização pelo próprio launcher, com assinatura conferida (a partir da 0.0.2)
-- Pesquisa em jogos, apps e opções
-- Cores, cantos, sombra e fundo ajustáveis, em um arquivo de tema que dá para compartilhar
-- Temperaturas, memória e espaço, com aviso se a memória interna estiver com defeito
-- Avatar do perfil, que entra sozinho ao ligar
-- Português e inglês
-- Full HD, de verdade, a 60 quadros por segundo
+## What works today
 
-## O que falta para a v1
+- Extracted, GOD and XBLA games, homebrew and emulators, as covers, a mosaic, a showcase or a list
+- A cover and a background for each game, downloaded by the launcher or chosen by you
+- Copy, move, rename and delete between the hard drive, the internal memory and USB, with system folders protected
+- An FTP server, off by default
+- Updates from the launcher itself, with their signature checked (from 0.0.2 on)
+- Search through games, apps and options
+- Accent, corners, shadow and background to choose, in a theme file you can share
+- Temperatures, memory and free space, with a warning if the internal memory is failing
+- Your profile's avatar, signed in when the console turns on
+- English and Brazilian Portuguese
+- Real Full HD, at 60 frames per second
 
-- Controles Xbox One/Series, GameSir e genéricos por USB, com detecção automática e mapeador
-- Tempo de jogo
+## What's left for v1
 
-## Telas
+- Xbox One/Series, GameSir and generic USB controllers, with automatic detection and a button mapper
+- Play time
 
-Desenhadas pelo próprio launcher, com jogos de demonstração.
+## Screens
+
+Drawn by the launcher itself, with demo games.
 
 | | |
 |---|---|
-| ![Início](docs/screens/home.png)<br>Início | ![Jogos, em capas](docs/screens/games.png)<br>Jogos, em capas |
-| ![Jogos, em mosaico](docs/screens/mosaic.png)<br>Jogos, em mosaico | ![Jogos, em vitrine](docs/screens/showcase.png)<br>Jogos, em vitrine |
-| ![Jogos, em lista](docs/screens/list.png)<br>Jogos, em lista | ![Opções de cada tela, no START](docs/screens/panel.png)<br>Opções de cada tela, no START |
-| ![Detalhes do jogo](docs/screens/details.png)<br>Detalhes do jogo | ![Excluir sempre pergunta antes](docs/screens/delete.png)<br>Excluir sempre pergunta antes |
-| ![Apps e emuladores](docs/screens/apps.png)<br>Apps e emuladores | ![Arquivos: copiar do pendrive](docs/screens/files.png)<br>Arquivos: copiar do pendrive |
-| ![Arquivos: o que ocupa o HD](docs/screens/files-hdd.png)<br>Arquivos: o que ocupa o HD | ![Arquivos: dois painéis](docs/screens/folders.png)<br>Arquivos: dois painéis |
-| ![Arquivos: copiar, mover, renomear](docs/screens/file-actions.png)<br>Arquivos: copiar, mover, renomear | ![Teclado na tela](docs/screens/rename.png)<br>Teclado na tela |
-| ![Teste do controle](docs/screens/pad-test.png)<br>Teste do controle | ![Aparência](docs/screens/look.png)<br>Aparência |
-| ![Cor própria](docs/screens/picker.png)<br>Cor própria | ![Um tema feito nela](docs/screens/theme.png)<br>Um tema feito nela |
-| ![Idioma, muda na hora](docs/screens/language.png)<br>Idioma, muda na hora | ![Rede e FTP](docs/screens/network.png)<br>Rede e FTP |
-| ![Atualização](docs/screens/update.png)<br>Atualização | ![Formato não aceito](docs/screens/files-unreadable.png)<br>Pendrive que o Xbox não lê |
-| ![Sistema](docs/screens/system.png)<br>Sistema | ![Aviso de memória com defeito](docs/screens/system-bad.png)<br>Aviso de memória com defeito |
-| ![Pesquisa em tudo](docs/screens/search-typed.png)<br>Pesquisa em tudo | ![Menu, no BACK](docs/screens/menu.png)<br>Menu, no BACK |
+| ![Home](docs/screens/home.png)<br>Home | ![Games, as covers](docs/screens/games.png)<br>Games, as covers |
+| ![Games, as a mosaic](docs/screens/mosaic.png)<br>Games, as a mosaic | ![Games, as a showcase](docs/screens/showcase.png)<br>Games, as a showcase |
+| ![Games, as a list](docs/screens/list.png)<br>Games, as a list | ![Each screen's options, on START](docs/screens/panel.png)<br>Each screen's options, on START |
+| ![A game's details](docs/screens/details.png)<br>A game's details | ![Deleting always asks first](docs/screens/delete.png)<br>Deleting always asks first |
+| ![Apps and emulators](docs/screens/apps.png)<br>Apps and emulators | ![Files: copying from a USB drive](docs/screens/files.png)<br>Files: copying from a USB drive |
+| ![Files: what takes up the hard drive](docs/screens/files-hdd.png)<br>Files: what takes up the hard drive | ![Files: two panes](docs/screens/folders.png)<br>Files: two panes |
+| ![Files: copy, move, rename](docs/screens/file-actions.png)<br>Files: copy, move, rename | ![On-screen keyboard](docs/screens/rename.png)<br>On-screen keyboard |
+| ![Controller test](docs/screens/pad-test.png)<br>Controller test | ![Look](docs/screens/look.png)<br>Look |
+| ![A color of your own](docs/screens/picker.png)<br>A color of your own | ![A theme made with it](docs/screens/theme.png)<br>A theme made with it |
+| ![Language, changed on the spot](docs/screens/language.png)<br>Language, changed on the spot | ![Network and FTP](docs/screens/network.png)<br>Network and FTP |
+| ![Update](docs/screens/update.png)<br>Update | ![Format not supported](docs/screens/files-unreadable.png)<br>A USB drive the Xbox can't read |
+| ![System](docs/screens/system.png)<br>System | ![Failing memory warning](docs/screens/system-bad.png)<br>Failing memory warning |
+| ![Search everything](docs/screens/search-typed.png)<br>Search everything | ![Menu, on BACK](docs/screens/menu.png)<br>Menu, on BACK |
 
-## Compilar
+## Building
 
-Precisa de Linux, Git e Podman (ou Docker).
+You need Linux, Git and Podman (or Docker).
 
 ```bash
 git clone --recurse-submodules https://github.com/msntsroot/xtreme360.git
 cd xtreme360
-tools/test.sh            # testes no PC, só precisa de cmake e g++
-tools/build.sh           # gera os .xex em build-xbox/
+tools/test.sh            # tests on the PC, only needs cmake and g++
+tools/build.sh           # makes the .xex files in build-xbox/
 ```
 
-Na primeira vez, `tools/build.sh` compila o compilador do [xsdk](https://github.com/xenosworks/xsdk). Demora, usa
-cerca de 7 GB durante o processo e guarda o resultado em `~/.cache/xtreme360`.
+The first time, `tools/build.sh` builds [xsdk](https://github.com/xenosworks/xsdk)'s compiler. It takes a while, uses
+about 7 GB along the way and keeps the result in `~/.cache/xtreme360`.
 
-O projeto não usa nem aceita material do kit de desenvolvimento da Microsoft (XDK).
+The project neither uses nor accepts material from Microsoft's development kit (XDK).
 
-## Traduzir
+## Translating
 
-Cada idioma é um arquivo em [`lang/`](lang). Para adicionar um:
+Each language is a file in [`lang/`](lang). To add one:
 
-1. Copie `lang/en.json` para o código do idioma, como `lang/es.json`.
-2. Traduza só o texto à direita dos dois-pontos. Em `language_name`, escreva o nome do idioma nele mesmo.
-3. Mantenha `{0}` e `{1}`: o launcher troca cada um por um número ou nome, e eles podem mudar de lugar na frase.
-4. Abra um pull request. Um teste confere o arquivo sozinho.
+1. Copy `lang/en.json` to the language's code, such as `lang/es.json`.
+2. Translate only the text to the right of the colon. In `language_name`, write the language's name in the language itself.
+3. Keep `{0}` and `{1}`: the launcher replaces each with a number or a name, and they can move within the sentence.
+4. Open a pull request. A test checks the file by itself.
 
-Não precisa programar nem compilar. Texto que faltar aparece em inglês.
+There's nothing to program or build. Missing texts show in English.
 
-## Contribuir
+## Contributing
 
-Commits e pull requests em inglês, no padrão [Conventional Commits](https://www.conventionalcommits.org), como
+Commits and pull requests in English, following [Conventional Commits](https://www.conventionalcommits.org), such as
 `feat(core): sort games by play time`.
 
-## Pastas
+## Folders
 
-| Pasta | O que tem |
+| Folder | What's in it |
 |---|---|
-| `src/core` | Leitura de jogos, biblioteca e temas; compila e é testado no PC |
-| `src/ui` | As telas; desenham no console e no PC |
-| `src/services` | Servidor FTP |
-| `src/app` | O launcher no console |
-| `src/probe` | App que confere no console o que o launcher precisa |
-| `lang` | Um arquivo por idioma |
-| `plugin` | Plugin que continua ativo durante os jogos |
-| `tests` | Testes do `core` |
-| `tools` | Scripts de compilação, teste e pacote |
-| `keys` | Chave pública que confere as atualizações |
-| `docs` | Guias de instalação e imagens das telas |
+| `src/core` | Reading games, the library and themes; builds and is tested on the PC |
+| `src/ui` | The screens; they draw on the console and on the PC |
+| `src/services` | Network services: FTP, updates and covers |
+| `src/app` | The launcher on the console |
+| `src/probe` | An app that checks on the console what the launcher needs |
+| `lang` | One file per language |
+| `plugin` | A plugin that stays active while games run |
+| `tests` | The tests, on the PC |
+| `tools` | Scripts to build, test, package and draw the screens |
+| `keys` | The public key that checks updates |
+| `docs` | Installation guides and pictures of the screens |
+| `site` | The website, in Vue, published on GitHub Pages |
 
-## Licença
+## License
 
-GPL-3.0. Os componentes de terceiros estão em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+GPL-3.0. Third-party components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Projeto independente, sem vínculo com a Microsoft. Xbox é marca registrada da Microsoft.
-
----
-
-**English:** a free, open source launcher for RGH/JTAG Xbox 360 consoles, built with the open xsdk toolchain. It's in beta,
-tested on a single console: [download](https://github.com/msntsroot/xtreme360/releases),
-[installation guide](docs/install.md).
-
-**Translating:** copy `lang/en.json` to your language's code, such as `lang/es.json`, translate the text on the right,
-keep `{0}` and `{1}`, and open a pull request. A test checks the file; missing texts show in English.
+An independent project, not affiliated with Microsoft. Xbox is a registered trademark of Microsoft.
