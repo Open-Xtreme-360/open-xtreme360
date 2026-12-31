@@ -5,6 +5,7 @@
 #include <fstream>
 #include <vector>
 
+#include "core/language.h"
 #include "core/library.h"
 #include "core/package.h"
 #include "core/theme.h"
@@ -168,12 +169,51 @@ static void test_theme()
 	CHECK(text_color_on(0x000000) == 0xFFFFFF && text_color_on(0x264A94) == 0xFFFFFF);
 }
 
-int main()
+static std::string read_text_file(const fs::path &path)
+{
+	std::ifstream file(path, std::ios::binary);
+	return { std::istreambuf_iterator<char>(file), {} };
+}
+
+static void test_language()
+{
+	const Language english = parse_language(R"({"a":"Free: {0}","b":"{1} of {0}","n":5,"empty":""})");
+	const Language other = parse_language(R"({"a":"Livre: {0}"})");
+	const Texts texts(english, other);
+	CHECK(texts.get("a", { "3 GB" }) == "Livre: 3 GB");
+	CHECK(texts.get("b", { "x", "{0}" }) == "{0} of x");
+	CHECK(texts.get("b", { "x" }) == "{1} of x");
+	CHECK(texts.get("missing") == "missing" && texts.get("n") == "n" && texts.get("empty") == "empty");
+	CHECK(parse_language("").empty() && parse_language("[]").empty() && parse_language("{").empty());
+}
+
+// Every file in lang/, so a translation is checked by its pull request. A missing text shows in English, so it's only
+// counted; what's wrong fails.
+static void test_language_files(const fs::path &folder)
+{
+	const Language english = parse_language(read_text_file(folder / "en.json"));
+	CHECK(!english.empty());
+	for (const fs::directory_entry &entry : fs::directory_iterator(folder)) {
+		if (entry.path().extension() != ".json")
+			continue;
+		const Language language = parse_language(read_text_file(entry.path()));
+		const std::vector<std::string> problems = check_language(english, language);
+		for (const std::string &problem : problems)
+			printf("%s: %s\n", entry.path().filename().c_str(), problem.c_str());
+		CHECK(problems.empty());
+		printf("%s: %zu of %zu texts\n", entry.path().filename().c_str(), language.size(), english.size());
+	}
+}
+
+int main(int argc, char **argv)
 {
 	test_xex();
 	test_package();
 	test_library();
 	test_theme();
+	test_language();
+	if (argc > 1)
+		test_language_files(argv[1]);
 	printf(failures ? "%d checks failed\n" : "all checks passed\n", failures);
 	return failures ? 1 : 0;
 }
