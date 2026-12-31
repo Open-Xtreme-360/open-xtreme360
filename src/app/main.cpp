@@ -11,6 +11,7 @@
 #include <string>
 #include <thread>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 #include "core/file.h"
@@ -140,6 +141,8 @@ private:
 	XsdkTexture avatar_picture_ = {};
 	std::thread avatar_thread_;
 	std::atomic<bool> avatar_loaded_ = false;
+	XsdkAvatar *new_avatar_ = nullptr; // the loading thread's until avatar_loaded_
+	bool avatar_wanted_ = true;
 	uint32_t width_ = 0, height_ = 0;
 	bool internal_memory_ = false;
 	bool bad_memory_ = false;
@@ -278,12 +281,14 @@ void Launcher::log_stall(uint32_t frame, uint32_t waited_ms)
 	log(text);
 }
 
-// Logs the Xbox menu, or a dialog of the console's, opening and closing.
+// The Xbox menu, or a dialog of the console's, opening and closing, and profiles signing in and out.
 void Launcher::watch_menu(uint32_t frame)
 {
-	constexpr uint32_t XN_SYS_UI = 9;
+	constexpr uint32_t XN_SYS_UI = 9, XN_SYS_SIGNIN_CHANGED = 10;
 	uint32_t id = 0, open = 0;
 	while (system_events_ && XNotifyGetNext(system_events_, 0, &id, &open)) {
+		if (id == XN_SYS_SIGNIN_CHANGED)
+			avatar_wanted_ = true;
 		if (id != XN_SYS_UI)
 			continue;
 		menu_open_ = open;
@@ -364,10 +369,10 @@ void Launcher::load_avatar()
 	const Clock::time_point began = Clock::now();
 	int result = XSDK_AVATAR_ERROR_NOT_FOUND;
 	for (uint32_t user = 0; user < CONTROLLERS && result != XSDK_AVATAR_OK; user++)
-		result = xsdk_avatar_load_profile(&avatar_, user);
+		result = xsdk_avatar_load_profile(&new_avatar_, user);
 	xsdk_log_write("avatar: result %d in %.0f ms", result, static_cast<double>(milliseconds_since(began)));
 	if (result != XSDK_AVATAR_OK)
-		avatar_ = nullptr;
+		new_avatar_ = nullptr;
 	avatar_loaded_ = true;
 }
 
@@ -376,9 +381,19 @@ void Launcher::take_avatar()
 {
 	avatar_thread_.join();
 	xtreme360_avatar_load_end();
-	if (!avatar_
-		|| !NT_SUCCESS(xsdk_texture_create(&avatar_picture_, XSDK_FORMAT_A8R8G8B8, AVATAR_SIZE, AVATAR_SIZE, 1, true))) {
-		avatar_ = nullptr;
+	if (avatar_) {
+		// The last frames may still be drawing it.
+		(void)xsdk_gpu_wait(xsdk_gpu_fence(), BEGIN_TIMEOUT_MS);
+		xsdk_avatar_close(avatar_);
+	}
+	avatar_ = std::exchange(new_avatar_, nullptr);
+	status_.has_avatar = false;
+	if (!avatar_)
+		return;
+	if (!avatar_picture_.address
+		&& !NT_SUCCESS(xsdk_texture_create(&avatar_picture_, XSDK_FORMAT_A8R8G8B8, AVATAR_SIZE, AVATAR_SIZE, 1, true))) {
+		avatar_picture_ = {};
+		xsdk_avatar_close(std::exchange(avatar_, nullptr));
 		return;
 	}
 	(void)xsdk_avatar_play(avatar_, XSDK_AVATAR_ANIMATION_WAVE, XSDK_AVATAR_ONCE);
@@ -487,7 +502,8 @@ bool Launcher::run()
 		const float gpu_ms = frame < CLOCKED ? 0
 			: static_cast<float>(xsdk_gpu_clock_value(words + XSDK_GPU_CLOCK_WORDS) - xsdk_gpu_clock_value(words)) / GPU_CLOCKS_PER_MS;
 		xsdk_gpu_write_clock(xsdk_gpu_address(words), true);
-		if (frame == 0) {
+		if (avatar_wanted_ && !avatar_thread_.joinable()) {
+			avatar_wanted_ = false;
 			xtreme360_avatar_load_begin();
 			avatar_thread_ = std::thread([this] { load_avatar(); });
 		}
