@@ -20,7 +20,7 @@ add_subdirectory(third_party/mbedtls-xenon mbedtls EXCLUDE_FROM_ALL)
 
 add_library(core STATIC src/core/cover.cpp src/core/file.cpp src/core/files.cpp src/core/language.cpp src/core/library.cpp src/core/library_worker.cpp
 	src/core/navigation.cpp src/core/package.cpp src/core/playtime.cpp src/core/saved_library.cpp src/core/search.cpp src/core/settings.cpp src/core/storage_check.cpp
-	src/core/text.cpp src/core/theme.cpp
+	src/core/text.cpp src/core/theme.cpp src/pad/models.cpp
 	src/core/xex.cpp src/services/ftp.cpp src/services/http.cpp src/services/updater.cpp)
 target_include_directories(core PUBLIC src)
 find_package(Threads REQUIRED)

@@ -299,17 +299,16 @@ void leave_to_firmware(Firmware action)
 
 std::string launch_original_menu() { return launch_xex("\\Device\\Flash\\dash.xex"); }
 
-std::optional<PadIdentity> identify_pad(uint32_t user)
+std::optional<uint32_t> identify_pad(uint32_t user)
 {
 	using GetCapabilities = uint32_t (*)(uint32_t one, uint32_t user, uint32_t flags, void *capabilities);
 	static const auto get = find_export<GetCapabilities>("xam.xex", ORDINAL_INPUT_CAPABILITIES_EX);
-	// More room than the 32 bytes it's known to fill, in case.
+	// XINPUT_CAPABILITIES_EX, with room for more than is known to be filled.
+	constexpr size_t MODEL = 5;
 	uint32_t words[32] = {};
 	if (!get || get(1, user, 0, words) != ERROR_SUCCESS)
 		return std::nullopt;
-	PadIdentity identity;
-	std::copy_n(words, std::size(identity.words), identity.words);
-	return identity;
+	return words[MODEL];
 }
 
 std::optional<Memory> read_memory()

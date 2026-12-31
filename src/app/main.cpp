@@ -28,6 +28,7 @@
 #include "core/storage_check.h"
 #include "imgui.h"
 #include "imgui_impl_xsdk.h"
+#include "pad/models.h"
 #include "platform/xbox/avatar_shim.h"
 #include "platform/xbox/console.h"
 #include "platform/xbox/https.h"
@@ -199,7 +200,7 @@ private:
 	void refresh_status();
 	void refresh_profile();
 	void sign_in_last();
-	void log_pads(uint32_t came);
+	void name_pad(uint32_t user);
 	void start_resident();
 	void watch_resident();
 	void set_other_pads();
@@ -255,6 +256,8 @@ private:
 	std::string profile_id_;
 	XtremepadLink *resident_ = nullptr; // the plugin's memory, once it's loaded
 	uint32_t pads_were_ = 0; // a bit for each player with a controller
+	std::string pad_names_[CONTROLLERS];
+	uint32_t last_pad_ = 0; // the player who pressed something last, whose controller shows first
 	bool resident_marked_ = false;
 	bool resident_answered_ = false;
 	uint32_t resident_beats_ = 0, offers_seen_ = 0;
@@ -400,20 +403,13 @@ void Launcher::start_ftp()
 	ftp_ = std::make_shared<x360::FtpServer>(std::move(settings));
 }
 
-void Launcher::log_pads(uint32_t came)
+void Launcher::name_pad(uint32_t user)
 {
-	for (uint32_t i = 0; i < CONTROLLERS; i++) {
-		const auto identity = came & 1u << i ? identify_pad(i) : std::nullopt;
-		if (!identity)
-			continue;
-		std::string text = "controller " + std::to_string(i + 1) + ":";
-		char word[12];
-		for (const uint32_t value : identity->words) {
-			snprintf(word, sizeof word, " %08X", static_cast<unsigned>(value));
-			text += word;
-		}
-		log(text);
-	}
+	const uint32_t model = identify_pad(user).value_or(0);
+	pad_names_[user] = x360::pad_name(model);
+	char text[96];
+	snprintf(text, sizeof text, "controller %u: %08X, %s", static_cast<unsigned>(user + 1), static_cast<unsigned>(model), pad_names_[user].c_str());
+	log(text);
 }
 
 uint16_t Launcher::read_pads()
@@ -428,17 +424,18 @@ uint16_t Launcher::read_pads()
 			continue;
 		here |= 1u << i;
 		const auto &now = input.gamepad;
-		status_.pads.push_back({ "Xbox 360", now.buttons, now.left_trigger, now.right_trigger, now.thumb_lx, now.thumb_ly, now.thumb_rx, now.thumb_ry });
+		if (!(pads_were_ & 1u << i))
+			name_pad(i);
+		if (now.buttons)
+			last_pad_ = i;
+		status_.pads.insert(i == last_pad_ ? status_.pads.begin() : status_.pads.end(), { pad_names_[i], now.buttons, now.left_trigger, now.right_trigger, now.thumb_lx, now.thumb_ly, now.thumb_rx, now.thumb_ry });
 		pad.buttons |= now.buttons;
 		pad.left_x = larger(now.thumb_lx, pad.left_x);
 		pad.left_y = larger(now.thumb_ly, pad.left_y);
 		pad.right_x = larger(now.thumb_rx, pad.right_x);
 		pad.right_y = larger(now.thumb_ry, pad.right_y);
 	}
-	if (here != pads_were_) {
-		log_pads(here & ~pads_were_);
-		pads_were_ = here;
-	}
+	pads_were_ = here;
 	uint16_t pressed = navigation_.update(pad, static_cast<uint32_t>(
 		std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count()));
 #ifdef XTREME360_DEV

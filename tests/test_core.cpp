@@ -27,6 +27,7 @@
 #include "core/navigation.h"
 #include "core/package.h"
 #include "core/playtime.h"
+#include "pad/models.h"
 #include "core/saved_library.h"
 #include "core/search.h"
 #include "core/settings.h"
@@ -835,6 +836,13 @@ struct TestKey {
 	}
 };
 
+static void test_pad_names()
+{
+	CHECK(pad_name(0x35371093) == "GameSir Tegenaria Lite / T3 Lite" && pad_name(0x3537ABCD) == "GameSir");
+	CHECK(pad_name(0x045E028E) == "Xbox 360" && pad_name(0x045E0000) == "Xbox 360" && pad_name(0x045E0B12) == "Xbox Series X|S");
+	CHECK(pad_name(0) == "USB" && pad_name(0xFFFFFFFF) == "USB");
+}
+
 static void test_playtime()
 {
 	const auto played = parse_played("4210\nhdd:/Games/Left 4 Dead/default.xex\n");
@@ -950,6 +958,7 @@ int main(int argc, char **argv)
 	test_library_worker();
 	test_bad_memory();
 	test_navigation();
+	test_pad_names();
 	test_playtime();
 	test_updater();
 	test_best_cover();
