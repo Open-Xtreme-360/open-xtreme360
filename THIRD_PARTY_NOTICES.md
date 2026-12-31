@@ -11,6 +11,7 @@
 | [Red Hat Display and Red Hat Text](https://github.com/RedHatOfficial/RedHatFont) | `assets/fonts` | OFL-1.1 (`assets/fonts/OFL.txt`) |
 | [cJSON](https://github.com/DaveGamble/cJSON) 1.7.19 | `third_party/cjson` | MIT |
 | [stb_image](https://github.com/nothings/stb) 2.30 | `third_party/stb` | MIT or public domain |
+| [Vue](https://github.com/vuejs/core) 3 | the website only, installed from npm (`site/package.json`) | MIT |
 
 Each component keeps its own license text in its folder; cJSON's is at the top of its source files and stb_image's at the end.
 
