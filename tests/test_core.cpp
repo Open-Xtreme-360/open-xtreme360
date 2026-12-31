@@ -127,6 +127,20 @@ static void test_library()
 	write(root / "Games/ultra/default.xex", make_xex(5));
 	write(root / "Games/Broken/default.xex", Buffer(10));
 	fs::create_directories(root / "Games/Empty");
+	write(root / "Apps/Player/Player.XEX", make_xex(6));
+	write(root / "Apps/Player/readme.txt", Buffer(5));
+	write(root / "Apps/Emulator/Emulator-v0.32/default.xex", make_xex(7));
+	write(root / "Apps/Discs/Disc 1/default.xex", make_xex(8));
+	write(root / "Apps/Discs/Disc 2/default.xex", make_xex(8));
+	write(root / "Apps/Unclear/a.xex", make_xex(9));
+	write(root / "Apps/Unclear/b.xex", make_xex(9));
+	const auto apps = scan_library({ { (root / "Apps").string() }, {} });
+	CHECK(apps.size() == 4);
+	if (apps.size() == 4) {
+		CHECK(apps[0].name == "Discs, Disc 1" && apps[1].name == "Discs, Disc 2");
+		CHECK(apps[2].name == "Emulator" && apps[2].path.ends_with("Emulator-v0.32/default.xex"));
+		CHECK(apps[3].name == "Player" && apps[3].path.ends_with("Player.XEX") && apps[3].title_id == 6);
+	}
 	const fs::path content = root / "Content/0000000000000000";
 	write(content / "00000001/00007000/ABCD", make_package(0x7000, 1, u"alpha"));
 	write(content / "00000001/00007000/ABCD.data/Data0000", Buffer(64));

@@ -14,7 +14,7 @@ struct Game {
 	uint8_t disc = 0;
 	uint8_t disc_count = 0;
 	std::string name; // UTF-8
-	std::string path; // the default.xex, or the package
+	std::string path; // the .xex, or the package
 	uint64_t size_bytes = 0;   // 0 is unknown, as a folder's is until it's measured
 	int64_t last_played = 0;   // seconds since 1970; 0 is never
 	uint32_t play_minutes = 0; // 0 is never
@@ -22,7 +22,7 @@ struct Game {
 };
 
 struct LibraryRoots {
-	std::vector<std::string> folders;  // each holds one folder per game, with its default.xex
+	std::vector<std::string> folders;  // each holds one folder per game or app
 	std::vector<std::string> contents; // each is a Content folder's 0000000000000000
 };
 

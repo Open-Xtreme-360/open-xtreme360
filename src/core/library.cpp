@@ -48,31 +48,6 @@ Bytes read_start(const std::string &path, std::vector<uint8_t> &buffer, size_t b
 	return Bytes(buffer).first(fread(buffer.data(), 1, bytes, file.get()));
 }
 
-void scan_folders(const std::string &root, std::vector<uint8_t> &buffer, std::vector<Game> &games)
-{
-	for (const std::string &name : list(root, true)) {
-		const std::string path = root + "/" + name + "/default.xex";
-		if (const auto xex = read_xex_identity(read_start(path, buffer, XEX_HEADER_BYTES)))
-			games.push_back(Game{ GameKind::Folder, xex->title_id, xex->disc, xex->disc_count, name, path, {} });
-	}
-}
-
-void scan_packages(const std::string &title_folder, const char *type, GameKind kind, std::vector<uint8_t> &buffer,
-	std::vector<Game> &games)
-{
-	const std::string folder = title_folder + "/" + type;
-	for (const std::string &file : list(folder, false)) {
-		const std::string path = folder + "/" + file;
-		const auto package = read_package(read_start(path, buffer, PACKAGE_HEADER_BYTES));
-		if (!package)
-			continue;
-		const std::string &name = package->name.empty() ? package->title_name : package->name;
-		Game game{ kind, package->title_id, package->disc, package->disc_count, name.empty() ? file : name, path, {} };
-		game.size_bytes = package->size_bytes;
-		games.push_back(std::move(game));
-	}
-}
-
 // The name in lower case and without Latin accents, so that "Última" sorts under U.
 std::string sort_key(const std::string &name)
 {
@@ -90,6 +65,75 @@ std::string sort_key(const std::string &name)
 		}
 	}
 	return key;
+}
+
+// The folder's default.xex, or its only .xex, as some apps name theirs. Empty if there's neither.
+std::string find_xex(const std::string &folder)
+{
+	std::vector<std::string> found;
+	for (const std::string &file : list(folder, false)) {
+		const std::string key = sort_key(file);
+		if (key == "default.xex")
+			return folder + "/" + file;
+		if (key.ends_with(".xex"))
+			found.push_back(folder + "/" + file);
+	}
+	return found.size() == 1 ? found[0] : std::string();
+}
+
+bool add_folder(const std::string &folder, const std::string &name, std::vector<uint8_t> &buffer, std::vector<Game> &games)
+{
+	const std::string path = find_xex(folder);
+	if (path.empty())
+		return false;
+	const auto xex = read_xex_identity(read_start(path, buffer, XEX_HEADER_BYTES));
+	if (!xex)
+		return false;
+	Game game;
+	game.title_id = xex->title_id;
+	game.disc = xex->disc;
+	game.disc_count = xex->disc_count;
+	game.name = name;
+	game.path = path;
+	games.push_back(std::move(game));
+	return true;
+}
+
+// Each folder of root is a game. One without a .xex of its own may keep the game a folder further down, or its discs.
+void scan_folders(const std::string &root, std::vector<uint8_t> &buffer, std::vector<Game> &games)
+{
+	for (const std::string &name : list(root, true)) {
+		const std::string folder = root + "/" + name;
+		if (add_folder(folder, name, buffer, games))
+			continue;
+		const size_t first = games.size();
+		for (const std::string &inner : list(folder, true))
+			add_folder(folder + "/" + inner, name + ", " + inner, buffer, games);
+		if (games.size() == first + 1)
+			games[first].name = name;
+	}
+}
+
+void scan_packages(const std::string &title_folder, const char *type, GameKind kind, std::vector<uint8_t> &buffer,
+	std::vector<Game> &games)
+{
+	const std::string folder = title_folder + "/" + type;
+	for (const std::string &file : list(folder, false)) {
+		const std::string path = folder + "/" + file;
+		const auto package = read_package(read_start(path, buffer, PACKAGE_HEADER_BYTES));
+		if (!package)
+			continue;
+		const std::string &name = package->name.empty() ? package->title_name : package->name;
+		Game game;
+		game.kind = kind;
+		game.title_id = package->title_id;
+		game.disc = package->disc;
+		game.disc_count = package->disc_count;
+		game.name = name.empty() ? file : name;
+		game.path = path;
+		game.size_bytes = package->size_bytes;
+		games.push_back(std::move(game));
+	}
 }
 
 int compare_names(const Game &a, const Game &b)
