@@ -140,6 +140,43 @@ static void test_library()
 	fs::remove_all(root);
 }
 
+static std::string order_of(std::vector<Game> games, SortOrder order, bool reversed)
+{
+	sort_games(games, order, reversed);
+	std::string names;
+	for (const Game &game : games)
+		names += game.name;
+	return names;
+}
+
+static void test_sort()
+{
+	std::vector<Game> games(4);
+	const char *const names[] = { "b", "A", "d", "C" };
+	const char *const categories[] = { "Race", "", "action", "Race" };
+	for (size_t i = 0; i < 4; i++) {
+		games[i].name = names[i];
+		games[i].category = categories[i];
+	}
+	games[0].last_played = 100;
+	games[2].last_played = 200;
+	games[1].times_played = 7;
+	games[3].times_played = 7;
+	games[0].size_bytes = 5'000'000'000;
+	games[3].size_bytes = 1;
+	CHECK(order_of(games, SortOrder::Name, false) == "AbCd" && order_of(games, SortOrder::Name, true) == "dCbA");
+	CHECK(order_of(games, SortOrder::Recent, false) == "dbAC" && order_of(games, SortOrder::Recent, true) == "bdAC");
+	CHECK(order_of(games, SortOrder::Category, false) == "dbCA" && order_of(games, SortOrder::Category, true) == "bCdA");
+	CHECK(order_of(games, SortOrder::MostPlayed, false) == "ACbd");
+	CHECK(order_of(games, SortOrder::Size, false) == "bCAd" && order_of(games, SortOrder::Size, true) == "CbAd");
+	games.resize(3);
+	games[0].name = "Zebra";
+	games[1].name = "Última";
+	games[2].name = "ultra";
+	CHECK(order_of(games, SortOrder::Name, false) == "ÚltimaultraZebra");
+	CHECK(next_order(SortOrder::Recent, -1) == SortOrder::Size && next_order(SortOrder::Size, 1) == SortOrder::Recent);
+}
+
 static void test_theme()
 {
 	Theme theme;
@@ -170,6 +207,7 @@ int main()
 	test_xex();
 	test_package();
 	test_library();
+	test_sort();
 	test_theme();
 	printf(failures ? "%d checks failed\n" : "all checks passed\n", failures);
 	return failures ? 1 : 0;
