@@ -92,7 +92,7 @@ std::atomic<bool> want_shot = false;
 std::atomic<int64_t> last_upload = 0; // seconds since 1970, 0 once its games were looked for
 #ifdef XTREME360_DEV
 x360::Mailbox<std::vector<uint16_t>> remote_presses;
-x360::Mailbox<std::string> remote_play; // part of a game's path
+x360::Mailbox<std::string> remote_play; // part of a game's path, or a plug-in's id
 #endif
 std::atomic<int> want_check = 0; // 1 for the internal memory, 2 for the hard drive
 
@@ -1101,6 +1101,8 @@ bool Launcher::run()
 				last = Clock::now();
 				continue;
 			}
+			open_plugin(*wanted);
+			last = Clock::now();
 		}
 #endif
 		answer(request);
