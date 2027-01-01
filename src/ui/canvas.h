@@ -17,6 +17,8 @@ class Canvas {
 public:
 	// Loads the fonts into the current ImGui context, once.
 	static void load_fonts();
+	// Draws some more of the letters that the other screens need, so that opening one isn't late. True once all are.
+	static bool warm_up(float width);
 
 	explicit Canvas(float width);
 

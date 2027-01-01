@@ -2,7 +2,10 @@
 #include "ui/canvas.h"
 
 #include <algorithm>
+#include <cfloat>
+#include <chrono>
 #include <cmath>
+#include <iterator>
 #include <span>
 #include <string>
 
@@ -15,6 +18,7 @@ namespace {
 constexpr float LINE_OF_EM = 1.323f;
 constexpr float PI = 3.14159265f;
 constexpr char ELLIPSIS[] = "…";
+constexpr float MEASURED = 32;
 
 ImFont *fonts[4];
 
@@ -29,6 +33,9 @@ ImU32 rgba(uint32_t color, float alpha)
 
 void Canvas::load_fonts()
 {
+	// Room for all that warm_up() draws: growing later takes longer than a frame.
+	ImGui::GetIO().Fonts->TexMinWidth = 2048;
+	ImGui::GetIO().Fonts->TexMinHeight = 1024;
 	const std::string_view files[] = { assets::display_extra_bold(), assets::display_bold(), assets::text_regular(),
 		assets::text_semi_bold() };
 	for (int i = 0; i < 4; i++) {
@@ -37,6 +44,27 @@ void Canvas::load_fonts()
 		fonts[i] = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<char *>(files[i].data()),
 			static_cast<int>(files[i].size()), 0.0f, &config);
 	}
+}
+
+bool Canvas::warm_up(float width)
+{
+	using Clock = std::chrono::steady_clock;
+	constexpr std::chrono::microseconds A_FRAME(1000);
+	constexpr struct {
+		Font font;
+		float size;
+	} USED[] = { { Font::Text, 20 }, { Font::Text, 18 }, { Font::TextSemiBold, 20 }, { Font::DisplayExtraBold, 30 }, { Font::Text, 19 }, { Font::Text, 17 },
+		{ Font::TextSemiBold, 18 }, { Font::DisplayBold, 24 }, { Font::Text, 16 }, { Font::DisplayBold, 22 }, { Font::TextSemiBold, 21 },
+		{ Font::DisplayBold, 26 }, { Font::DisplayBold, 25 }, { Font::DisplayBold, 20 }, { Font::TextSemiBold, 19 }, { Font::TextSemiBold, 16 },
+		{ Font::Text, 25 }, { Font::DisplayExtraBold, 28 } };
+	constexpr char16_t LETTERS[] = u"eaoirsntdlucmpgvhfbzqjxkwyãáçéêíóõúâàôEAOIRSNTDLUCMPGVHFBZQJXKWY0123456789.,:;!?/-()%&+'\"…ÁÇÉÊÍÓÕÚÂÀÔ";
+	constexpr size_t COUNT = std::size(LETTERS) - 1;
+	static size_t done = 0;
+	for (const auto until = Clock::now() + A_FRAME; done < std::size(USED) * COUNT && Clock::now() < until; done++) {
+		const auto &[font, size] = USED[done / COUNT];
+		(void)font_of(font)->GetFontBaked(size * LINE_OF_EM * width / 1280.0f)->FindGlyph(LETTERS[done % COUNT]);
+	}
+	return done == std::size(USED) * COUNT;
 }
 
 Canvas::Canvas(float width) : list_(ImGui::GetBackgroundDrawList()), scale_(width / 1280.0f) {}
@@ -242,7 +270,10 @@ void Canvas::star(float x, float y, float radius, uint32_t color)
 
 float Canvas::text_width(Font font, float size, std::string_view text)
 {
-	return font_of(font)->CalcTextSizeA(size * LINE_OF_EM, FLT_MAX, 0, text.data(), text.data() + text.size()).x;
+	// Always at one size, whose letters are only measured and never drawn.
+	ImFont *const measured = font_of(font);
+	measured->GetFontBaked(MEASURED)->LoadNoRenderOnLayout = true;
+	return measured->CalcTextSizeA(MEASURED, FLT_MAX, 0, text.data(), text.data() + text.size()).x * size * LINE_OF_EM / MEASURED;
 }
 
 float Canvas::text(Font font, float size, float x, float y, uint32_t color, std::string_view text, Align align, float max_width)
@@ -252,7 +283,7 @@ float Canvas::text(Font font, float size, float x, float y, uint32_t color, std:
 	if (max_width > 0 && width > max_width) {
 		const char *end = text.data();
 		const float room = std::max(1.0f, max_width - text_width(font, size, ELLIPSIS));
-		(void)font_of(font)->CalcTextSizeA(size * LINE_OF_EM, room, 0, text.data(), text.data() + text.size(), &end);
+		(void)font_of(font)->CalcTextSizeA(MEASURED, room * MEASURED / (size * LINE_OF_EM), 0, text.data(), text.data() + text.size(), &end);
 		shortened.assign(text.data(), end);
 		while (shortened.ends_with(' '))
 			shortened.pop_back();

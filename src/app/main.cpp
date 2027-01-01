@@ -138,16 +138,21 @@ struct FrameTimes {
 		XsdkPresentStats shown;
 		xsdk_present_stats(&shown);
 		const uint32_t late = shown.missed - missed;
+		const auto memory = read_memory();
 		char text[160];
-		snprintf(text, sizeof text, "frames: CPU %.2f ms (worst %.2f), GPU %.2f ms (worst %.2f), %u late in %u",
+		snprintf(text, sizeof text, "frames: CPU %.2f ms (worst %.2f), GPU %.2f ms (worst %.2f), %u late in %u, %u MB in use",
 			static_cast<double>(cpu_total / static_cast<float>(frames)), static_cast<double>(cpu_worst),
 			static_cast<double>(gpu_total / static_cast<float>(std::max(gpu_frames, 1u))), static_cast<double>(gpu_worst),
-			static_cast<unsigned>(late), static_cast<unsigned>(frames));
+			static_cast<unsigned>(late), static_cast<unsigned>(frames), static_cast<unsigned>(memory ? memory->used >> 20 : 0));
 		const uint32_t count = reports + 1;
 		*this = {};
 		reports = count;
 		missed = shown.missed;
+#ifdef XTREME360_DEV
+		return text;
+#else
 		return count <= 3 || late ? text : "";
+#endif
 	}
 };
 
@@ -1200,6 +1205,7 @@ bool Launcher::run()
 		ImGui_ImplXsdk_NewFrame(width_, height_);
 		ImGui::NewFrame();
 		interface_.draw(status_, static_cast<float>(width_), seconds);
+		(void)x360::Canvas::warm_up(static_cast<float>(width_));
 		ImGui::Render();
 		// Only color, which is all that fits at 1920x1080, and all that the screen needs.
 		xsdk_gpu_set_resolve_clears(true, false);
