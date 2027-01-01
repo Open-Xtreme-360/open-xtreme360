@@ -519,7 +519,6 @@ private:
 	std::vector<ThemeFile> themes_ = own_themes(); // and the user's
 	size_t theme_at_ = 0; // the last is to save this one
 	float look_scroll_ = 0;
-	bool themes_asked_ = false;
 	std::optional<Theme> look_before_; // the one confirmed, while another is shown
 	size_t general_line_ = 0;
 	size_t news_line_ = 0; // the section at the top

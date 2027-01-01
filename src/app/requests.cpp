@@ -28,7 +28,6 @@ namespace x360 {
 
 constexpr int LEAVING_FRAMES = 30; // for the answer to get to who asked
 constexpr size_t LIST_BYTES_MAX = 16 * 1024 * 1024;
-constexpr char THEMES_FOLDER[] = "game:/themes";
 constexpr char NETWORK_FOLDER[] = "game:/network", NETWORK_NAME[] = "\\network\\"; // what's kept of the games played over it
 
 // Does what the screens ask for, except starting a game.

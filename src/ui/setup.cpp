@@ -12,8 +12,6 @@
 namespace x360 {
 void Interface::update_setup(uint16_t pressed, Request &request)
 {
-	if (section_ == Look && !themes_asked_)
-		themes_asked_ = request.list_themes = true;
 	if (!inside_) {
 		if (pressed & BUTTON_B)
 			return go_to(Home);

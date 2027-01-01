@@ -48,7 +48,7 @@ inline float milliseconds_since(Clock::time_point start)
 constexpr char OWN_FOLDER[] = "game:/";
 constexpr char SETTINGS_FILE[] = "game:/settings.json";
 constexpr char COVERS_FOLDER[] = "game:/covers";
-constexpr char THEME_FILE[] = "game:/theme.json";
+constexpr char THEME_FILE[] = "game:/theme.json", THEMES_FOLDER[] = "game:/themes";
 constexpr char PLAYED_FILE[] = "game:/playing.txt", PLAYED_NAME[] = "\\playing.txt";
 constexpr char PLUGINS_NAME[] = "\\plugins\\";
 constexpr char CONTROLLERS_PLUGIN[] = "controllers"; // whose driver's controllers the launcher maps

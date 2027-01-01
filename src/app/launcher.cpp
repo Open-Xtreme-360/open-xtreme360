@@ -121,10 +121,12 @@ void Launcher::save_settings()
 	worker_->save_text(SETTINGS_FILE, write_settings(interface_.settings()), [](const std::string &text) { return write_settings(parse_settings(text)); });
 }
 
-// Brings back what's the user's in the plug-ins, if it's gone, and takes a snapshot of everything if it's time.
+// Brings back what's the user's in the plug-ins, if it's gone, and takes a snapshot of everything if it's time. And finds the
+// user's themes, as an assistant may ask for one before the screen does.
 void Launcher::look_after_kept_files()
 {
 	worker_->post([brought = brought_] {
+		brought->themes.put(read_themes(THEMES_FOLDER));
 		const std::string backup = std::string(OWN_FOLDER) + BACKUP_FOLDER;
 		// In a snapshot they're called browser.user-favorites.txt.
 		constexpr char USERS[] = "user-";
