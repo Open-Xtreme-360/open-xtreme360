@@ -30,6 +30,9 @@ struct RomSystem {
 	std::string program;                 // the .xex that plays them
 };
 
+// A game's file and those it names, as a CD's .cue names its tracks and an .m3u its discs, all in the same folder.
+std::vector<std::string> rom_files(const std::string &path);
+
 struct LibraryRoots {
 	std::vector<std::string> folders;  // each holds one folder per game or app
 	std::vector<std::string> contents; // each is a Content folder's 0000000000000000

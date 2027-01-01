@@ -192,24 +192,40 @@ int compare(const Row &x, const Row &y, SortOrder order, bool reversed)
 	return 0;
 }
 
-// The file's name without its extension and the (USA) and [!] that collections put after it.
+// The file's name without its extension and the (USA) and [!] that collections put after it, but for a disc's number.
 std::string rom_name(const std::string &file)
 {
-	std::string name = file.substr(0, file.rfind('.'));
+	std::string name = file.substr(0, file.rfind('.')), disc;
+	if (const size_t at = fold_text(name).find("(disc "); at != std::string::npos && at > 0) {
+		if (const size_t end = name.find(')', at); end != std::string::npos)
+			disc = " " + name.substr(at, end + 1 - at);
+	}
 	for (const char open : { '(', '[' }) {
 		if (const size_t at = name.find(open); at != std::string::npos && at > 0)
 			name.resize(at);
 	}
 	while (name.ends_with(' '))
 		name.pop_back();
-	return name.empty() ? file : name;
+	return name.empty() ? file : name + disc;
 }
 
 void scan_roms(const std::string &folder, int levels, const std::vector<RomSystem> &systems, const std::atomic<bool> *stop, std::vector<Game> &games)
 {
-	for (const std::string &file : list(folder, false)) {
+	const std::vector<std::string> files = list(folder, false);
+	// What another file names is part of that game.
+	std::vector<std::string> parts;
+	for (const std::string &file : files) {
+		const std::string name = fold_text(file);
+		if (stopped(stop) || !(name.ends_with(".m3u") || name.ends_with(".cue")))
+			continue;
+		for (const std::string &path : rom_files(folder + "/" + file)) {
+			if (path != folder + "/" + file)
+				parts.push_back(fold_text(path.substr(folder.size() + 1)));
+		}
+	}
+	for (const std::string &file : files) {
 		const size_t dot = file.rfind('.');
-		if (stopped(stop) || dot == std::string::npos)
+		if (stopped(stop) || dot == std::string::npos || std::find(parts.begin(), parts.end(), fold_text(file)) != parts.end())
 			continue;
 		const std::string extension = fold_text(file.substr(dot + 1));
 		const auto system = std::find_if(systems.begin(), systems.end(), [&](const RomSystem &one) {
@@ -223,7 +239,10 @@ void scan_roms(const std::string &folder, int levels, const std::vector<RomSyste
 		game.name = rom_name(file);
 		game.path = folder + "/" + file;
 		game.system = system->name;
-		game.size_bytes = static_cast<uint64_t>(info.st_size);
+		for (const std::string &path : rom_files(game.path)) {
+			if (stat(path.c_str(), &info) == 0)
+				game.size_bytes += static_cast<uint64_t>(info.st_size);
+		}
 		games.push_back(std::move(game));
 	}
 	for (const std::string &inner : levels ? list(folder, true) : std::vector<std::string>()) {
@@ -233,6 +252,41 @@ void scan_roms(const std::string &folder, int levels, const std::vector<RomSyste
 }
 
 } // namespace
+
+std::vector<std::string> rom_files(const std::string &path)
+{
+	std::vector<std::string> files = { path };
+	// An .m3u's own .cue files are read too; they name no lists.
+	for (size_t i = 0; i < files.size() && files.size() < 200; i++) {
+		const std::string name = fold_text(files[i]);
+		const bool list = name.ends_with(".m3u"), sheet = name.ends_with(".cue");
+		FILE *const file = (list && i == 0) || sheet ? fopen(files[i].c_str(), "rb") : nullptr;
+		if (!file)
+			continue;
+		char text[16 * 1024];
+		const std::string_view all(text, fread(text, 1, sizeof text, file));
+		fclose(file);
+		for (size_t at = 0; at < all.size();) {
+			const size_t end = std::min(all.find_first_of("\r\n", at), all.size());
+			std::string_view line = all.substr(at, end - at);
+			at = end + 1;
+			if (sheet) {
+				const size_t open = line.find('"'), close = line.rfind('"');
+				const size_t word = line.find_first_not_of(" \t");
+				if (word == std::string_view::npos || !fold_text(std::string(line.substr(word))).starts_with("file ") || close == open)
+					continue;
+				line = line.substr(open + 1, close - open - 1);
+			}
+			// Only files beside it: nothing it names may reach another folder.
+			if (line.empty() || line.starts_with('#') || line.find_first_of("/\\:") != std::string_view::npos || line == "..")
+				continue;
+			const std::string found = path.substr(0, path.find_last_of('/') + 1) + std::string(line);
+			if (std::find(files.begin(), files.end(), found) == files.end())
+				files.push_back(found);
+		}
+	}
+	return files;
+}
 
 void sort_games(std::vector<Game> &games, SortOrder order, bool reversed, bool favorites_first)
 {

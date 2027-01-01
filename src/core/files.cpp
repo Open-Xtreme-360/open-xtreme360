@@ -160,8 +160,14 @@ std::vector<FileItem> game_files(const Game &game)
 	if (game.kind == GameKind::Folder)
 		return { { parent_of(game.path), "" } };
 	std::vector<FileItem> items = { { game.path, "" } };
-	if (game.kind == GameKind::Rom)
+	if (game.kind == GameKind::Rom) {
+		for (const std::string &path : rom_files(game.path)) {
+			struct stat info;
+			if (path != game.path && stat(path.c_str(), &info) == 0)
+				items.push_back({ path, "" });
+		}
 		return items;
+	}
 	if (is_folder(game.path + ".data"))
 		items.push_back({ game.path + ".data", "" });
 	return items;
@@ -175,7 +181,13 @@ std::vector<FileItem> game_items(const Game &game, const std::string &hard_drive
 		return items;
 	}
 	if (game.kind == GameKind::Rom) {
-		items[0].to = join_path(join_path(join_path(hard_drive, "Roms"), game.system), name_of(items[0].from));
+		// A game of many files keeps them in a folder of its own. The one that opens it goes last.
+		std::string folder = join_path(join_path(hard_drive, "Roms"), game.system);
+		if (items.size() > 1)
+			folder = join_path(folder, name_of(game.path).substr(0, name_of(game.path).rfind('.')));
+		for (FileItem &item : items)
+			item.to = join_path(folder, name_of(item.from));
+		std::reverse(items.begin(), items.end());
 		return items;
 	}
 	char title[9];

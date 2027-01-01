@@ -990,6 +990,23 @@ static void test_roms()
 	const auto back = parse_library(write_library(saved)).games;
 	CHECK(back.size() == 4 && back[1].system == "Game Boy" && back[1].kind == GameKind::Rom);
 	CHECK(games.size() == 4 && game_files(games[1]).size() == 1 && game_items(games[1], "hdd:/", false)[0].to == "hdd:/Roms/Game Boy/City.gbc");
+
+	// A CD is one game, whatever its files.
+	const fs::path discs = root / "PS1" / "Long";
+	fs::create_directories(discs);
+	std::ofstream(discs / "Long.m3u") << "#EXTM3U\r\nLong (Disc 1).cue\r\nLong (Disc 2).cue\r\n../../NES/Nova (World) [!].NES\r\n";
+	for (const char *const disc : { "1", "2" }) {
+		const std::string name = std::string("Long (Disc ") + disc + ")";
+		std::ofstream(discs / (name + ".cue")) << "  file \"" << name << ".bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n";
+		std::ofstream(discs / (name + ".bin")) << "disc";
+	}
+	std::ofstream(root / "PS1" / "Alone (USA) (Disc 1).cue") << "FILE \"gone.bin\" BINARY\n";
+	roots.systems = { { "PS1", { "m3u", "cue" }, "ps1.xex" } };
+	const auto cds = scan_library(roots);
+	CHECK(cds.size() == 2 && cds[0].name == "Alone (Disc 1)" && cds[1].name == "Long" && cds[1].size_bytes > 100);
+	const auto files = cds.size() == 2 ? game_items(cds[1], "hdd:/", false) : std::vector<FileItem>();
+	CHECK(files.size() == 5 && files.back().to == "hdd:/Roms/PS1/Long/Long.m3u" && files[0].to == "hdd:/Roms/PS1/Long/Long (Disc 2).bin");
+	CHECK(cds.size() == 2 && game_files(cds[0]).size() == 1);
 	fs::remove_all(root);
 }
 
