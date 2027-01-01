@@ -39,6 +39,7 @@
 #include "core/search.h"
 #include "core/settings.h"
 #include "core/shelf.h"
+#include "core/speed_history.h"
 #include "core/storage_check.h"
 #include "core/theme.h"
 #include "core/xex.h"
@@ -1107,6 +1108,27 @@ void test_game_servers()
 	CHECK(parse_settings(R"({"servers":["", 5, "ftp://x/", "good"]})").servers == std::vector<std::string>{ "http://good/" });
 }
 
+static void test_speed_history()
+{
+	CHECK(covers_json({}) == "[]");
+	const std::string told = covers_json({ { "https://example.com/{id}.png", CoversState::Works }, { "https://a:secret@example.com/\"x/", CoversState::Silent } });
+	CHECK(told.starts_with(R"([{"address":")") && told.contains(R"("state":"works"},{"address":")") && told.contains(R"(\"x)") && !told.contains("secret") && told.ends_with(R"("state":"no_answer"}])"));
+	SpeedHistory speeds;
+	CHECK(!speeds.now() && !speeds.average() && !speeds.highest());
+	for (uint32_t i = 1; i <= 200; i++) {
+		for (int frame = 0; frame < 4; frame++)
+			speeds.follow(i * 10, i * 1000, 0.25f);
+	}
+	CHECK(speeds.size() == SpeedHistory::SECONDS && speeds.now() == 200'000 && speeds.ago(119) == 81'000 && speeds.peak() == 200'000 && speeds.average() == 193'000);
+	// Nothing came, though it still tells the last speed. The time that's left goes by those that had some.
+	speeds.follow(2000, 200'000, 1);
+	CHECK(!speeds.now() && speeds.ago(1) == 200'000 && speeds.average() == 193'500);
+	speeds.follow(2000, 0, 30); // a frame that took long is one
+	CHECK(speeds.ago(2) == 200'000 && speeds.part() < 1);
+	speeds.clear();
+	CHECK(!speeds.size() && !speeds.peak());
+}
+
 static void test_shelf()
 {
 	const auto index = std::make_shared<ServerIndex>();
@@ -1981,6 +2003,7 @@ int main(int argc, char **argv)
 	test_plugin_format();
 	test_plugin_store();
 	test_game_server();
+	test_speed_history();
 	test_shelf();
 	test_game_servers();
 	test_downloads();

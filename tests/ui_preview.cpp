@@ -275,6 +275,18 @@ int main(int argc, char **argv)
 		interface.set_downloads(downloads);
 		interface.set_controllers(driven);
 		Picture picture{ width, width * 9 / 16 };
+		// Some time of it, for its graph.
+		if (std::string_view(name).starts_with("transfers") && !downloads.empty()) {
+			std::vector<Download> now = downloads;
+			for (int i = 0; i < 130; i++) {
+				const float wave = 1 + 0.35f * std::sin(static_cast<float>(i) * 0.31f) + 0.2f * std::sin(static_cast<float>(i) * 1.7f);
+				now[0].speed = i > 60 && i < 66 ? 0 : static_cast<uint32_t>(8'000'000 * wave);
+				now[0].done = downloads[0].done - static_cast<uint64_t>(130 - i) * 1'000'000;
+				interface.set_downloads(now);
+				frame(interface, status, picture, 1, false);
+			}
+			interface.set_downloads(downloads);
+		}
 		for (const uint16_t press : presses) {
 			answer(interface, interface.update(press));
 			frame(interface, status, picture, 0.5f, false);
@@ -423,6 +435,8 @@ int main(int argc, char **argv)
 	shot("games-bar", 4, 3, { RB, BUTTON_UP }, 1280, {}, settings_with_servers);
 	shot("games-offer", 4, 3, { RB, RIGHT, RIGHT, RIGHT, RIGHT, BUTTON_Y }, 1280, {}, settings_with_servers);
 	shot("games-coming", 4, 3, { RB, BUTTON_LEFT, BUTTON_LEFT, A }, 1280, {}, settings_with_servers);
+	shot("transfers", 4, 3, { RB, BUTTON_RIGHT_THUMB }, 1280, {}, settings_with_servers);
+	shot("transfers-cancel", 4, 3, { RB, BUTTON_RIGHT_THUMB, DOWN, BUTTON_X }, 1280, {}, settings_with_servers);
 	shot("games-servers-options", 4, 3, { RB, BUTTON_START }, 1280, {}, settings_with_servers);
 	Settings others = settings_with_servers;
 	others.layout = Layout::List;
@@ -615,12 +629,45 @@ int main(int argc, char **argv)
 	keyboard.step(BUTTON_DOWN);
 	CHECK(keyboard.at < Keyboard::COLUMNS && move_along(0, 3, BUTTON_UP) == 2 && move_along(2, 3, BUTTON_DOWN) == 0 && move_along(5, 0, BUTTON_DOWN) == 0);
 
+	// An assistant adds an address, puts one right, and never has the same twice.
+	{
+		Interface some({}, languages(), "en", { .covers = { "https://name:word@example.com/a/" } });
+		const auto covers = [&](const char *address, const char *instead_of) {
+			const bool saved = some.add_covers(address, instead_of).save_settings;
+			std::string all = saved ? "" : "no ";
+			for (const std::string &one : some.settings().covers)
+				all += one + " ";
+			return all;
+		};
+		CHECK(covers("example.com/{id}.png", "") == "https://name:word@example.com/a/ https://example.com/{id}.png ");
+		CHECK(covers("https://example.com/b/", "https://example.com/c/").starts_with("no "));
+		CHECK(covers("https://example.com/b/", shown_url("https://name:word@example.com/a/").c_str()) == "https://example.com/b/ https://example.com/{id}.png ");
+		CHECK(covers("https://example.com/b/", "https://example.com/{id}.png") == "https://example.com/b/ " && covers("https://example.com/b/", "") == "https://example.com/b/ ");
+	}
+
+	// RS opens the downloads, A stops the one chosen and X asks before it goes.
+	{
+		Interface some({}, languages(), "en", {});
+		CHECK(some.update(BUTTON_RIGHT_THUMB).pause_download.empty() && !some.b_closes());
+		make_downloads();
+		some.set_servers(servers, shelf);
+		some.set_downloads(downloads);
+		(void)some.update(BUTTON_RIGHT_THUMB);
+		CHECK(some.b_closes() && some.update(A).pause_download == downloads[0].game.id);
+		(void)some.update(DOWN);
+		CHECK(some.update(A).resume_download == downloads[1].game.id && some.update(BUTTON_X).remove_download.empty());
+		(void)some.update(RIGHT);
+		CHECK(some.update(A).remove_download == downloads[1].game.id);
+		(void)some.update(BUTTON_B);
+		CHECK(!some.b_closes());
+	}
+
 	std::mt19937 random(360);
 	Picture picture{ 1280, 720 };
 	Interface interface({}, languages(), "pt-BR", {});
 	interface.set_drives(drives);
 	const uint16_t BUTTONS[] = { BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT, BUTTON_A, BUTTON_B, BUTTON_LEFT_SHOULDER,
-		BUTTON_RIGHT_SHOULDER, BUTTON_START, BUTTON_Y, BUTTON_X, BUTTON_BACK, BUTTON_LEFT_THUMB };
+		BUTTON_RIGHT_SHOULDER, BUTTON_START, BUTTON_Y, BUTTON_X, BUTTON_BACK, BUTTON_LEFT_THUMB, BUTTON_RIGHT_THUMB };
 	std::optional<FileProgress> progress;
 	size_t jobs = 0;
 	size_t started = 0, changes = 0, asked = 0;

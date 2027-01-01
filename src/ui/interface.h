@@ -18,6 +18,7 @@
 #include "core/library.h"
 #include "core/search.h"
 #include "core/settings.h"
+#include "core/speed_history.h"
 #include "core/theme.h"
 #include "services/downloads.h"
 #include "pad/mapping.h"
@@ -130,6 +131,9 @@ public:
 	void set_plugins(const std::vector<Plugin> &installed, const std::vector<Plugin> &available);
 	void set_plugin_status(const PluginStatus &status);
 	void set_servers(std::vector<GameServer> servers, std::shared_ptr<const Shelf> shelf);
+	CoversState covers_state(const std::string &address) const;
+	// From an assistant. instead_of is one that's there, as it's shown, or nothing.
+	Request add_covers(const std::string &address, const std::string &instead_of);
 	void set_covers_state(const std::string &address, CoversState state) { covers_states_[address] = state; }
 	// The controllers plug-in's driver, or null while it isn't loaded.
 	void set_controllers(ControllersLink *link);
@@ -263,7 +267,6 @@ private:
 	void ask(std::string title, std::string text, std::string yes, std::function<void(Request &)> run);
 	void ask_name(std::string title, std::string text, std::function<void(Request &, const std::string &)> run);
 	void choose_covers(Request &request, size_t selected = 0);
-	CoversState covers_state(const std::string &address) const;
 	static uint32_t state_color(CoversState state);
 	void draw_state(Canvas &canvas, float x, float y, CoversState state) const;
 	void ask_address(std::string title, std::function<void(Request &, const std::string &)> run, std::string now = {}, std::string example = {}, std::string start = {});
@@ -399,6 +402,16 @@ private:
 	void draw_search_bar(Canvas &canvas, const Box &box, float end) const;
 	void load_ahead(size_t from, size_t to);
 	static int rank(GameServer::State state);
+
+	// transfers.cpp
+	const Download *main_download() const;
+	void follow_speed(float seconds);
+	void update_transfers(uint16_t pressed, Request &request);
+	std::string left_text(const Download &download) const;
+	void draw_speeds(Canvas &canvas, const Box &box, float seconds);
+	void draw_transfers(Canvas &canvas, float seconds);
+
+	// servers.cpp, of the servers themselves
 	static CoversState state_of(GameServer::State state);
 	const GameServer *server_at(const std::string &url) const;
 	void add_server();
@@ -486,6 +499,11 @@ private:
 	std::vector<Download> downloads_;
 	std::shared_ptr<const Shelf> shelf_ = make_shelf({});
 	std::vector<Game> coming_; // what's being brought
+	bool transfers_open_ = false;
+	float transfers_shown_ = 0; // from 0, away, to 1
+	size_t transfer_ = 0;
+	SpeedHistory speeds_;
+	float speed_scale_ = 0; // what the graph's top stands for
 	std::map<std::string, float, std::less<>> filled_; // how much of each one's cover has its colors, by ID
 	size_t ahead_ = 0; // the next cover to ask for before it's in sight
 	float sheen_ = 0; // where the light that goes down them is, from 0 to 1

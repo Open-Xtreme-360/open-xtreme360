@@ -206,6 +206,26 @@ void Interface::ask_covers(size_t at)
 	}, another ? "" : settings_.covers[at], texts_.get("covers_example"), "https://");
 }
 
+Request Interface::add_covers(const std::string &address, const std::string &instead_of)
+{
+	Request request;
+	std::vector<std::string> &covers = settings_.covers;
+	const std::string url = covers_url(address);
+	const auto old = std::find_if(covers.begin(), covers.end(), [&](const std::string &one) { return !instead_of.empty() && (one == instead_of || shown_url(one) == instead_of); });
+	if (url.empty() || (old == covers.end() && !instead_of.empty()))
+		return request;
+	const bool there = std::find(covers.begin(), covers.end(), url) != covers.end();
+	if (old != covers.end() && *old != url && there)
+		covers.erase(old);
+	else if (old != covers.end())
+		*old = url;
+	else if (!there && covers.size() < COVERS_ADDRESSES_MAX)
+		covers.push_back(url);
+	covers_states_.erase(url);
+	request.save_settings = request.look_for_covers = true;
+	return request;
+}
+
 CoversState Interface::covers_state(const std::string &address) const
 {
 	const auto known = covers_states_.find(address);

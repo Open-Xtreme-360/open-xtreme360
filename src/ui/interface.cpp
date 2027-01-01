@@ -40,7 +40,7 @@ Interface::Interface(Theme theme, std::vector<LanguageFile> languages, std::stri
 	texts_ = Texts(languages_[0].texts, languages_[language_line_].texts);
 }
 
-bool Interface::covered() const { return panel_open_ || sheet_.open || dialog_ || name_ || picker_; }
+bool Interface::covered() const { return transfers_open_ || panel_open_ || sheet_.open || dialog_ || name_ || picker_; }
 
 void Interface::go_to(Tab tab)
 {
@@ -123,6 +123,11 @@ Request Interface::update(uint16_t pressed)
 		update_picker(pressed, request);
 	} else if (panel_open_) {
 		update_panel(pressed, request);
+	} else if (transfers_open_) {
+		update_transfers(pressed, request);
+	} else if (pressed & BUTTON_RIGHT_THUMB && !coming_.empty()) {
+		transfers_open_ = true;
+		transfer_ = 0;
 	} else if (pressed & BUTTON_BACK) {
 		open_menu();
 	} else if (!details_.empty()) {
@@ -255,11 +260,15 @@ void Interface::draw(const Status &status, float width, float seconds)
 	frame_++;
 	seconds_ = seconds;
 	follow_downloads(seconds);
+	follow_speed(seconds);
+	approach(transfers_shown_, transfers_open_ ? 1 : 0, seconds, 0.004f);
 	follow_mapping(status, seconds);
 	canvas.gradient({ 0, 0, 1280, 720 }, theme_.background_top, theme_.background_bottom);
 	const Game *const details = find(details_);
 	const int mark = canvas.mark();
-	if (details) {
+	if (transfers_shown_ >= 1) {
+		// It covers them whole.
+	} else if (details) {
 		draw_details(canvas, *details, status);
 	} else {
 		switch (tab_) {
@@ -272,6 +281,7 @@ void Interface::draw(const Status &status, float width, float seconds)
 		}
 	}
 	enter_screen(canvas, mark, seconds);
+	draw_transfers(canvas, seconds);
 	draw_bar(canvas, status);
 	// The menu would cover the hints.
 	const bool menu = sheet_.open && sheet_.shows_status && !dialog_;
@@ -360,7 +370,7 @@ void Interface::draw_bar(Canvas &canvas, const Status &status) const
 
 bool Interface::b_closes() const
 {
-	if (mapping_ || testing() || dialog_ || name_ || sheet_.open || picker_ || panel_open_ || !details_.empty())
+	if (transfers_open_ || mapping_ || testing() || dialog_ || name_ || sheet_.open || picker_ || panel_open_ || !details_.empty())
 		return true;
 	return tab_ != Home && !(tab_ == Files && settings_.files_by_folder && !panes_[side_].folder.empty());
 }
@@ -416,6 +426,14 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 	if (panel_open_) {
 		hint("LB RB", GRAY, "options_change");
 		hint("Y", YELLOW, "options_reset");
+		close("options_close");
+		return;
+	}
+	if (transfers_open_) {
+		if (const Download *const chosen = transfer_ < coming_.size() ? coming(coming_[transfer_]) : nullptr) {
+			hint("A", GREEN, chosen->state == Download::Paused || chosen->state == Download::Failed || chosen->state == Download::Retrying ? "download_resume" : "download_pause");
+			hint("X", BLUE, "download_cancel");
+		}
 		close("options_close");
 		return;
 	}
@@ -512,11 +530,15 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 		meter(canvas, { RIGHT - 118, MIDDLE - 4, 118, 8 }, share, theme_.accent);
 		return;
 	}
-	const auto running = std::find_if(downloads_.begin(), downloads_.end(), [](const Download &one) { return one.state == Download::Running; });
-	if (running != downloads_.end() && running->total && RIGHT - x > 200) {
-		const auto share = static_cast<float>(static_cast<double>(running->done) / static_cast<double>(running->total));
-		canvas.text(Font::Text, 16, RIGHT - 130, MIDDLE, DIM, texts_.get("download_short"), Align::Right, RIGHT - x - 130);
-		meter(canvas, { RIGHT - 118, MIDDLE - 4, 118, 8 }, share, theme_.accent);
+	// RS opens it.
+	if (const Download *const main = main_download(); main && RIGHT - x > 240) {
+		constexpr const char *WORDS[] = { "download_wait", "download_short", "download_network", "download_paused", "download_stopped" };
+		const float share = main->total ? static_cast<float>(static_cast<double>(main->done) / static_cast<double>(main->total)) : 0;
+		meter(canvas, { RIGHT - 90, MIDDLE - 4, 90, 8 }, share, main->state == Download::Running ? theme_.accent : DIM);
+		const float words = canvas.text(Font::Text, 16, RIGHT - 102, MIDDLE, main->state == Download::Failed ? STAR : DIM, texts_.get(WORDS[main->state]), Align::Right, 90);
+		const Box key = { RIGHT - 102 - words - 46, MIDDLE - 12, 36, 24 };
+		canvas.outline(key, KEY_EDGE, 8, 2);
+		canvas.text(Font::TextSemiBold, 13, key.x + key.w / 2, MIDDLE, DIM, "RS", Align::Center);
 		return;
 	}
 	// The console's memory, while there's nothing else to follow.

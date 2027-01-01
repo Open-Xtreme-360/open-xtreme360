@@ -57,6 +57,8 @@ void Launcher::start_ftp()
 			remote.photo = true;
 		} else if (command.starts_with("OPEN ") && remote.assistants) {
 			remote.open.put(std::string(command.substr(5)));
+		} else if (command.starts_with("COVERS ") && remote.assistants) {
+			remote.covers.put(std::string(command.substr(7)));
 		}
 #ifdef XTREME360_DEV
 		else if (command == "SHOT")

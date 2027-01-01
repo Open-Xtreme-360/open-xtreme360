@@ -397,11 +397,14 @@ void Launcher::refresh_status()
 	if (remote.assistants) {
 		const Heat heat = status_.heat.value_or(Heat{});
 		char text[256];
-		snprintf(text, sizeof text, R"({"version":"%s","clock":"%s","degrees":{"processor":%d,"graphics":%d,"memory":%d},"memory_mb":{"used":%u,"total":%u},"controllers":%u})",
+		snprintf(text, sizeof text, R"({"version":"%s","clock":"%s","degrees":{"processor":%d,"graphics":%d,"memory":%d},"memory_mb":{"used":%u,"total":%u},"controllers":%u,"covers":)",
 			XTREME360_VERSION, status_.clock.c_str(), static_cast<int>(heat.cpu), static_cast<int>(heat.gpu), static_cast<int>(heat.memory),
 			static_cast<unsigned>(status_.memory_used >> 20), static_cast<unsigned>(status_.memory_total >> 20), static_cast<unsigned>(status_.pads.size()));
+		std::vector<std::pair<std::string, CoversState>> covers;
+		for (const std::string &address : interface_.settings().covers)
+			covers.emplace_back(address, interface_.covers_state(address));
 		const std::lock_guard lock(remote.status_mutex);
-		remote.status = text;
+		remote.status = text + covers_json(covers) + "}";
 	}
 	status_.checking_memory = checker_ && checking_internal_;
 	if (!reading_ && (scanned_.empty() || now % READINGS_SECONDS == 0)) {
@@ -524,6 +527,10 @@ bool Launcher::run()
 			}
 		}
 		answer(request);
+		if (const auto wanted = remote.covers.take()) {
+			const size_t space = std::min(wanted->find(' '), wanted->size());
+			answer(interface_.add_covers(wanted->substr(0, space), wanted->substr(std::min(space + 1, wanted->size()))));
+		}
 		steps.mark("update");
 		if (request.play) {
 			const Game game = *request.play;

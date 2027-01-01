@@ -19,6 +19,7 @@ struct Remote {
 	std::atomic<bool> assistants = false;
 	std::atomic<bool> photo = false;
 	Mailbox<std::string> open; // a game's path
+	Mailbox<std::string> covers; // an address to add, and after a space the one it takes the place of
 	std::mutex status_mutex;
 	std::string status; // the console's, in JSON
 

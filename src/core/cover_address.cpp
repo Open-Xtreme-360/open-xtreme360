@@ -72,4 +72,21 @@ std::vector<std::string> cover_urls(const std::string &address, const Game &game
 	return { url };
 }
 
+std::string covers_json(const std::vector<std::pair<std::string, CoversState>> &addresses)
+{
+	constexpr const char *STATES[] = { "trying", "works", "no_covers", "no_answer" };
+	std::string json = "[";
+	for (const auto &[address, state] : addresses) {
+		json += json.size() > 1 ? ",{\"address\":\"" : "{\"address\":\"";
+		for (const char c : shown_url(address)) {
+			if (c == '"' || c == '\\')
+				json += '\\';
+			if (static_cast<unsigned char>(c) >= ' ')
+				json += c;
+		}
+		json += std::string("\",\"state\":\"") + STATES[static_cast<size_t>(state)] + "\"}";
+	}
+	return json + "]";
+}
+
 } // namespace x360
