@@ -30,7 +30,7 @@ add_subdirectory(third_party/mbedtls-xenon mbedtls EXCLUDE_FROM_ALL)
 target_compile_options(mbedcrypto PRIVATE ${fast})
 
 add_library(core STATIC src/core/aurora_art.cpp src/core/clock.cpp src/core/cover.cpp src/core/cover_address.cpp src/core/file.cpp src/core/files.cpp src/core/game_server.cpp src/core/kept_file.cpp src/core/language.cpp src/core/library.cpp src/core/library_worker.cpp
-	src/core/navigation.cpp src/core/package.cpp src/core/picture.cpp src/core/playtime.cpp src/core/plugin.cpp src/core/ready_picture.cpp src/core/saved_library.cpp src/core/search.cpp src/core/settings.cpp src/core/shelf.cpp src/core/storage_check.cpp
+	src/core/navigation.cpp src/core/network_list.cpp src/core/package.cpp src/core/picture.cpp src/core/playtime.cpp src/core/plugin.cpp src/core/ready_picture.cpp src/core/saved_library.cpp src/core/search.cpp src/core/settings.cpp src/core/shelf.cpp src/core/storage_check.cpp
 	src/core/text.cpp src/core/theme.cpp src/pad/mapping.cpp src/pad/models.cpp
 	src/core/speed_history.cpp src/core/xbe.cpp src/core/xex.cpp src/services/downloads.cpp src/services/ftp.cpp src/services/ftp_session.cpp src/services/game_servers.cpp src/services/internet_clock.cpp src/services/updater.cpp
 	src/services/plugin_store.cpp)
@@ -84,7 +84,8 @@ if(XSDK)
 	# The deepest any thread has gone is 25 KB (SITE MEMORY, in a test build). There are 8 of them or more.
 	xsdk_add_xex(xtreme360 TITLE_ID 0x58333630 NAME "Xtreme360" VERSION ${PROJECT_VERSION}.0 STACK_SIZE 0x20000)
 
-	add_executable(test_game tests/console/game.cpp)
+	add_executable(test_game tests/console/game.cpp src/ui/assets.S)
+	target_include_directories(test_game PRIVATE src)
 	target_link_libraries(test_game PRIVATE imgui)
 	target_compile_options(test_game PRIVATE ${warnings})
 	xsdk_add_xex(test_game TITLE_ID 0x58334754 NAME "Xtreme360 Teste" VERSION 0.0.1.0)
@@ -98,11 +99,17 @@ if(XSDK)
 	target_include_directories(xtremepad PRIVATE src)
 	target_compile_options(xtremepad PRIVATE ${warnings})
 	xsdk_add_plugin(xtremepad BASE 0x91440000)
-	# The launcher carries it, so that an update brings both.
+	# What plays games from a server, after the controllers plug-in's.
+	add_library(xtremenet OBJECT plugin/network.c plugin/network_reader.c)
+	target_include_directories(xtremenet PRIVATE src third_party/xsdk/plugins/exfat)
+	target_compile_options(xtremenet PRIVATE ${warnings} -O2)
+	xsdk_add_plugin(xtremenet BASE 0x91500000)
+	# The launcher carries them, so that an update brings all.
 	target_sources(xtreme360 PRIVATE src/platform/xbox/plugin.S)
-	set_source_files_properties(src/platform/xbox/plugin.S PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/xtremepad.xex"
+	set_source_files_properties(src/platform/xbox/plugin.S PROPERTIES
+		OBJECT_DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/xtremepad.xex;${CMAKE_CURRENT_BINARY_DIR}/xtremenet.xex"
 		COMPILE_OPTIONS "-Wa,-I,${CMAKE_CURRENT_BINARY_DIR}")
-	add_dependencies(xtreme360 xtremepad_xex)
+	add_dependencies(xtreme360 xtremepad_xex xtremenet_xex)
 else()
 	enable_testing()
 	add_executable(test_core tests/test_core.cpp)
@@ -124,5 +131,10 @@ else()
 	target_link_options(ftp_host PRIVATE -fsanitize=address,undefined)
 	find_package(Python3 REQUIRED COMPONENTS Interpreter)
 	add_test(NAME make_god COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_make_god.py")
+	add_executable(test_network tests/test_network.cpp plugin/network_reader.c)
+	target_link_libraries(test_network PRIVATE core)
+	target_compile_options(test_network PRIVATE ${warnings} -fsanitize=address,undefined)
+	target_link_options(test_network PRIVATE -fsanitize=address,undefined)
+	add_test(NAME network COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_network.py" $<TARGET_FILE:test_network>)
 	add_test(NAME ftp COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_ftp.py" $<TARGET_FILE:ftp_host>)
 endif()

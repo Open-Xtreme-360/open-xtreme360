@@ -507,6 +507,11 @@ bool Launcher::run()
 #ifdef XTREME360_DEV
 		if (const auto wanted = remote.play.take()) {
 			const auto found = std::find_if(library_.games.begin(), library_.games.end(), [&](const Game &game) { return game.path.contains(*wanted); });
+			// "net:" and part of a path, for one that's played from its server.
+			for (size_t i = 0; wanted->starts_with("net:") && shelf_ && i < shelf_->games.size(); i++) {
+				if (shelf_->source(i).path.contains(wanted->substr(4)) && !std::exchange(preparing_network_, true))
+					prepare_network(shelf_->url(i), shelf_->source(i));
+			}
 			if (found != library_.games.end()) {
 				const Game game = *found;
 				start(game);
@@ -527,6 +532,15 @@ bool Launcher::run()
 			}
 		}
 		answer(request);
+		if (const auto ready = brought_->network.take()) {
+			preparing_network_ = false;
+			if (!ready->second) {
+				start_network(ready->first);
+				last = Clock::now();
+				continue;
+			}
+			interface_.say(ready->second);
+		}
 		if (const auto wanted = remote.covers.take()) {
 			const size_t space = std::min(wanted->find(' '), wanted->size());
 			answer(interface_.add_covers(wanted->substr(0, space), wanted->substr(std::min(space + 1, wanted->size()))));

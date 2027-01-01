@@ -2,12 +2,16 @@
 // A game to test with: packed as Games on Demand by tools/make_god.py, it shows that the package mounted and started,
 // and whether the plugin still runs beside it. B, or 75 seconds, goes back to whoever launched it.
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <dirent.h>
 #include <string>
+#include <vector>
 
 #include "imgui.h"
 #include "imgui_impl_xsdk.h"
+#include "ui/assets.h"
 #include "xsdk/gpu.h"
 #include "xsdk/kernel.h"
 #include "xsdk/log.h"
@@ -61,6 +65,68 @@ uint16_t buttons()
 	return held;
 }
 
+float milliseconds()
+{
+	return std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// How the drive it was started from reads, if there's a speed.bin beside it, of 64 MB or more: each 64-bit number in it is
+// its own place. What a game does: a long read, then small ones here and there.
+bool measure_reads()
+{
+	FILE *const file = fopen("game:/speed.bin", "rb");
+	if (!file)
+		return false;
+	setvbuf(file, nullptr, _IONBF, 0);
+	constexpr size_t LONG = 256 * 1024, SHORT = 32 * 1024, LONG_TOTAL = 32 * 1024 * 1024;
+	std::vector<uint64_t> buffer(LONG / sizeof(uint64_t));
+	size_t wrong = 0;
+	const auto read = [&](size_t at, size_t bytes) {
+		const float start = milliseconds();
+		const bool good = fseek(file, static_cast<long>(at), SEEK_SET) == 0 && fread(buffer.data(), 1, bytes, file) == bytes;
+		const float took = milliseconds() - start;
+		for (size_t i = 0; i < bytes / sizeof(uint64_t); i++)
+			wrong += !good || buffer[i] != at + i * sizeof(uint64_t);
+		return took;
+	};
+	std::vector<float> times;
+	float total = 0;
+	const auto tell = [&](const char *what, size_t bytes) {
+		std::sort(times.begin(), times.end());
+		char line[200];
+		snprintf(line, sizeof line, "game: %s: %.2f MB/s; each read median %.1f ms, 9 in 10 within %.1f, longest %.1f; %zu wrong", what,
+			static_cast<float>(bytes) / 1000.0f / total, times[times.size() / 2], times[times.size() * 9 / 10], times.back(), wrong);
+		log_line("a", line);
+		times.clear();
+		total = 0;
+	};
+	for (size_t at = 0; at < LONG_TOTAL; at += LONG) {
+		times.push_back(read(at, LONG));
+		total += times.back();
+	}
+	tell("in a row", LONG_TOTAL);
+	constexpr size_t READS = 100;
+	uint32_t place = 360;
+	for (size_t i = 0; i < READS; i++) {
+		place = place * 1664525 + 1013904223;
+		times.push_back(read(place % (64 * 1024 * 1024 / SHORT - 1) * SHORT, SHORT));
+		total += times.back();
+	}
+	tell("here and there", READS * SHORT);
+	fclose(file);
+	std::string names;
+	if (DIR *const folder = opendir("game:/")) {
+		while (const dirent *const one = readdir(folder))
+			names += std::string(" ") + one->d_name;
+		closedir(folder);
+	}
+	FILE *const written = fopen("game:/written.txt", "wb");
+	log_line("a", "game: beside it:" + names + "; " + (written ? "it can be written" : "it can't be written"));
+	if (written)
+		fclose(written);
+	return true;
+}
+
 } // namespace
 
 int main()
@@ -86,6 +152,11 @@ int main()
 		return 1;
 	}
 
+	ImFontConfig font;
+	font.FontDataOwnedByAtlas = false;
+	ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<char *>(x360::assets::text_regular().data()), static_cast<int>(x360::assets::text_regular().size()), 0.0f, &font);
+	const uint32_t last_frame = measure_reads() ? 2 * 60 : LAST_FRAME;
+
 	const std::string plugin_before = last_line(PLUGIN_LOG_PATH);
 	std::string plugin = plugin_before;
 	bool plugin_alive = false;
@@ -93,7 +164,7 @@ int main()
 	uint16_t held = 0xFFFF;
 	for (uint32_t frame = 0;; frame++) {
 		const uint16_t now = buttons();
-		if (now & ~held & INPUT_GAMEPAD_B || frame == LAST_FRAME)
+		if (now & ~held & INPUT_GAMEPAD_B || frame == last_frame)
 			break;
 		held = now;
 		if (frame % LOG_FRAMES == LOG_FRAMES - 1) {

@@ -37,10 +37,26 @@ void GameServers::look(const std::vector<std::string> &urls)
 			servers.push_back({ url, GameServer::Looking, had == servers_.end() ? nullptr : had->index });
 		}
 		servers_ = std::move(servers);
-		next_.assign(servers_.size(), Clock::now());
+		looked_ = Clock::now();
+		next_.assign(servers_.size(), looked_);
 		stop_ = true;
 		shelf_old_ = true;
 		changes_++;
+	}
+	wake_.notify_one();
+}
+
+void GameServers::look_again()
+{
+	constexpr auto MOMENTS = std::chrono::seconds(15);
+	{
+		const std::lock_guard lock(mutex_);
+		const auto now = Clock::now();
+		if (now - looked_ < MOMENTS)
+			return;
+		looked_ = now;
+		for (Clock::time_point &next : next_)
+			next = std::min(next, now);
 	}
 	wake_.notify_one();
 }

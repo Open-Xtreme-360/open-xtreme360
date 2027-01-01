@@ -12,6 +12,7 @@
 #include <sys/statvfs.h>
 #include <utility>
 
+#include "play/network_link.h"
 #include "xsdk/kernel.h"
 #include "xsdk/log.h"
 #include "xsdk/xam.h"
@@ -199,6 +200,13 @@ std::string own_folder()
 	return slash == std::string::npos ? std::string() : image.substr(0, slash);
 }
 
+std::string network_path(const std::string &path)
+{
+	std::string device = std::string(XTREMENET_DEVICE) + "\\" + path;
+	std::replace(device.begin(), device.end(), '/', '\\');
+	return device;
+}
+
 std::string launch_xex(const std::string &path, bool return_here)
 {
 	const std::string back = return_here && ExLoadedImageName ? ExLoadedImageName : "";
@@ -226,7 +234,7 @@ std::string launch_package(const std::string &path, bool return_here)
 
 	const char *device = nullptr;
 	for (const auto &[drive, target] : { std::pair{ "hdd:/", "\\Device\\Harddisk0\\Partition1" }, { "usb:/", "\\Device\\Mass0" }, { "usb0:/", "\\Device\\Mass0" },
-			 { "usb1:/", "\\Device\\Mass1" }, { "usb2:/", "\\Device\\Mass2" } }) {
+			 { "usb1:/", "\\Device\\Mass1" }, { "usb2:/", "\\Device\\Mass2" }, { "net:/", XTREMENET_DEVICE } }) {
 		if (path.starts_with(drive))
 			device = target;
 	}

@@ -3,21 +3,24 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <string_view>
 #include <thread>
 
 #include "core/file.h"
 #include "platform/xbox/console.h"
+#include "play/network_link.h"
 #include "xsdk/kernel.h"
 #include "xsdk/log.h"
 
-extern "C" const char xtremepad_image[], xtremepad_image_end[];
+extern "C" const char xtremepad_image[], xtremepad_image_end[], xtremenet_image[], xtremenet_image_end[];
 
 namespace {
 
 constexpr char MODULE[] = "xtremepad.xex";
 constexpr char FILE_NAME[] = "game:/xtremepad.xex";
+constexpr char NETWORK_MODULE[] = "xtremenet.xex", NETWORK_FILE[] = "game:/xtremenet.xex", NETWORK_LIST[] = "game:/network.list";
 constexpr uint32_t PAGE = 4096, IMAGE_MAX = 1024 * 1024;
 
 // Where a plugin keeps it isn't known from outside, so its image is looked through.
@@ -138,6 +141,48 @@ bool stop_resident_plugin(const std::string &device_path)
 		return true;
 	xsdk_log_write("resident: %s doesn't leave", name);
 	return false;
+}
+
+bool mount_network(const x360::NetworkPlace &place, uint32_t address, const std::string &list)
+{
+	const std::string folder = own_folder();
+	const auto find = [] { return reinterpret_cast<XtremenetLink *>(find_plugin(NETWORK_MODULE)); };
+	XtremenetLink *link = find();
+	const std::string_view image(xtremenet_image, static_cast<size_t>(xtremenet_image_end - xtremenet_image));
+	// The file is as the one that's loaded, so an update's is seen.
+	const bool same = x360::load_file(NETWORK_FILE, IMAGE_MAX) == image;
+	if (!link || link->version != XTREMENET_VERSION || link->quit || !same) {
+		if (!stop_resident_plugin(folder + "\\" + NETWORK_MODULE) || (!same && !x360::save_file(NETWORK_FILE, image))
+			|| !load_resident_plugin(folder + "\\" + NETWORK_MODULE) || !(link = find()))
+			return false;
+	}
+	if (!x360::save_file(NETWORK_LIST, list))
+		return false;
+	link->address = address;
+	link->port = place.port;
+	snprintf(link->folder, sizeof link->folder, "%s", place.folder.c_str());
+	snprintf(link->headers, sizeof link->headers, "%s", place.headers.c_str());
+	snprintf(link->list_file, sizeof link->list_file, "%s\\network.list", folder.c_str());
+	snprintf(link->log_file, sizeof link->log_file, "%s\\network.log", folder.c_str());
+	(void)remove("game:/network.log");
+	std::atomic_thread_fence(std::memory_order_seq_cst);
+	const uint32_t asked = link->answered + 1;
+	link->asked = asked;
+	const bool answered = wait_for([&] { return link->answered == asked; }, 10000);
+	xsdk_log_write("network: %s, %u, %u KB kept", answered ? "answered" : "no answer", static_cast<unsigned>(link->result), static_cast<unsigned>(link->cache_kb));
+	return answered && link->result == XTREMENET_MOUNTED;
+}
+
+void release_network()
+{
+	auto *const link = reinterpret_cast<XtremenetLink *>(find_plugin(NETWORK_MODULE));
+	if (!link || link->result != XTREMENET_MOUNTED)
+		return;
+	xsdk_log_write("network: %u reads of %u MB, %u from memory; %u fetches of %u MB in %u ms; longest %u ms, %u slow, %u failed",
+		static_cast<unsigned>(link->reads), static_cast<unsigned>(link->read_kb >> 10), static_cast<unsigned>(link->quick_reads), static_cast<unsigned>(link->fetches),
+		static_cast<unsigned>(link->fetched_kb >> 10), static_cast<unsigned>(link->fetch_ms), static_cast<unsigned>(link->longest_ms),
+		static_cast<unsigned>(link->slow_reads), static_cast<unsigned>(link->failed_reads));
+	link->release = 1;
 }
 
 void hold_resident_plugin(const std::string &device_path)

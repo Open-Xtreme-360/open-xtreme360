@@ -2,18 +2,26 @@
 #include "app/launcher.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdio>
+#include <netdb.h>
+#include <netinet/in.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
 #include "app/remote.h"
 #include "core/file.h"
+#include "core/network_list.h"
 #include "core/theme.h"
+#include "platform/xbox/console.h"
+#include "platform/xbox/https.h"
 #include "platform/xbox/resident.h"
 #include "xsdk/log.h"
 #include "xsdk/thread.h"
 
 namespace x360 {
+
+constexpr size_t LIST_BYTES_MAX = 16 * 1024 * 1024;
 
 // Does what the screens ask for, except starting a game.
 void Launcher::answer(const Request &request)
@@ -57,6 +65,8 @@ void Launcher::answer(const Request &request)
 	}
 	if (!request.open_plugin.empty())
 		open_plugin(request.open_plugin);
+	if (request.games_opened)
+		servers_->look_again();
 	if (request.look_at_servers)
 		servers_->look(interface_.settings().servers);
 	if (request.save_profiles && controllers_)
@@ -72,6 +82,8 @@ void Launcher::answer(const Request &request)
 	}
 	if (request.download)
 		downloads_->add(request.download->first, request.download->second);
+	if (request.play_there && !std::exchange(preparing_network_, true))
+		prepare_network(request.play_there->first, request.play_there->second);
 	if (!request.pause_download.empty())
 		downloads_->pause(request.pause_download);
 	if (!request.resume_download.empty())
@@ -171,6 +183,48 @@ void Launcher::start(const Game &game)
 		resident_->play_state = XTREMEPAD_ARMED;
 	}
 	leave_for(launch);
+}
+
+// Everything that can go wrong does before the launcher ends: the server is asked, and the game's first bytes come through
+// what the game itself will read through.
+void Launcher::prepare_network(const std::string &server, const ServerGame &game)
+{
+	worker_->post([brought = brought_, server, game] {
+		const auto say = [&](const char *what) { brought->network.put({ "", what }); };
+		const auto place = network_place(server);
+		const HttpAnswer answer = web_get({ url_of(server, game.files), LIST_BYTES_MAX, &brought->closing, nullptr });
+		const auto files = parse_server_files(answer.body);
+		in_addr address = {};
+		addrinfo wanted = {}, *found = nullptr;
+		wanted.ai_family = AF_INET;
+		if (!place || answer.status != 200 || !files || getaddrinfo(place->host.c_str(), nullptr, &wanted, &found) != 0)
+			return say("network_failed");
+		address = reinterpret_cast<const sockaddr_in *>(found->ai_addr)->sin_addr;
+		freeaddrinfo(found);
+		if (!mount_network(*place, address.s_addr, network_list(*files)))
+			return say("network_not_ready");
+		const std::string &path = files->back().path;
+		FILE *const file = fopen(network_path(path).c_str(), "rb");
+		char first[4] = {};
+		const bool read = file && fread(first, 1, sizeof first, file) == sizeof first;
+		const int error = errno;
+		if (file)
+			fclose(file);
+		const std::string_view kind(first, sizeof first);
+		xsdk_log_write("network: %s: %s, errno %d", path.c_str(), read ? "read" : "not read", read ? 0 : error);
+		if (!read || (kind != "XEX2" && kind != "CON " && kind != "LIVE" && kind != "PIRS")) {
+			release_network();
+			return say("network_not_ready");
+		}
+		brought->network.put({ path, nullptr });
+	});
+}
+
+void Launcher::start_network(const std::string &path)
+{
+	// Its time isn't counted, as it isn't one of the library's.
+	leave_for([path] { return path.starts_with("Content/") ? launch_package("net:/" + path) : launch_xex(network_path(path)); });
+	interface_.say("network_not_ready");
 }
 
 void Launcher::open_plugin(const std::string &id)

@@ -2,6 +2,7 @@
 #pragma once
 #include <string>
 
+#include "core/network_list.h"
 #include "pad/controllers_link.h"
 #include "pad/link.h"
 
@@ -29,5 +30,10 @@ bool stop_resident_plugin(const std::string &device_path);
 void hold_resident_plugin(const std::string &device_path);
 // The controllers plug-in's driver. Null if it isn't loaded, or is of a version the launcher can't map with.
 x360::ControllersLink *find_controllers(const std::string &device_path);
+// Has the plug-in that plays games from a server, which the launcher carries too, show the files of a list at
+// NETWORK_ROOT. Takes some seconds at most. False if it can't, which is logged.
+bool mount_network(const x360::NetworkPlace &place, uint32_t address, const std::string &list);
+// The game ended: gives its memory back.
+void release_network();
 // That title didn't start.
 void release_resident_plugin(const std::string &device_path);

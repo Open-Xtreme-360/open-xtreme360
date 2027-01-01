@@ -39,8 +39,15 @@ void Interface::set_downloads(std::vector<Download> downloads)
 	bool same = downloads.size() == downloads_.size();
 	for (size_t i = 0; i < downloads.size(); i++) {
 		const Download &download = downloads[i], *const before = download_of(download.game.id);
-		if (download.state == Download::Done && before && before->state != Download::Done)
+		if (download.state == Download::Done && before && before->state != Download::Done) {
 			say("download_done", { download.game.name });
+			// Only if they're still there for it.
+			if (download.game.id == to_play_id_) {
+				to_play_id_.clear();
+				if (tab_ == Games && !covered())
+					to_play_ = download.game.path;
+			}
+		}
 		same = same && before == &downloads_[i] && (before->state == Download::Done) == (download.state == Download::Done);
 	}
 	const std::string selected = same ? "" : selected_path();
@@ -171,7 +178,21 @@ void Interface::list_games()
 	add_until(many.end());
 }
 
-// A on a game that isn't here: brings it, or says what can be done while it comes.
+// What was to be played once it came, now that it's in the library.
+const Game *Interface::came_to_play()
+{
+	const std::string path = std::exchange(to_play_, "");
+	const auto found = std::find_if(games_.games.begin(), games_.games.end(), [&](const Game &game) {
+		const size_t drive = game.path.find(":/");
+		return drive != std::string::npos && fold_text(game.path.substr(drive + 2)) == fold_text(path);
+	});
+	if (found != games_.games.end())
+		return &*found;
+	say("plugin_needed");
+	return nullptr;
+}
+
+// Brings a game that isn't here, or says what can be done while it comes.
 void Interface::bring(const Game &game, Request &request)
 {
 	const std::string_view id = server_id(game);
@@ -206,10 +227,27 @@ void Interface::open_offer(const Game &game)
 	sheet.face = game;
 	sheet.facts = kind_text(game) + (game.size_bytes ? ", " + bytes_text(game.size_bytes) : "");
 	const Download *const download = coming(game);
-	sheet.note = download ? download_text(*download) : texts_.get("offer_note", { server_name(game) });
+	const std::optional<uint32_t> at = shelf_->find(server_id(game));
+	const bool rom = game.kind == GameKind::Rom, there = at && !rom && !shelf_->source(*at).path.empty() && shelf_->url(*at).starts_with("http://");
+	sheet.note = download ? download_text(*download) : texts_.get(there ? "offer_note_there" : "offer_note", { server_name(game) });
 	if (download)
 		add_download_items(sheet, *download);
-	else
+	// Another console's games come in a moment, so they're played as soon as they do.
+	if (!download && rom)
+		sheet.items.push_back({ texts_.get("action_play"), false, [this, path = game.path](Request &r) {
+			if (const Game *const one = shown_game(path)) {
+				to_play_id_ = server_id(*one);
+				bring(*one, r);
+			}
+		} });
+	if (!download && there)
+		sheet.items.push_back({ texts_.get("offer_play_there"), false, [this, id = std::string(server_id(game))](Request &r) {
+			if (const auto one = shelf_->find(id)) {
+				r.play_there = { shelf_->url(*one), shelf_->source(*one) };
+				say("network_preparing", { shelf_->games[*one].name });
+			}
+		} });
+	if (!download)
 		sheet.items.push_back({ texts_.get("download_get"), false, [this, path = game.path](Request &r) {
 			if (const Game *const one = shown_game(path))
 				bring(*one, r);

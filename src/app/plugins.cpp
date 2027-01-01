@@ -52,6 +52,7 @@ void Launcher::start_resident()
 		(void)remove(PLUGINS_MARK);
 		if (brought->closing)
 			return;
+		release_network();
 		XtremepadLink *const loaded = load_resident();
 		brought->resident.put({ loaded, load_file(PLAYED_FILE, 1024) });
 	});

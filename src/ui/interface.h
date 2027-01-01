@@ -98,9 +98,11 @@ struct Request {
 	bool look_for_plugins = false;
 	std::string install_plugin, remove_plugin, open_plugin; // by their ids
 	bool look_at_servers = false; // those the settings have
+	bool games_opened = false;    // so what the servers have is asked again
 	bool look_for_covers = false; // in the settings' addresses, which are tried too
 	bool try_covers = false; // only sees whether they work
 	std::optional<std::pair<std::string, ServerGame>> download; // from a server
+	std::optional<std::pair<std::string, ServerGame>> play_there; // straight from a server, with nothing downloaded
 	std::string pause_download, resume_download, remove_download; // by their ids
 	bool list_images = false; // those to choose a cover from
 	std::optional<std::pair<std::string, std::string>> cover; // a game's path and its new cover's, empty for the automatic one
@@ -393,6 +395,7 @@ private:
 	void list_games();
 	void bring(const Game &game, Request &request);
 	void open_offer(const Game &game);
+	const Game *came_to_play();
 	void add_download_items(Sheet &sheet, const Download &download) const;
 	std::string server_name(const Game &game) const;
 	std::string speed_text(uint64_t speed) const;
@@ -426,6 +429,9 @@ private:
 	void draw_keys(Canvas &canvas, float x, float y, const Keyboard &keyboard, bool focused, const std::vector<bool> &lit) const;
 	void draw_search(Canvas &canvas);
 
+	std::string to_play_; // the path on the drive of what was asked to play once it's downloaded, and its ID while it isn't
+	std::string to_play_id_;
+	bool library_changed_ = false, games_opened_ = false;
 	Theme theme_;
 	std::vector<LanguageFile> languages_;
 	std::string console_language_;

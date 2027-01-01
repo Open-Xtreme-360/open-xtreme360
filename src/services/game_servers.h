@@ -36,6 +36,8 @@ public:
 
 	// In place of those there were. All are asked again.
 	void look(const std::vector<std::string> &urls);
+	// Asks the same ones again, as someone is looking at their games. Does nothing if that was moments ago.
+	void look_again();
 
 	std::vector<GameServer> list() const;
 	// What they all have, never null.
@@ -52,6 +54,7 @@ private:
 	mutable std::mutex mutex_;
 	std::condition_variable wake_;
 	std::vector<GameServer> servers_;
+	Clock::time_point looked_ = {};
 	std::vector<Clock::time_point> next_; // when each is asked again
 	std::shared_ptr<const Shelf> shelf_ = std::make_shared<Shelf>();
 	std::shared_ptr<const Shelf> last_shelf_; // for the screen not to be who frees it

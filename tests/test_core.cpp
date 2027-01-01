@@ -1124,6 +1124,16 @@ void test_game_servers()
 	servers.look({});
 	CHECK(shelf_of(0)->games.empty());
 
+	// Opening Games asks again, but not each time.
+	std::atomic<int> asked = 0;
+	GameServers again([&](const Get &) { asked++; return HttpAnswer{}; });
+	again.look({ "http://good/" });
+	for (int i = 0; i < 500 && !asked; i++)
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	again.look_again();
+	std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	CHECK(asked == 1);
+
 	Settings settings;
 	settings.games_shown = GamesShown::Servers;
 	settings.covers = { "http://good/covers/" };

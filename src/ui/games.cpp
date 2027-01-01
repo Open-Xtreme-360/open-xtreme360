@@ -154,9 +154,7 @@ void Interface::update_games(uint16_t pressed, Request &request)
 	}
 	if (const Game *const game = selected_game()) {
 		if (game->server) {
-			if (pressed & BUTTON_A)
-				bring(*game, request);
-			else if (pressed & BUTTON_Y)
+			if (pressed & (BUTTON_A | BUTTON_Y))
 				open_offer(*game);
 		} else if (pressed & BUTTON_A) {
 			play(*game, request);

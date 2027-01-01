@@ -45,6 +45,7 @@ bool Interface::covered() const { return transfers_open_ || panel_open_ || sheet
 void Interface::go_to(Tab tab)
 {
 	tab_ = tab;
+	games_opened_ = games_opened_ || tab == Games;
 	inside_ = in_place_ = in_results_ = false;
 	details_.clear();
 	ring_placed_ = in_bar_ = false;
@@ -88,6 +89,7 @@ void Interface::set_library(const std::vector<Game> &games)
 	fill(games_, false);
 	fill(apps_, true);
 	list_plugin_apps();
+	library_changed_ = true;
 	home_selected_ = std::min(home_selected_, home_tiles().size() - 1);
 	if (!details_.empty() && !find(details_))
 		details_.clear();
@@ -150,6 +152,10 @@ Request Interface::update(uint16_t pressed)
 	if (look_before_ && !(tab_ == Setup && section_ == Look && inside_))
 		undo_look();
 	want_files(request);
+	if (library_changed_ && !to_play_.empty())
+		request.play = came_to_play();
+	library_changed_ = false;
+	request.games_opened = std::exchange(games_opened_, false);
 	return request;
 }
 
@@ -454,8 +460,7 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 			break;
 		}
 		if (game && game->server) {
-			hint("A", GREEN, coming(*game) ? "action_choose" : "download_get");
-			hint("Y", YELLOW, "action_details");
+			hint("A", GREEN, "action_choose");
 			break;
 		}
 		if (game)

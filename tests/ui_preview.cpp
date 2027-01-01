@@ -251,7 +251,7 @@ int main(int argc, char **argv)
 	std::shared_ptr<const Shelf> shelf = make_shelf({});
 	std::vector<Download> downloads;
 	const auto make_downloads = [&] {
-		const auto game = [](const char *id, const char *name, const char *system, uint64_t bytes) { return ServerGame{ .id = id, .name = name, .system = system, .bytes = bytes, .files = "x.json" }; };
+		const auto game = [](const char *id, const char *name, const char *system, uint64_t bytes) { return ServerGame{ .id = id, .name = name, .system = system, .bytes = bytes, .files = "x.json", .path = std::string(std::string_view(system) == "Xbox 360" ? "Games/" : "Roms/") + name }; };
 		const auto index = std::make_shared<ServerIndex>(ServerIndex{ english ? "My shelf" : "Minha estante",
 						{ game("a", english ? "Valley of Winds" : "Vale dos Ventos", "Xbox 360", 6'812'000'000), game("b", "Neon Rali", "Xbox 360", 7'104'000'000),
 							game("c", "He Run", "PS1", 41'000'000), game("d", "Nova", "NES", 40'976), game("e", "Miniplanets", "Mega Drive", 524'288) } });
@@ -446,6 +446,11 @@ int main(int argc, char **argv)
 	shot("games-nothing", 4, 3, { RB, BUTTON_LEFT_THUMB, DOWN, DOWN, DOWN, DOWN, RIGHT, A, BUTTON_START }, 1280, {}, settings_with_servers);
 	shot("games-bar", 4, 3, { RB, BUTTON_UP }, 1280, {}, settings_with_servers);
 	shot("games-offer", 4, 3, { RB, RIGHT, RIGHT, RIGHT, RIGHT, BUTTON_Y }, 1280, {}, settings_with_servers);
+	{
+		const auto coming = std::exchange(downloads, {});
+		shot("games-offer-there", 4, 3, { RB, RIGHT, RIGHT, RIGHT, A }, 1280, {}, settings_with_servers);
+		downloads = coming;
+	}
 	shot("games-coming", 4, 3, { RB, BUTTON_LEFT, BUTTON_LEFT, A }, 1280, {}, settings_with_servers);
 	shot("transfers", 4, 3, { RB, BUTTON_RIGHT_THUMB }, 1280, {}, settings_with_servers);
 	shot("transfers-cancel", 4, 3, { RB, BUTTON_RIGHT_THUMB, DOWN, BUTTON_X }, 1280, {}, settings_with_servers);
@@ -688,6 +693,48 @@ int main(int argc, char **argv)
 		CHECK(some.update(A).remove_download == downloads[1].game.id);
 		(void)some.update(BUTTON_B);
 		CHECK(!some.b_closes());
+	}
+
+	// A on a server's game: played from there, if it's the Xbox 360's and its address is plain, or once it came, if it's another console's.
+	{
+		const auto chosen = [&](const char *system, const char *path, const char *address, int downs) {
+			ServerGame one{ .id = "z", .name = "Zebra", .system = system, .bytes = 1000, .files = "x.json" };
+			one.path = path;
+			ServerGame other = one;
+			other.id = "y";
+			other.name = "Yak";
+			const auto index = std::make_shared<ServerIndex>(ServerIndex{ "Shelf", { one } });
+			Interface some({}, languages(), "en", { .servers = { address } });
+			some.set_library({});
+			some.set_servers({ { address, GameServer::Ready, index } }, make_shelf({ { index, address } }));
+			(void)some.update(RB);
+			CHECK(!some.update(A).download);
+			for (int i = 0; i < downs; i++)
+				(void)some.update(DOWN);
+			const Request request = some.update(A);
+			std::string what = request.play_there ? "there" : request.download ? "download" : "nothing";
+			if (what != "download")
+				return what;
+			Download coming{ address, one, Download::Running, Download::None, 0, 1000, 0, 0 }, before{ address, other, Download::Running, Download::None, 0, 1000, 0, 0 };
+			some.set_downloads({ before, coming });
+			before.state = Download::Done;
+			some.set_downloads({ before, coming });
+			coming.state = Download::Done;
+			some.set_downloads({ before, coming });
+			CHECK(!some.update(0).play);
+			Game here;
+			here.name = "Zebra";
+			here.path = std::string("hdd:/") + path;
+			some.set_library({ here });
+			const Request then = some.update(0);
+			CHECK(!some.update(0).play);
+			return what + (then.play ? " and play" : "");
+		};
+		CHECK(chosen("Xbox 360", "Games/Zebra/default.xex", "http://192.168.0.5:8360/", 0) == "there");
+		CHECK(chosen("Xbox 360", "Games/Zebra/default.xex", "http://192.168.0.5:8360/", 1) == "download");
+		CHECK(chosen("Xbox 360", "Games/Zebra/default.xex", "https://example.com/", 0) == "download");
+		CHECK(chosen("NES", "Roms/nes/zebra.nes", "http://192.168.0.5:8360/", 0) == "download and play");
+		CHECK(chosen("NES", "Roms/nes/zebra.nes", "http://192.168.0.5:8360/", 1) == "download");
 	}
 
 	std::mt19937 random(360);

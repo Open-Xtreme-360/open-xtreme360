@@ -65,6 +65,19 @@ void Launcher::start_ftp()
 			remote.shot = true;
 		else if (command == "MEMORY")
 			return list_memory();
+		else if (command.starts_with("PEEK ")) {
+			// An address and a number of 32-bit words, both in hexadecimal: what's there, to look into a plug-in that's stuck.
+			char *end = nullptr;
+			const unsigned long address = strtoul(command.data() + 5, &end, 16), words = std::min(strtoul(end, nullptr, 16), 64ul);
+			std::string text;
+			for (unsigned long i = 0; i < words; i++) {
+				char word[10];
+				snprintf(word, sizeof word, "%08X ", static_cast<unsigned>(MmIsAddressValid(reinterpret_cast<void *>(address + i * 4))
+					? reinterpret_cast<const volatile uint32_t *>(address)[i] : 0xBADBADFF));
+				text += word;
+			}
+			return text;
+		}
 		else if (command.starts_with("PRESS ")) {
 			// Buttons in hexadecimal, one press after the other, to go through the screens from a computer.
 			std::vector<uint16_t> presses;

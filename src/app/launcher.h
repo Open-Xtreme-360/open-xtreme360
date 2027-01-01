@@ -70,6 +70,8 @@ private:
 	void start(const Game &game);
 	void leave_for(const std::function<std::string()> &launch);
 	void open_plugin(const std::string &id);
+	void prepare_network(const std::string &server, const ServerGame &game);
+	void start_network(const std::string &path);
 	void watch_plugins();
 	void watch_downloads(uint32_t frame);
 	std::string plugin_data(const std::string &rom) const;
@@ -148,6 +150,7 @@ private:
 		Mailbox<std::string> plugins_stopped; // those the console stopped on, last time
 		Mailbox<std::vector<std::string>> residents_refused; // the plug-ins that didn't start, once all were tried
 		Mailbox<bool> recovered; // something of the user's, from a copy or a snapshot
+		Mailbox<std::pair<std::string, const char *>> network; // the path of what can be played from its server, or what to say
 		std::atomic<bool> closing = false;
 	};
 	std::shared_ptr<Brought> brought_ = std::make_shared<Brought>();
@@ -163,7 +166,7 @@ private:
 	std::optional<GameServers> servers_;
 	std::optional<Downloads> downloads_;
 	uint32_t server_changes_ = 0, downloads_arrived_ = 0;
-	bool servers_asked_ = false;
+	bool servers_asked_ = false, preparing_network_ = false;
 	std::shared_ptr<const Shelf> shelf_; // whose covers are being looked for
 	std::vector<Plugin> plugins_; // those installed
 	uint32_t plugin_changes_ = 0;
