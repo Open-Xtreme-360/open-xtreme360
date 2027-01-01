@@ -7,7 +7,7 @@ launcher que você usa hoje até ter certeza.
 
 ## 1. Copie
 
-1. Baixe o `.zip` mais novo na [página de versões](https://github.com/Open-Xtreme-360/open-xtreme360/releases) e extraia.
+1. **[Baixe a versão mais nova](https://github.com/Open-Xtreme-360/open-xtreme360/releases/latest)**, o arquivo `Xtreme360-….zip`, e extraia.
 2. Copie a pasta `Xtreme360` para o pendrive e ligue-o no console.
 3. No gerenciador de arquivos do seu launcher atual (no Aurora: BACK > **File Manager**), copie essa pasta de `Usb0:` para a
    raiz de `Hdd1:`.

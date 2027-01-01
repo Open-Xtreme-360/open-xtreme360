@@ -7,7 +7,7 @@ use today until you're sure.
 
 ## 1. Copy
 
-1. Download the newest `.zip` from the [releases](https://github.com/Open-Xtreme-360/open-xtreme360/releases) and extract it.
+1. **[Download the newest version](https://github.com/Open-Xtreme-360/open-xtreme360/releases/latest)**, the file `Xtreme360-….zip`, and extract it.
 2. Copy the `Xtreme360` folder to the USB drive, and plug it into the console.
 3. In your current launcher's file manager (in Aurora: BACK > **File Manager**), copy that folder from `Usb0:` to the root
    of `Hdd1:`.
