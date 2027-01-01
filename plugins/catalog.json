@@ -1,0 +1,208 @@
+{
+	"app": "xtreme360-plugins",
+	"number": 3,
+	"plugins": [
+		{
+			"id": "browser",
+			"version": "0.1.0",
+			"launcher": "0.0.3",
+			"author": "Xtreme360",
+			"license": "GPL-3.0",
+			"name": {
+				"en": "Browser",
+				"pt-BR": "Navegador"
+			},
+			"note": {
+				"en": "For simple pages: reading, news and searches. No JavaScript or video.",
+				"pt-BR": "Para páginas simples: leitura, notícias e pesquisas. Sem JavaScript nem vídeo."
+			},
+			"help": {
+				"en": [
+					"Turn it on and choose Open.",
+					"Write an address or a search.",
+					"Secure sites need the console's date to be right."
+				],
+				"pt-BR": [
+					"Ligue e escolha Abrir.",
+					"Escreva um endereço ou uma pesquisa.",
+					"Sites seguros precisam da data certa no console."
+				]
+			},
+			"program": "browser.xex",
+			"files": [
+				{
+					"name": "LICENSES.txt",
+					"size": 165147,
+					"sha256": "3be2baf0410ea938915fcc22a8f57cc0180e82a70b194f2e41660d0e9386ef49"
+				},
+				{
+					"name": "browser.xex",
+					"size": 9109504,
+					"sha256": "c94393a8e22c1071e6145f601bc4873bb5b138e353f49cee631a74159d053a86"
+				}
+			],
+			"url": "https://github.com/Open-Xtreme-360/open-xtreme360-browser/releases/download/v0.1.0/"
+		},
+		{
+			"id": "controllers",
+			"version": "0.1.0",
+			"launcher": "0.0.3",
+			"author": "Xtreme360",
+			"license": "GPL-3.0",
+			"name": {
+				"en": "More controllers",
+				"pt-BR": "Mais controles"
+			},
+			"note": {
+				"en": "Generic USB, PlayStation, Switch Pro and Xbox One controllers, on a cable.",
+				"pt-BR": "Controles USB genéricos, de PlayStation, Switch Pro e Xbox One, no cabo."
+			},
+			"help": {
+				"en": [
+					"With a controller that already works, turn this on.",
+					"Plug in the other one, on a cable. If it was there before, wait about 10 seconds.",
+					"To change its buttons, open Settings, Controllers, and press Y.",
+					"It keeps working in games, until the console is turned off."
+				],
+				"pt-BR": [
+					"Com um controle que já funcione, ligue este plug-in.",
+					"Conecte o outro, no cabo. Se ele já estava conectado, espere uns 10 segundos.",
+					"Para mudar os botões, abra Ajustes, Controles, e aperte Y.",
+					"Ele continua funcionando nos jogos, até desligar o console."
+				]
+			},
+			"resident": "controllers.xex",
+			"files": [
+				{
+					"name": "LICENSES.txt",
+					"size": 38018,
+					"sha256": "08c9f0ab32234879bc4b3f13022d10a997faf5a1a34b3dbb0fb192d370696b2d"
+				},
+				{
+					"name": "controllers.xex",
+					"size": 69632,
+					"sha256": "9ace0a5e3a00703289d7e1ee8811540669d5542ebef0b10d40c24105a7431e65"
+				}
+			],
+			"url": "https://github.com/Open-Xtreme-360/open-xtreme360-controllers/releases/download/v0.1.0/"
+		},
+		{
+			"id": "emulators",
+			"version": "0.1.0",
+			"launcher": "0.0.3",
+			"author": "Xtreme360",
+			"license": "GPL, AGPL, MPL",
+			"name": {
+				"en": "Emulators",
+				"pt-BR": "Emuladores"
+			},
+			"note": {
+				"en": "NES, SNES, Mega Drive, PS1, Game Boy and GBA. Put your games in Roms, and they show in Games.",
+				"pt-BR": "NES, SNES, Mega Drive, PS1, Game Boy e GBA. Ponha seus jogos em Roms, e eles aparecem em Jogos."
+			},
+			"help": {
+				"en": [
+					"Copy your own games to Roms, in a folder for each system: Roms/SNES.",
+					"Turn this on. They show in the Games tab.",
+					"In a game, press both sticks in for the menu: save, load and leave."
+				],
+				"pt-BR": [
+					"Copie seus próprios jogos para Roms, uma pasta por sistema: Roms/SNES.",
+					"Ligue este plug-in. Eles aparecem na aba Jogos.",
+					"No jogo, aperte os dois analógicos para o menu: salvar, carregar e sair."
+				]
+			},
+			"systems": [
+				{
+					"name": "NES",
+					"program": "nes.xex",
+					"extensions": [
+						"nes",
+						"unf",
+						"unif"
+					]
+				},
+				{
+					"name": "Game Boy",
+					"program": "gameboy.xex",
+					"extensions": [
+						"gb",
+						"gbc",
+						"dmg"
+					]
+				},
+				{
+					"name": "GBA",
+					"program": "gba.xex",
+					"extensions": [
+						"gba"
+					]
+				},
+				{
+					"name": "SNES",
+					"program": "snes.xex",
+					"extensions": [
+						"sfc",
+						"smc"
+					]
+				},
+				{
+					"name": "Mega Drive",
+					"program": "megadrive.xex",
+					"extensions": [
+						"md",
+						"gen"
+					]
+				},
+				{
+					"name": "PS1",
+					"program": "ps1.xex",
+					"extensions": [
+						"m3u",
+						"cue",
+						"chd",
+						"pbp"
+					]
+				}
+			],
+			"files": [
+				{
+					"name": "LICENSES.txt",
+					"size": 228210,
+					"sha256": "620d2f02bd6efb83e93336ff8fc1979555cd661a72314e5d24e4262b1c493f5a"
+				},
+				{
+					"name": "gameboy.xex",
+					"size": 3428352,
+					"sha256": "013336276d8a67a4c4b05bb5b6ef0d85d06bb0c877b1a3f894672fb803fc2525"
+				},
+				{
+					"name": "gba.xex",
+					"size": 3870720,
+					"sha256": "af7a3a200bbb42f9b5d548832a9fbee68eb5f0b1c4870a2aea24db624c29b92c"
+				},
+				{
+					"name": "megadrive.xex",
+					"size": 2924544,
+					"sha256": "02c2e21cebdf728c67a3d579e7037a32acf0be46c162858673d94a7456216f12"
+				},
+				{
+					"name": "nes.xex",
+					"size": 4685824,
+					"sha256": "215af8ba684128fdf95cf26dba983985c2b7ace4187d449611e5858d4da5755c"
+				},
+				{
+					"name": "ps1.xex",
+					"size": 5017600,
+					"sha256": "aa62e2d0c093acb10ad1f23f0b468e2f8f86be57ab3a9be282ed5f6322f6cb1b"
+				},
+				{
+					"name": "snes.xex",
+					"size": 3198976,
+					"sha256": "a765e127f51c8fbc43984c7a8e6555fe12cd6d53bb09e8f73f3b369dddd829db"
+				}
+			],
+			"url": "https://github.com/Open-Xtreme-360/open-xtreme360-emulators/releases/download/v0.1.0/"
+		}
+	]
+}
