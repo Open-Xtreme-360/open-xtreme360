@@ -34,19 +34,19 @@ struct Cover {
 };
 
 // Finds and prepares covers on a thread of its own, the last asked for first, as that's what is on the screen. What
-// no disk has is looked for once in the user's own covers address, after everything else, and kept in the covers folder.
+// no disk has is looked for once in the user's own addresses, after everything else, and kept in the covers folder.
 // Each is made once, and kept in its ready folder as the console draws it. One that's ready comes at once, and again if its
 // image turns out to have changed.
 class CoverLoader {
 public:
-	explicit CoverLoader(std::string covers_folder, void (*on_start)() = nullptr, Fetch fetch = nullptr, std::string address = {});
+	explicit CoverLoader(std::string covers_folder, void (*on_start)() = nullptr, Fetch fetch = nullptr, std::vector<std::string> addresses = {});
 	~CoverLoader();
 	CoverLoader(const CoverLoader &) = delete;
 	CoverLoader &operator=(const CoverLoader &) = delete;
 
 	void want(const Game &game, Art art = Art::Cover);
-	// Another address, or none if it's empty. What wasn't found before may be there.
-	void look_in(std::string address);
+	// Other addresses. What wasn't found before may be there.
+	void look_in(std::vector<std::string> addresses);
 	// The network's there. Until then nothing is looked for on it.
 	void go_online();
 	// Makes the covers that were never shown, on another thread that goes once it's done. games is the whole library: what's
@@ -70,19 +70,20 @@ private:
 	};
 	// shown is the mark of the one that was ready. Nothing if it's still good.
 	std::optional<Made> from_disk(const Game &game, Art art, bool icon, uint64_t shown) const;
-	std::optional<Made> prepare(const Wanted &wanted, const std::string &address, bool online, uint64_t shown);
+	std::optional<Made> prepare(const Wanted &wanted, const std::vector<std::string> &addresses, bool online, uint64_t shown);
 	void hand_over(const Wanted &wanted, Levels levels, std::chrono::steady_clock::time_point began);
-	void finish(const Wanted &wanted, const std::string &address, bool online, uint64_t shown, std::chrono::steady_clock::time_point began);
+	void finish(const Wanted &wanted, const std::vector<std::string> &addresses, bool online, uint64_t shown, std::chrono::steady_clock::time_point began);
 	void keep(const Made &made, Art art);
 	void run_ahead();
-	HttpAnswer fetch_art(const std::string &address, const Game &game, Art art) const;
+	enum class Found { Image, Nowhere, NoAnswer, Unclear };
+	Found look_online(const std::vector<std::string> &addresses, const Game &game, Art art, std::string &image) const;
 	void forget_missing() const;
 
 	const std::string folder_;
 	const Fetch fetch_;
 	std::mutex mutex_;
 	std::condition_variable wake_;
-	std::string address_; // empty to not look
+	std::vector<std::string> addresses_;
 	bool forget_ = false;
 	std::vector<Wanted> wanted_, wanted_online_;
 	std::vector<std::pair<Wanted, uint64_t>> to_check_; // only for its thread

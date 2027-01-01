@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "core/cover_address.h"
 #include "core/navigation.h"
 #include "core/text.h"
 #include "ui/style.h"
@@ -100,12 +101,12 @@ void Interface::update_dialog(uint16_t pressed, Request &request)
 
 void Interface::ask_name(std::string title, std::string text, std::function<void(Request &, const std::string &)> run)
 {
-	name_ = NameEntry{ std::move(title), std::move(text), {}, false, std::move(run) };
+	name_ = NameEntry{ std::move(title), std::move(text), {}, {}, false, std::move(run) };
 }
 
-void Interface::ask_address(std::string title, std::function<void(Request &, const std::string &)> run)
+void Interface::ask_address(std::string title, std::function<void(Request &, const std::string &)> run, std::string now, std::string example)
 {
-	name_ = NameEntry{ std::move(title), "", {}, true, std::move(run) };
+	name_ = NameEntry{ std::move(title), std::move(now), std::move(example), {}, true, std::move(run) };
 }
 
 void Interface::update_name(uint16_t pressed, Request &request)
@@ -136,7 +137,7 @@ void Interface::update_name(uint16_t pressed, Request &request)
 		while (wanted.ends_with(' '))
 			wanted.pop_back();
 		if (address)
-			wanted = server_url(wanted);
+			wanted = covers_url(wanted);
 		if (address ? wanted.empty() : !is_file_name(wanted))
 			return say(address ? "address_invalid" : "name_invalid");
 		const NameEntry entry = *std::exchange(name_, std::nullopt);
@@ -324,11 +325,25 @@ void Interface::draw_name(Canvas &canvas) const
 	constexpr Box BOX = { 412, 40, 456, 596 };
 	canvas.shadow(BOX, radius(), 100);
 	canvas.fill(BOX, theme_.background_bottom, 1, radius());
-	canvas.text(Font::DisplayBold, 24, BOX.x + 32, BOX.y + 34, INK, name_->title, Align::Left, BOX.w - 64);
-	const Box field = { BOX.x + 32, BOX.y + 62, 392, 62 };
+	const bool example = !name_->example.empty();
+	canvas.text(Font::DisplayBold, 24, BOX.x + 32, BOX.y + (example ? 28 : 34), INK, name_->title, Align::Left, BOX.w - 64);
+	const Box field = { BOX.x + 32, BOX.y + (example ? 50.0f : 62.0f), 392, example ? 54.0f : 62.0f };
+	const float middle = field.y + field.h / 2;
 	canvas.fill(field, theme_.surface, 1, radius());
-	const float width = canvas.text(Font::DisplayBold, 24, field.x + 20, field.y + 31, INK, name_->text, Align::Left, field.w - 48);
-	canvas.fill({ field.x + 24 + width, field.y + 14, 3, 34 }, theme_.accent);
+	// Its end, where it's being typed, if all of it doesn't fit.
+	const std::string &text = name_->text;
+	size_t from = 0;
+	for (size_t step = 128; step; step /= 2) {
+		const size_t next = from + step - 1;
+		if (next < text.size() && Canvas::text_width(Font::DisplayBold, 24, text.substr(next)) > field.w - 48)
+			from = next + 1;
+	}
+	while (from < text.size() && (static_cast<unsigned char>(text[from]) & 0xC0) == 0x80)
+		from++;
+	const float width = canvas.text(Font::DisplayBold, 24, field.x + 20, middle, INK, text.substr(from), Align::Left, field.w - 40);
+	canvas.fill({ field.x + 24 + width, middle - 17, 3, 34 }, theme_.accent);
+	if (example)
+		canvas.text(Font::Text, 16, BOX.x + 32, BOX.y + 123, DIM, name_->example, Align::Left, BOX.w - 64);
 	draw_keys(canvas, BOX.x + 32, BOX.y + 142, name_->keyboard, true, {});
 }
 

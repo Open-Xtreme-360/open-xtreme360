@@ -367,7 +367,10 @@ int main(int argc, char **argv)
 	shot("picker-ground", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT, RIGHT, RIGHT, RIGHT, A }, 1280);
 	shot("language", 14, 3, { LB, LB, DOWN, DOWN, A, BUTTON_UP, A }, 1280);
 	shot("general", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN }, 1280);
-	shot("covers-address", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN }, 1280, {}, { .covers = "http://192.168.0.5:8360/Covers/" });
+	shot("covers-address", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN }, 1280, {}, { .covers = { "http://192.168.0.5:8360/Covers/" } });
+	const Settings two_covers = { .covers = { "http://192.168.0.5:8360/Covers/", "https://example.com/art/{system}/{name}.png" } };
+	shot("covers-list", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, A }, 1280, {}, two_covers);
+	shot("covers-edit", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, A, DOWN, A, A }, 1280, {}, two_covers);
 	shot("time-zone", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, A }, 1280, {}, { .time_zone = -180 });
 	shot("network", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A }, 1280, {}, { .ftp = true });
 	shot("assistants", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A, DOWN, DOWN }, 1280, {}, { .ftp = true, .assistants = true });

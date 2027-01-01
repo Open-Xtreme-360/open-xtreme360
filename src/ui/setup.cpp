@@ -184,27 +184,51 @@ void Interface::update_general(uint16_t pressed, Request &request)
 	open_sheet(std::move(sheet));
 }
 
+// Types one: in the place of another, or after the last.
+void Interface::ask_covers(size_t at)
+{
+	const bool another = at >= settings_.covers.size();
+	ask_address(texts_.get("covers_add"), [this, at, another](Request &request, const std::string &address) {
+		if (another)
+			settings_.covers.push_back(address);
+		else
+			settings_.covers[at] = address;
+		request.save_settings = request.look_for_covers = true;
+		say("covers_looking");
+	}, another ? "" : settings_.covers[at], texts_.get("covers_example"));
+}
+
+void Interface::open_covers(size_t at)
+{
+	Sheet sheet;
+	sheet.title = shown_url(settings_.covers[at]);
+	sheet.items.push_back({ texts_.get("covers_change"), false, [this, at](Request &) { ask_covers(at); } });
+	if (at)
+		sheet.items.push_back({ texts_.get("covers_first"), false, [this, at](Request &r) {
+			const auto one = settings_.covers.begin() + static_cast<std::ptrdiff_t>(at);
+			std::rotate(settings_.covers.begin(), one, one + 1);
+			r.save_settings = r.look_for_covers = true;
+		} });
+	sheet.items.push_back({ texts_.get("covers_remove"), true, [this, at](Request &r) {
+		settings_.covers.erase(settings_.covers.begin() + static_cast<std::ptrdiff_t>(at));
+		r.save_settings = r.look_for_covers = true;
+	} });
+	open_sheet(std::move(sheet));
+}
+
 void Interface::choose_covers()
 {
-	const auto type = [this] {
-		ask_address(texts_.get("covers_add"), [this](Request &request, const std::string &address) {
-			settings_.covers = address;
-			request.save_settings = request.look_for_covers = true;
-			say("covers_looking");
-		});
-	};
 	if (settings_.covers.empty())
-		return type();
+		return ask_covers(0);
 	Sheet sheet;
-	sheet.title = shown_url(settings_.covers);
+	sheet.title = texts_.get("option_covers");
+	for (size_t i = 0; i < settings_.covers.size(); i++)
+		sheet.items.push_back({ shown_url(settings_.covers[i]), false, [this, i](Request &) { open_covers(i); } });
+	if (settings_.covers.size() < COVERS_ADDRESSES_MAX)
+		sheet.items.push_back({ texts_.get("covers_another"), false, [this](Request &) { ask_covers(settings_.covers.size()); } });
 	sheet.items.push_back({ texts_.get("server_look"), false, [this](Request &r) {
 		r.look_for_covers = true;
 		say("covers_looking");
-	} });
-	sheet.items.push_back({ texts_.get("covers_change"), false, [type](Request &) { type(); } });
-	sheet.items.push_back({ texts_.get("covers_remove"), true, [this](Request &r) {
-		settings_.covers.clear();
-		r.save_settings = r.look_for_covers = true;
 	} });
 	open_sheet(std::move(sheet));
 }
@@ -223,10 +247,10 @@ void Interface::draw_general(Canvas &canvas) const
 		canvas.text(Font::TextSemiBold, 21, box.x + 22, middle, ink, texts_.get(line.name), Align::Left, 520);
 		if (!line.on) {
 			const std::string zone = settings_.time_zone == Settings::CONSOLES_ZONE ? texts_.get("zone_console") : time_zone_name(settings_.time_zone);
-			const std::string covers = settings_.covers.empty() ? texts_.get("covers_none") : shown_url(settings_.covers);
-			const size_t added = settings_.servers.size();
-			const std::string servers = !added ? texts_.get("covers_none") : added == 1 ? shown_url(settings_.servers[0]) : std::to_string(added);
-			canvas.text(Font::Text, 20, box.x + box.w - 22, middle, ink, i == SERVER_LINE ? servers : i == COVERS_LINE ? covers : zone, Align::Right, 420);
+			const auto addresses = [&](const std::vector<std::string> &all) {
+				return all.empty() ? texts_.get("covers_none") : all.size() == 1 ? shown_url(all[0]) : std::to_string(all.size());
+			};
+			canvas.text(Font::Text, 20, box.x + box.w - 22, middle, ink, i == SERVER_LINE ? addresses(settings_.servers) : i == COVERS_LINE ? addresses(settings_.covers) : zone, Align::Right, 420);
 			continue;
 		}
 		const Box track = { box.x + box.w - 78, middle - 16, 56, 32 };

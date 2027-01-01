@@ -10,9 +10,9 @@
 #include <set>
 #include <sys/stat.h>
 
+#include "core/cover_address.h"
 #include "core/file.h"
 #include "core/files.h"
-#include "core/game_server.h"
 #include "core/package.h"
 
 namespace x360 {
@@ -167,8 +167,8 @@ bool set_cover(const std::string &covers_folder, const Game &game, const std::st
 	return image.empty() || save_file(own + ".png", file).saved;
 }
 
-CoverLoader::CoverLoader(std::string covers_folder, void (*on_start)(), Fetch fetch, std::string address)
-	: folder_(std::move(covers_folder)), fetch_(std::move(fetch)), address_(std::move(address)), thread_([this, on_start] { run(on_start); })
+CoverLoader::CoverLoader(std::string covers_folder, void (*on_start)(), Fetch fetch, std::vector<std::string> addresses)
+	: folder_(std::move(covers_folder)), fetch_(std::move(fetch)), addresses_(std::move(addresses)), thread_([this, on_start] { run(on_start); })
 {
 }
 
@@ -234,11 +234,11 @@ void CoverLoader::run_ahead()
 	ahead_runs_ = false;
 }
 
-void CoverLoader::look_in(std::string address)
+void CoverLoader::look_in(std::vector<std::string> addresses)
 {
 	{
 		const std::lock_guard lock(mutex_);
-		address_ = std::move(address);
+		addresses_ = std::move(addresses);
 		forget_ = true;
 	}
 	wake_.notify_one();
@@ -279,19 +279,28 @@ constexpr int OK = 200, NOT_FOUND = 404;
 constexpr int TRIES = 3;
 constexpr std::chrono::seconds RETRY(5);
 
-HttpAnswer CoverLoader::fetch_art(const std::string &address, const Game &game, Art art) const
+// In each address until one has it.
+CoverLoader::Found CoverLoader::look_online(const std::vector<std::string> &addresses, const Game &game, Art art, std::string &image) const
 {
-	HttpAnswer answer;
-	for (const char *const extension : { ".jpg", ".png" }) {
-		const std::string name = shared_cover_name(game) + (art == Art::Cover ? "" : "-wide") + extension;
-		answer = fetch_({ url_of(address, name), FILE_BYTES_MAX, &stop_ });
-		if (answer.status != NOT_FOUND)
+	Found found = Found::Nowhere;
+	for (const std::string &address : addresses) {
+		for (const std::string &url : cover_urls(address, game, art)) {
+			HttpAnswer answer = fetch_({ url, FILE_BYTES_MAX, &stop_ });
+			if (answer.status == NOT_FOUND)
+				continue;
+			if (answer.status == OK && make(art, answer.body)) {
+				image = std::move(answer.body);
+				return Found::Image;
+			}
+			if (found != Found::NoAnswer)
+				found = answer.status == 0 ? Found::NoAnswer : Found::Unclear;
 			break;
+		}
 	}
-	return answer;
+	return found;
 }
 
-// The marks of what the last address didn't have.
+// The marks of what the last addresses didn't have.
 void CoverLoader::forget_missing() const
 {
 	for (const FileEntry &entry : list_entries(folder_)) {
@@ -340,28 +349,29 @@ void CoverLoader::keep(const Made &made, Art art)
 	(void)save_ready(made.ready, art, made.mark, made.levels);
 }
 
-std::optional<CoverLoader::Made> CoverLoader::prepare(const Wanted &wanted, const std::string &address, bool online, uint64_t shown)
+std::optional<CoverLoader::Made> CoverLoader::prepare(const Wanted &wanted, const std::vector<std::string> &addresses, bool online, uint64_t shown)
 {
 	const auto &[game, art, tries] = wanted;
 	const std::string kept = kept_name(folder_, game, art);
 	if (!online) {
-		const bool may_look = fetch_ && !address.empty() && !shared_cover_name(game).empty() && !is_there(kept);
+		const bool may_look = fetch_ && !is_there(kept)
+			&& std::any_of(addresses.begin(), addresses.end(), [&](const std::string &address) { return !cover_urls(address, game, art).empty(); });
 		auto made = from_disk(game, art, art == Art::Cover && !may_look, shown);
 		if (made && made->levels.empty() && may_look)
 			wanted_online_.push_back(wanted);
 		return made;
 	}
-	if (!address.empty()) {
-		const HttpAnswer answer = fetch_art(address, game, art);
-		const bool good = answer.status == OK && make(art, answer.body);
-		if (good || answer.status == NOT_FOUND) {
-			(void)mkdir(folder_.c_str(), 0777);
-			(void)save_file(kept, good ? answer.body : "");
-		} else if (answer.status == 0 && tries + 1 < TRIES) {
-			wanted_online_.insert(wanted_online_.begin(), { game, art, tries + 1 });
-			const std::lock_guard lock(mutex_);
-			online_from_ = std::chrono::steady_clock::now() + RETRY;
-		}
+	std::string image;
+	const Found found = look_online(addresses, game, art, image);
+	if (stop_)
+		return Made();
+	if (found == Found::Image || found == Found::Nowhere) {
+		(void)mkdir(folder_.c_str(), 0777);
+		(void)save_file(kept, image);
+	} else if (found == Found::NoAnswer && tries + 1 < TRIES) {
+		wanted_online_.insert(wanted_online_.begin(), { game, art, tries + 1 });
+		const std::lock_guard lock(mutex_);
+		online_from_ = std::chrono::steady_clock::now() + RETRY;
 	}
 	return from_disk(game, art, art == Art::Cover, 0);
 }
@@ -395,12 +405,12 @@ void CoverLoader::run(void (*on_start)())
 			lock.lock();
 			continue;
 		}
-		const std::string address = address_;
+		const std::vector<std::string> addresses = addresses_;
 		if (wanted_.empty() && !to_check_.empty()) {
 			const auto [shown_one, mark] = std::move(to_check_.back());
 			to_check_.pop_back();
 			lock.unlock();
-			finish(shown_one, address, false, mark, std::chrono::steady_clock::now());
+			finish(shown_one, addresses, false, mark, std::chrono::steady_clock::now());
 			lock.lock();
 			continue;
 		}
@@ -425,14 +435,14 @@ void CoverLoader::run(void (*on_start)())
 			to_check_.push_back({ wanted, shown });
 			continue;
 		}
-		finish(wanted, address, online, 0, began);
+		finish(wanted, addresses, online, 0, began);
 		lock.lock();
 	}
 }
 
-void CoverLoader::finish(const Wanted &wanted, const std::string &address, bool online, uint64_t shown, std::chrono::steady_clock::time_point began)
+void CoverLoader::finish(const Wanted &wanted, const std::vector<std::string> &addresses, bool online, uint64_t shown, std::chrono::steady_clock::time_point began)
 {
-	const auto made = prepare(wanted, address, online, shown);
+	const auto made = prepare(wanted, addresses, online, shown);
 	if (!made || stop_)
 		return;
 	if (shown && made->levels.empty())

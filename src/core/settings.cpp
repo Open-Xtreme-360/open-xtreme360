@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "core/clock.h"
+#include "core/cover_address.h"
 #include "core/game_server.h"
 #include "core/kept_file.h"
 
@@ -75,8 +76,16 @@ Settings parse_settings(std::string_view text)
 	const cJSON *const zone = cJSON_GetObjectItemCaseSensitive(json.get(), "time_zone");
 	if (cJSON_IsNumber(zone) && is_time_zone(zone->valueint))
 		settings.time_zone = zone->valueint;
-	if (const cJSON *const covers = cJSON_GetObjectItemCaseSensitive(json.get(), "covers"); cJSON_IsString(covers) && *covers->valuestring)
-		settings.covers = server_url(covers->valuestring);
+	const auto add_covers = [&](const cJSON *address) {
+		const std::string url = cJSON_IsString(address) && *address->valuestring ? covers_url(address->valuestring) : "";
+		if (!url.empty() && settings.covers.size() < COVERS_ADDRESSES_MAX)
+			settings.covers.push_back(url);
+	};
+	// Versions before there could be more know only the first.
+	add_covers(cJSON_GetObjectItemCaseSensitive(json.get(), "covers"));
+	const cJSON *more;
+	cJSON_ArrayForEach(more, cJSON_GetObjectItemCaseSensitive(json.get(), "more_covers"))
+		add_covers(more);
 	const cJSON *server;
 	cJSON_ArrayForEach(server, cJSON_GetObjectItemCaseSensitive(json.get(), "servers")) {
 		const std::string url = cJSON_IsString(server) ? server_url(server->valuestring) : "";
@@ -112,7 +121,10 @@ std::string write_settings(const Settings &settings)
 	cJSON_AddBoolToObject(files, "by_name", settings.files_by_name);
 	cJSON_AddBoolToObject(files, "system_partitions", settings.system_partitions);
 	if (!settings.covers.empty())
-		cJSON_AddStringToObject(json.get(), "covers", settings.covers.c_str());
+		cJSON_AddStringToObject(json.get(), "covers", settings.covers[0].c_str());
+	cJSON *const more_covers = cJSON_AddArrayToObject(json.get(), "more_covers");
+	for (size_t i = 1; i < settings.covers.size(); i++)
+		cJSON_AddItemToArray(more_covers, cJSON_CreateString(settings.covers[i].c_str()));
 	cJSON *const servers = cJSON_AddArrayToObject(json.get(), "servers");
 	for (const std::string &server : settings.servers)
 		cJSON_AddItemToArray(servers, cJSON_CreateString(server.c_str()));

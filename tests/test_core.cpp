@@ -21,6 +21,7 @@
 #include "core/xbe.h"
 #include "core/aurora_art.h"
 #include "core/cover.h"
+#include "core/cover_address.h"
 #include "pad/mapping.h"
 #include "core/file.h"
 #include "core/kept_file.h"
@@ -857,11 +858,11 @@ void test_cover(const std::string &png)
 		const auto at = there.find(get.url);
 		return at == there.end() ? HttpAnswer{ 404, "" } : at->second;
 	};
-	const auto load_from = [&](const Game &game, const std::string &address, Art art, int answers, bool forget = false) {
+	const auto load_from = [&](const Game &game, const std::vector<std::string> &addresses, Art art, int answers, bool forget = false) {
 		asked.clear();
-		CoverLoader loader("covers", nullptr, fetch, forget ? "" : address);
+		CoverLoader loader("covers", nullptr, fetch, forget ? std::vector<std::string>() : addresses);
 		if (forget)
-			loader.look_in(address);
+			loader.look_in(addresses);
 		loader.go_online();
 		loader.want(game, art);
 		size_t levels = 0;
@@ -874,23 +875,46 @@ void test_cover(const std::string &png)
 	};
 	const std::string mine = "http://mine/covers/", cover_url = mine + "45410830.jpg";
 	// Its image is gone: the ready one goes too, for the next time.
-	CHECK(load_from(rally, "", Art::Cover, 2) == 0 && !fs::exists(ready));
-	CHECK(load_from(rally, "", Art::Cover, 1) == 0 && asked.empty());
+	CHECK(load_from(rally, {}, Art::Cover, 2) == 0 && !fs::exists(ready));
+	CHECK(load_from(rally, {}, Art::Cover, 1) == 0 && asked.empty());
 	there[cover_url] = { 0, "" };
-	CHECK(load_from(rally, mine, Art::Cover, 2) == 0 && asked.size() == 1 && !fs::exists("covers/45410830.web"));
+	CHECK(load_from(rally, { mine }, Art::Cover, 2) == 0 && asked.size() == 1 && !fs::exists("covers/45410830.web"));
 	there[cover_url] = { 200, file.substr(9) };
-	CHECK(load_from(rally, mine, Art::Cover, 2) == 0 && !fs::exists("covers/45410830.web"));
+	CHECK(load_from(rally, { mine }, Art::Cover, 2) == 0 && !fs::exists("covers/45410830.web"));
 	there.clear();
-	CHECK(load_from(rally, mine, Art::Cover, 2) == 0 && asked == (std::vector<std::string>{ cover_url, mine + "45410830.png" }));
+	CHECK(load_from(rally, { mine }, Art::Cover, 2) == 0 && asked == (std::vector<std::string>{ cover_url, mine + "45410830.png" }));
 	there[cover_url] = { 200, file };
-	CHECK(load_from(rally, mine, Art::Cover, 1) == 0 && asked.empty());
-	CHECK(load_from(rally, mine, Art::Cover, 2, true) == 5 && asked.size() == 1);
-	CHECK(load_from(rally, mine, Art::Cover, 1) == 5 && asked.empty());
+	CHECK(load_from(rally, { mine }, Art::Cover, 1) == 0 && asked.empty());
+	CHECK(load_from(rally, { mine }, Art::Cover, 2, true) == 5 && asked.size() == 1);
+	CHECK(load_from(rally, { mine }, Art::Cover, 1) == 5 && asked.empty());
 	there[mine + "45410830-wide.png"] = { 200, file };
-	CHECK(load_from(rally, mine, Art::Wide, 2) == 3 && fs::exists("covers/45410830.wide"));
+	CHECK(load_from(rally, { mine }, Art::Wide, 2) == 3 && fs::exists("covers/45410830.wide"));
 	const Game rom = { .kind = GameKind::Rom, .name = "He Run", .path = "hdd:/Roms/PS1/He Run/He Run.cue" };
 	there[mine + "He%20Run.jpg"] = { 200, file };
-	CHECK(load_from(rom, mine, Art::Cover, 2) == 5);
+	CHECK(load_from(rom, { mine }, Art::Cover, 2) == 5);
+
+	// Several, in order, each only for the games it says where to find.
+	const std::string by_id = covers_url("art/{id}/cover.png"), by_name = covers_url("https://names/{system}/{name}.png");
+	CHECK(by_id == "http://art/{id}/cover.png" && covers_url("art/x") == "http://art/x/" && covers_url("art/{id}/") == "http://art/{id}/" && covers_url("").empty());
+	using Urls = std::vector<std::string>;
+	CHECK(cover_urls(by_id, rally, Art::Cover) == Urls{ "http://art/45410830/cover.png" } && cover_urls(by_id, rally, Art::Wide).empty());
+	CHECK(cover_urls(by_id, rom, Art::Cover).empty() && cover_urls(by_name, rally, Art::Cover).empty());
+	Game other = { .kind = GameKind::Rom, .name = "B", .path = "hdd:/Roms/Game Boy/Tom & B.gbc" };
+	other.system = "Game Boy";
+	CHECK(cover_urls(by_name, other, Art::Cover) == Urls{ "https://names/Nintendo%20-%20Game%20Boy%20Color/Tom%20_%20B.png" });
+	other.path = "hdd:/Roms/Other/B.bin";
+	other.system = "New";
+	CHECK(cover_urls(by_name, other, Art::Cover) == Urls{ "https://names/New/B.png" });
+	other.system.clear();
+	CHECK(cover_urls(by_name, other, Art::Cover).empty());
+	other.system = "New";
+	CHECK(load_from(other, { by_id }, Art::Cover, 1) == 0 && asked.empty());
+	there["https://names/New/B.png"] = { 0, "" };
+	CHECK(load_from(other, { mine, by_id, by_name }, Art::Cover, 2) == 0 && (asked == Urls{ mine + "B.jpg", mine + "B.png", "https://names/New/B.png" }));
+	CHECK(!fs::exists("covers/" + cover_name(other) + ".web"));
+	there["https://names/New/B.png"] = { 200, file };
+	there[mine + "B.jpg"] = { 500, "" };
+	CHECK(load_from(other, { mine, by_id, by_name }, Art::Cover, 2) == 5 && asked.size() == 2);
 	CHECK(shared_cover_name({ .name = "Tool", .path = "hdd:/Apps/Tool/default.xex" }).empty());
 
 	rally.title_id = 0xFFFE07D1;
@@ -1024,7 +1048,7 @@ void test_game_servers()
 	(void)settled();
 
 	Settings settings;
-	settings.covers = "http://good/covers/";
+	settings.covers = { "http://good/covers/" };
 	settings.servers = { "http://good/", "https://me:secret@other.example/games/" };
 	CHECK(parse_settings(write_settings(settings)) == settings);
 	CHECK(parse_settings(R"({"servers":["", 5, "ftp://x/", "good"]})").servers == std::vector<std::string>{ "http://good/" });
@@ -1627,7 +1651,7 @@ static std::map<std::string, std::string> kept_samples()
 	settings.home_side = HomeSide::MostPlayed;
 	settings.language = "pt-BR";
 	settings.time_zone = -180;
-	settings.covers = "http://192.168.0.5/covers/";
+	settings.covers = { "http://192.168.0.5/covers/", "https://192.168.0.5/{system}/{name}.png" };
 	settings.servers = { "http://192.168.0.5:8360/" };
 	settings.plugins_on = { "browser", "emulators" };
 	Theme theme;
@@ -1750,9 +1774,9 @@ static void test_kept_files()
 	// A later version's file, used by this one: what it doesn't know stays, and what the user changes changes.
 	std::ofstream(path) << R"({"version":9,"games":{"layout":"wall","size":"large","glow":5},"home":{"side":"recent"},"new":{"a":[1]},"ftp":true,"covers":"http://a/"})";
 	mine = settings();
-	CHECK(mine.layout == Layout::Covers && mine.size == CoverSize::Large && mine.covers == "http://a/");
+	CHECK(mine.layout == Layout::Covers && mine.size == CoverSize::Large && mine.covers == std::vector<std::string>{ "http://a/" });
 	mine.size = CoverSize::Small;
-	mine.covers = "";
+	mine.covers.clear();
 	CHECK(save_kept(path, write_settings(mine), 65536, rewrite));
 	auto values = values_of(load_file(path, 65536));
 	CHECK(values[".games.layout"] == "\"wall\"" && values[".games.glow"] == "5" && values[".new.a.0"] == "1" && values[".games.size"] == "\"small\"");

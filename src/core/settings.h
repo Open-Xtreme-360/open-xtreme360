@@ -36,12 +36,14 @@ struct Settings {
 	static constexpr int CONSOLES_ZONE = 9999;
 	int time_zone = CONSOLES_ZONE; // minutes ahead of UTC
 
-	std::string covers = {}; // the address of the user's own, empty to look for none
+	std::vector<std::string> covers = {}; // the addresses of the user's own, looked in by this order
 	std::vector<std::string> servers = {}; // the addresses of the user's own, with games
 	std::vector<std::string> plugins_on = {}; // by their ids; the others are as if they weren't installed
 
 	bool operator==(const Settings &) const = default;
 };
+
+constexpr size_t COVERS_ADDRESSES_MAX = 5;
 
 // Never fails: a missing or invalid value keeps the default one.
 Settings parse_settings(std::string_view json);

@@ -7,14 +7,16 @@ apps-plugin-details 2.25 1548 7 2
 assistants 4.55 1736 1 8
 closing 6.08 4138 7 5
 controllers 4.50 4001 1 4
-covers-address 4.67 2250 1 13
+covers-address 4.68 2304 1 11
+covers-edit 7.87 5328 1 15
+covers-list 5.20 2546 1 10
 delete 4.87 2078 3 2
 details 2.59 1340 3 1
 disc-empty 6.08 4074 7 5
 disc-open 6.08 4028 7 5
 downloads 1.39 1358 3 10
 downloads-actions 1.94 1498 3 10
-downloads-address 7.86 5150 1 9
+downloads-address 7.86 5152 1 9
 downloads-none 1.03 768 1 6
 file-actions 5.98 2316 5 3
 files 5.29 3498 3 6
@@ -25,7 +27,7 @@ games 5.62 11404 31 1
 games-bare 5.65 9636 3 1
 games-end 4.32 6978 23 1
 games-platforms 5.34 9424 31 1
-general 4.67 2188 1 9
+general 4.67 2190 1 9
 home 5.49 3566 7 6
 home-bare 5.50 3422 1 6
 home-few 5.55 2368 3 5
@@ -68,7 +70,7 @@ small 4.75 17664 65 1
 system 4.43 1820 1 9
 system-bad 4.55 2124 1 16
 theme 5.50 1814 7 6
-time-zone 5.28 2688 1 8
+time-zone 5.28 2690 1 8
 update 6.70 2374 1 7
 update-on 4.43 1740 1 8
 update-ready 4.43 1844 1 9
