@@ -94,6 +94,12 @@ kbd.Y { background: #f2cf4a; }
 figcaption { min-height: 3.1em; margin-top: 18px; color: var(--soft); max-width: 62ch; }
 
 
+.plugins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 32px 0 0; padding: 0; list-style: none; }
+.plugins a { display: block; height: 100%; padding: 22px 26px; border-radius: var(--radius); background: var(--surface); text-decoration: none; }
+.plugins a:hover { box-shadow: inset 0 0 0 2px var(--accent); }
+.plugins p { margin-top: 6px; }
+.credit { margin-top: 12px; }
+
 .install { display: grid; grid-template-columns: 1.3fr 1fr; gap: 40px 64px; align-items: start; margin: 36px 0 32px; }
 .install ol { display: grid; gap: 24px; margin: 0; padding-left: 1.4em; }
 .install li::marker { color: var(--accent); font-weight: 600; }
@@ -121,7 +127,7 @@ footer p { max-width: none; }
   #app { padding: 0 20px; }
   section { margin-top: 88px; }
   .hero { margin-top: 24px; }
-  .pitch, .install, .formats { grid-template-columns: minmax(0, 1fr); }
+  .pitch, .install, .formats, .plugins { grid-template-columns: minmax(0, 1fr); }
   .pitch { margin-bottom: 32px; }
   .formats pre { min-height: 0; }
   .panel { grid-template-columns: minmax(0, 1fr); gap: 20px; min-height: 0; }

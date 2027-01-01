@@ -5,6 +5,7 @@ import LookPicker from './LookPicker.vue'
 import Tour from './Tour.vue'
 import { useLanguage } from './language'
 import { ACCENTS, GROUNDS } from './looks'
+import { PLUGINS } from './plugins/texts'
 import { TEXTS } from './texts'
 
 const BASE = import.meta.env.BASE_URL
@@ -50,6 +51,19 @@ watchEffect(() => {
     </section>
 
     <Tour id="tour" :t="t" :language="language" />
+
+    <section id="plugins">
+      <h2>{{ t.pluginsTitle }}</h2>
+      <p>{{ t.pluginsText }}</p>
+      <ul class="plugins">
+        <li v-for="(plugin, id) in PLUGINS" :key="id">
+          <a :href="`${BASE}${id}/`">
+            <h3>{{ plugin[language].name }}</h3>
+            <p>{{ plugin[language].intro }}</p>
+          </a>
+        </li>
+      </ul>
+    </section>
 
     <section id="install">
       <h2>{{ t.installTitle }}</h2>

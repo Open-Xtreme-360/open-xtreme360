@@ -3,7 +3,10 @@
 # the site's color choices (site/public/looks). Needs what tools/test.sh needs (or its container) and ImageMagick.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-SCREENS=(home games showcase panel details apps files folders pad-test look network system search-typed)
+declare -A PAGES
+SCREENS=(home games showcase panel details apps files folders downloads plugins pad-test look network system search-typed)
+# Each on the page of what it shows.
+PAGES=([pad-map]=controllers [assistants]=assistants)
 LOOKS=()
 for accent in 0 1 2 3 4 5; do for ground in 0 1 2 3; do LOOKS+=("look-$accent-$ground"); done; done
 
@@ -17,11 +20,14 @@ here cmake --build build-host -j --target ui_preview >/dev/null
 jobs=$(nproc)
 
 for language in en pt-BR; do
-	mkdir -p "$drawn/$language" "site/public/looks/$language"
+	mkdir -p "$drawn/$language" "site/public/looks/$language" "site/public/plugins/$language"
 	option=(); screens=docs/screens/pt-BR
 	[ "$language" = en ] && option=(--en) && screens=docs/screens
 	here bash -c 'printf "%s\n" "${@:3}" | xargs -P "$(nproc)" -I{} build-host/ui_preview $1 $2 {}' _ "$drawn/$language" "${option[*]}" \
-		"${SCREENS[@]}" "${LOOKS[@]}"
+		"${SCREENS[@]}" "${!PAGES[@]}" "${LOOKS[@]}"
 	printf '%s\n' "${SCREENS[@]}" | xargs -P "$jobs" -I{} magick "$drawn/$language/{}.tga" -resize 1280x -strip -colors 256 "PNG8:$screens/{}.png"
 	printf '%s\n' "${LOOKS[@]}" | xargs -P "$jobs" -I{} magick "$drawn/$language/{}.tga" -strip -quality 88 "site/public/looks/$language/{}.webp"
+	for screen in "${!PAGES[@]}"; do
+		magick "$drawn/$language/$screen.tga" -resize 1280x -strip -quality 88 "site/public/plugins/$language/${PAGES[$screen]}.webp"
+	done
 done

@@ -29,6 +29,12 @@ export const TEXTS = {
         { screen: 'files', name: 'USB drive', text: 'Plug in a drive and the games on it show up, ready to copy.' },
         { screen: 'folders', name: 'Two panes', text: 'Prefer folders? Copy, move and rename from one side to the other. System folders are protected.' },
       ] },
+      { tab: 'Downloads', items: [
+        { screen: 'downloads', name: 'Your own games', text: 'Installs copies of your games from a server of yours, and carries on by itself if the network drops.' },
+      ] },
+      { tab: 'Plug-ins', items: [
+        { screen: 'plugins', name: 'Plug-ins', text: 'Emulators, a browser and more controllers. Install them here, and turn on only what you use.' },
+      ] },
       { tab: 'Settings', items: [
         { screen: 'look', name: 'Look', text: 'Accent, corners, shadow and background, or any color you mix. It all fits in a theme file you can share.' },
         { screen: 'pad-test', name: 'Controller', text: 'See each button and stick respond on the screen.' },
@@ -39,6 +45,8 @@ export const TEXTS = {
         { screen: 'search-typed', name: 'Everything', text: 'Games, apps, settings and options, as you type. Letters that lead nowhere fade out.' },
       ] },
     ],
+    pluginsTitle: 'Add what you need',
+    pluginsText: 'Plug-ins come turned off, each from a project of its own.',
     installTitle: 'Install it',
     installNeed: "You need an Xbox 360 with RGH or JTAG, and DashLaunch. It's a beta, tested on a single console: keep the launcher you use today until you're sure.",
     steps: [
@@ -46,7 +54,7 @@ export const TEXTS = {
       { name: 'Copy', text: 'Put the Xtreme360 folder in the root of the hard drive, with a USB drive in FAT32.' },
       { name: 'Open', text: 'Run default.xex from the file manager you already use.' },
     ],
-    tree: [['Xtreme360\\', 'the launcher'], ['Games\\', 'extracted games'], ['Apps\\', 'homebrew'], ['Emulators\\', 'emulators']],
+    tree: [['Xtreme360\\', 'the launcher'], ['Games\\', 'extracted games'], ['Apps\\', 'homebrew'], ['Roms\\', 'games for the emulators']],
     fullGuide: 'Full guide',
     plugins: 'Make a plug-in',
     server: 'Share your games',
@@ -84,6 +92,12 @@ export const TEXTS = {
         { screen: 'files', name: 'Pendrive', text: 'Conecte um pendrive e os jogos dele aparecem, prontos para copiar.' },
         { screen: 'folders', name: 'Dois painéis', text: 'Prefere pastas? Copie, mova e renomeie de um lado para o outro. As pastas do sistema ficam protegidas.' },
       ] },
+      { tab: 'Downloads', items: [
+        { screen: 'downloads', name: 'Seus próprios jogos', text: 'Instala cópias dos seus jogos de um servidor seu, e continua sozinho se a rede cair.' },
+      ] },
+      { tab: 'Plug-ins', items: [
+        { screen: 'plugins', name: 'Plug-ins', text: 'Emuladores, navegador e mais controles. Instale por aqui e ligue só o que usar.' },
+      ] },
       { tab: 'Ajustes', items: [
         { screen: 'look', name: 'Aparência', text: 'Destaque, cantos, sombra e fundo, ou qualquer cor que você misturar. Tudo cabe em um arquivo de tema que dá para compartilhar.' },
         { screen: 'pad-test', name: 'Controle', text: 'Veja cada botão e analógico responder na tela.' },
@@ -94,6 +108,8 @@ export const TEXTS = {
         { screen: 'search-typed', name: 'Tudo', text: 'Jogos, apps, ajustes e opções, enquanto você digita. As letras que não levam a nada ficam apagadas.' },
       ] },
     ],
+    pluginsTitle: 'Adicione o que precisar',
+    pluginsText: 'Os plug-ins vêm desligados, cada um com o próprio projeto.',
     installTitle: 'Instale',
     installNeed: 'Você precisa de um Xbox 360 com RGH ou JTAG, e do DashLaunch. É uma versão beta, testada em um só console: guarde o launcher que usa hoje até ter certeza.',
     steps: [
@@ -101,7 +117,7 @@ export const TEXTS = {
       { name: 'Copie', text: 'Coloque a pasta Xtreme360 na raiz do HD, com um pendrive em FAT32.' },
       { name: 'Abra', text: 'Abra o default.xex pelo gerenciador de arquivos que você já usa.' },
     ],
-    tree: [['Xtreme360\\', 'o launcher'], ['Games\\', 'jogos em pasta'], ['Apps\\', 'homebrews'], ['Emulators\\', 'emuladores']],
+    tree: [['Xtreme360\\', 'o launcher'], ['Games\\', 'jogos em pasta'], ['Apps\\', 'homebrews'], ['Roms\\', 'jogos para os emuladores']],
     fullGuide: 'Guia completo',
     plugins: 'Criar um plug-in',
     server: 'Compartilhar seus jogos',

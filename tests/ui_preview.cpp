@@ -342,6 +342,7 @@ int main(int argc, char **argv)
 	shot("covers-address", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN }, 1280, {}, { .covers = "http://192.168.0.5:8360/Covers/" });
 	shot("time-zone", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, A }, 1280, {}, { .time_zone = -180 });
 	shot("network", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A }, 1280, {}, { .ftp = true });
+	shot("assistants", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A, DOWN, DOWN }, 1280, {}, { .ftp = true, .assistants = true });
 	shot("system", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280);
 	status.bad_memory = true;
 	shot("system-bad", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280);
