@@ -52,6 +52,7 @@ void Interface::build_index()
 		{ "system_heat", "cpu gpu", System },
 		{ "system_check", "defeito saves interna internal", System },
 		{ "system_storage", "hd disco disk memoria memory", System },
+		{ "settings_news", "changelog recursos versao ajuda guia manual docs github features help guide", News },
 	};
 	for (const auto &[name, tags, section] : PLACES)
 		add({ .kind = Result::ASection, .name = texts_.get(name), .where = texts_.get("tab_settings"), .path = {}, .section = section }, tags);

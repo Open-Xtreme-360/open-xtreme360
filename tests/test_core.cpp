@@ -34,6 +34,7 @@
 #include "core/picture.h"
 #include "core/playtime.h"
 #include "core/plugin.h"
+#include "core/qr_code.h"
 #include "pad/models.h"
 #include "core/saved_library.h"
 #include "core/search.h"
@@ -293,6 +294,11 @@ static void test_language_files(const fs::path &folder)
 		for (const std::string &problem : problems)
 			printf("%s: %s\n", entry.path().filename().c_str(), problem.c_str());
 		CHECK(problems.empty());
+		// What a phone is sent to open is the project's, and fits in a code.
+		for (const auto &[key, text] : language) {
+			if (key.ends_with("_link"))
+				CHECK(text.starts_with("https://github.com/Open-Xtreme-360/") && make_qr_code(text).size);
+		}
 		printf("%s: %zu of %zu texts\n", entry.path().filename().c_str(), language.size(), english.size());
 	}
 }
@@ -1030,6 +1036,20 @@ static std::string plugin_json(const std::string &id, const std::string &version
 	return "{\"id\":\"" + id + "\",\"version\":\"" + version + "\",\"launcher\":\"" + launcher + "\",\"author\":\"me\",\"license\":\"MIT\","
 		+ "\"url\":\"https://site/" + id + "-" + version + "/\",\"name\":{\"en\":\"Games\",\"pt-BR\":\"Jogos\"},\"note\":{\"en\":\"Plays\"},\"files\":["
 		+ list + "]" + more + "}";
+}
+
+// The square is the one other encoders make of the same text, and phones' readers were tried with each address.
+static void test_qr_code()
+{
+	const QrCode code = make_qr_code("https://github.com/Open-Xtreme-360/open-xtreme360/releases");
+	uint32_t sum = 2166136261;
+	for (int y = 0; y < code.size; y++) {
+		for (int x = 0; x < code.size; x++)
+			sum = (sum ^ (code.dark(x, y) ? '1' : '0')) * 16777619;
+	}
+	CHECK(code.size == 33 && sum == 3602996617u);
+	CHECK(make_qr_code(std::string(17, 'a')).size == 21 && make_qr_code(std::string(18, 'a')).size == 25);
+	CHECK(make_qr_code(std::string(QrCode::BYTES_MAX, 'a')).size == 41 && !make_qr_code(std::string(QrCode::BYTES_MAX + 1, 'a')).size);
 }
 
 static void test_plugin_format()
@@ -2095,6 +2115,7 @@ int main(int argc, char **argv)
 	test_library_worker();
 	test_bad_memory();
 	test_navigation();
+	test_qr_code();
 	test_plugin_format();
 	test_plugin_store();
 	test_game_server();

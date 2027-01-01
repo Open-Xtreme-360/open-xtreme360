@@ -16,6 +16,7 @@
 #include "core/files.h"
 #include "core/language.h"
 #include "core/library.h"
+#include "core/qr_code.h"
 #include "core/search.h"
 #include "core/settings.h"
 #include "core/speed_history.h"
@@ -162,7 +163,7 @@ public:
 private:
 	enum Tab { Home, Games, Apps, Files, Plugins, Setup, Search, TAB_COUNT };
 	static constexpr const char *TAB_NAMES[] = { "tab_home", "tab_games", "tab_apps", "tab_files", "tab_plugins", "tab_settings" };
-	enum Section { Controllers, Look, Tongue, General, Network, System, SECTION_COUNT };
+	enum Section { Controllers, Look, Tongue, General, Network, System, News, SECTION_COUNT };
 	struct Grid {
 		std::vector<Game> games;         // on the drives
 		std::vector<const Game *> shown; // those and the servers', as the options and the search have them
@@ -347,6 +348,8 @@ private:
 	void draw_look(Canvas &canvas);
 	void draw_picker(Canvas &canvas) const;
 	void draw_language(Canvas &canvas) const;
+	void update_news(uint16_t pressed);
+	void draw_news(Canvas &canvas);
 	void update_general(uint16_t pressed, Request &request);
 	void draw_general(Canvas &canvas);
 	void draw_network(Canvas &canvas, const Status &status);
@@ -469,6 +472,9 @@ private:
 	size_t look_line_ = 0, look_at_ = 0;
 	std::optional<Theme> look_before_; // the one confirmed, while another is shown
 	size_t general_line_ = 0;
+	size_t news_line_ = 0;
+	std::string news_link_; // what news_code_ opens
+	QrCode news_code_;
 	ControllersLink *controllers_ = nullptr;
 	std::vector<int> mappable_; // the places of those it drives, as last drawn
 	std::optional<PadMapping> mapping_;

@@ -505,6 +505,8 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 			hint("A", GREEN, "action_choose");
 		else if (section_ == Controllers && !status.pads.empty())
 			hint("A", GREEN, "pad_test");
+		else if (section_ == News && !inside_)
+			hint("A", GREEN, "news_browse");
 		if (section_ == Controllers && !inside_ && can_map())
 			hint("Y", YELLOW, "pad_map");
 		if (section_ == System && update_.state == UpdateStatus::Available)

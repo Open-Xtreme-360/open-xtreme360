@@ -60,6 +60,7 @@ void Interface::update_setup(uint16_t pressed, Request &request)
 		}
 		break;
 	case General: return update_general(pressed, request);
+	case News: return update_news(pressed);
 	case Network:
 		network_line_ = move_along(network_line_, settings_.ftp ? 3 : 1, pressed);
 		if (pressed & BUTTON_LEFT)
@@ -88,7 +89,7 @@ void Interface::choose_language(size_t index)
 
 void Interface::draw_setup(Canvas &canvas, const Status &status)
 {
-	const char *const NAMES[SECTION_COUNT] = { "settings_controllers", "settings_look", "settings_language", "settings_general", "settings_network", "settings_system" };
+	const char *const NAMES[SECTION_COUNT] = { "settings_controllers", "settings_look", "settings_language", "settings_general", "settings_network", "settings_system", "settings_news" };
 	for (int i = 0; i < SECTION_COUNT; i++) {
 		const Box row = { LEFT, 116 + static_cast<float>(i) * 62.5f, 260, 56 };
 		const bool here = i == section_, lit = here && !inside_ && !covered();
@@ -107,6 +108,7 @@ void Interface::draw_setup(Canvas &canvas, const Status &status)
 	case Look: draw_look(canvas); break;
 	case Tongue: draw_language(canvas); break;
 	case General: draw_general(canvas); break;
+	case News: draw_news(canvas); break;
 	case Network: draw_network(canvas, status); break;
 	default: draw_system(canvas, status); break;
 	}
