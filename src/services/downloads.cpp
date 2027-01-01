@@ -159,6 +159,9 @@ void Downloads::load()
 		download.game = { text_of(one, "id"), text_of(one, "name"), text_of(one, "system"), 0, text_of(one, "files") };
 		const cJSON *const bytes = cJSON_GetObjectItemCaseSensitive(one, "size");
 		download.game.bytes = download.total = cJSON_IsNumber(bytes) && bytes->valuedouble >= 0 ? static_cast<uint64_t>(bytes->valuedouble) : 0;
+		// Only to show it until it goes on, which counts what's on the disk.
+		const cJSON *const done = cJSON_GetObjectItemCaseSensitive(one, "done");
+		download.done = cJSON_IsNumber(done) && done->valuedouble >= 0 ? std::min(static_cast<uint64_t>(done->valuedouble), download.total) : 0;
 		download.state = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(one, "paused")) ? Download::Paused : Download::Waiting;
 		if (!download.server.empty() && is_file_name(download.game.id) && !find(download.game.id) && items_.size() < QUEUE_MAX)
 			items_.push_back(std::move(item));
@@ -179,6 +182,7 @@ void Downloads::save()
 		cJSON_AddStringToObject(one, "system", download.game.system.c_str());
 		cJSON_AddStringToObject(one, "files", download.game.files.c_str());
 		cJSON_AddNumberToObject(one, "size", static_cast<double>(download.game.bytes));
+		cJSON_AddNumberToObject(one, "done", static_cast<double>(download.done));
 		cJSON_AddBoolToObject(one, "paused", download.state == Download::Paused);
 		cJSON_AddItemToArray(list, one);
 	}

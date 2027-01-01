@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <script setup>
 import Languages from '../Languages.vue'
 import { useLanguage } from '../language'

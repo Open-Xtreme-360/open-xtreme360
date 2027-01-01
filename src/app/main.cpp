@@ -21,6 +21,7 @@ namespace __gnu_cxx {
 void __verbose_terminate_handler()
 {
 	xsdk_log_write("ended by an error no one caught");
+	x360::events().add("The launcher ended by an error no one caught");
 	abort();
 }
 } // namespace __gnu_cxx

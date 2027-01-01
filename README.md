@@ -13,7 +13,7 @@ The open source launcher for Xbox 360 consoles with RGH or JTAG. Games, emulator
 - **Games:** extracted, GOD and XBLA, found by themselves, with play time, favorites and covers from [an address of yours](https://open-xtreme-360.github.io/open-xtreme360/server/#covers)
 - **Your own server:** the games on your computer show among the others, to [download or play over the network](https://open-xtreme-360.github.io/open-xtreme360/server/) (experimental, and off until you turn it on in the server). Only to preserve media you own: it's not an online service or a store
 - **Files:** copies, moves and deletes between the hard drive and USB drives, and by FTP
-- **Plugins**, all off until you want them: [emulators](https://open-xtreme-360.github.io/open-xtreme360/emulators/), a [browser](https://open-xtreme-360.github.io/open-xtreme360/browser/) and [more controllers](https://open-xtreme-360.github.io/open-xtreme360/controllers/)
+- **Plugins**, all off until you want them: [emulators](https://open-xtreme-360.github.io/open-xtreme360/emulators/), a [browser](https://open-xtreme-360.github.io/open-xtreme360/browser/), a [notepad](https://open-xtreme-360.github.io/open-xtreme360/notepad/) to read texts and logs, and [more controllers](https://open-xtreme-360.github.io/open-xtreme360/controllers/)
 - **AI assistants:** [one file on your computer](https://open-xtreme-360.github.io/open-xtreme360/assistants/) lets them see your games and open one, if you allow it
 - **Updates:** installs its own new versions, only if they're signed by the project, and never loses your settings
 
@@ -86,7 +86,7 @@ Pictures of a real console, with free games. What belongs to others, or is priva
 | **Controllers** | Test every button; change the buttons of those the plugin drives |
 | **Look** | Accent, corners, shadow, transition and its speed, background, or any color of yours |
 | **Language** | English, Português (Brasil) |
-| **General** | Look for updates, update by itself, date and time from the internet, time zone, covers addresses, game servers |
+| **General** | Look for updates, update by itself, date and time from the internet, hide private data to record the screen, time zone, covers addresses, game servers |
 | **Network and FTP** | FTP and its password, AI assistants. Both off at first |
 | **System** | Temperatures, memory and space; updates; a check of the internal memory |
 
@@ -103,6 +103,18 @@ Pictures of a real console, with free games. What belongs to others, or is priva
 | Controller | GameSir, on a cable, with the controllers plugin |
 
 Does it work on yours? [Tell us](https://github.com/Open-Xtreme-360/open-xtreme360/issues) the model and kernel, and what went wrong if it didn't.
+
+## Something went wrong?
+
+[Open an issue](https://github.com/Open-Xtreme-360/open-xtreme360/issues/new/choose), in English or Portuguese, with:
+
+1. **What you were doing** when it happened, and whether it happens again. A photo of the TV helps.
+2. **Your console and the launcher's version**, as in Settings, System.
+3. **The event log.** Connect a USB drive, open Settings, System, and press **Y**. Attach the file `xtreme360-events.txt`.
+   By FTP, it's `Hdd1/Xtreme360/events.txt`.
+
+If the console hangs, turn it off and on, and only then save the log: what came before is still in it. It tells what the
+launcher did in the last two days, with the names of games, but no addresses, passwords or profile names.
 
 ## Taking part
 

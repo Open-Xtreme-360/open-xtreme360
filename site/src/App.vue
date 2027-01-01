@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <script setup>
 import { computed, ref, watchEffect } from 'vue'
 import Credits from './Credits.vue'

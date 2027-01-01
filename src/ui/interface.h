@@ -88,6 +88,7 @@ struct Request {
 	bool save_profiles = false; // the controllers', which the plug-in's driver has
 	bool new_password = false;
 	bool check_memory = false;
+	std::string save_events; // the drive to copy the event log to
 	bool check_update = false;
 	bool install_update = false;
 	bool sign_in = false; // the console's own choice of profile
@@ -98,6 +99,7 @@ struct Request {
 	bool cancel_job = false;
 	bool look_for_plugins = false;
 	std::string install_plugin, remove_plugin, open_plugin; // by their ids
+	std::string open_file; // with open_plugin
 	bool look_at_servers = false; // those the settings have
 	bool games_opened = false;    // so what the servers have is asked again
 	bool look_for_covers = false; // in the settings' addresses, which are tried too
@@ -118,6 +120,8 @@ struct LanguageFile {
 // The screens: what's selected, how it moves and how it's drawn. It knows nothing of the console, so a PC draws it too.
 class Interface {
 public:
+	enum Tab { Home, Games, Apps, Files, Plugins, Setup, Search, TAB_COUNT };
+
 	// languages starts with English. console_language is a code, used until one is chosen.
 	Interface(Theme theme, std::vector<LanguageFile> languages, std::string console_language, Settings settings);
 
@@ -154,6 +158,9 @@ public:
 	// The games Home shows, the last played first.
 	const std::vector<Game> &recent() const { return recent_; }
 	void say(const char *key, std::initializer_list<std::string_view> values = {});
+	// What it said since this was last asked, by the texts' names.
+	std::vector<std::string> take_said() { return std::exchange(said_, {}); }
+	Tab tab() const { return tab_; }
 
 	// Takes the buttons just pressed.
 	Request update(uint16_t pressed);
@@ -170,7 +177,6 @@ public:
 	void draw(const Status &status, float width, float seconds);
 
 private:
-	enum Tab { Home, Games, Apps, Files, Plugins, Setup, Search, TAB_COUNT };
 	static constexpr const char *TAB_NAMES[] = { "tab_home", "tab_games", "tab_apps", "tab_files", "tab_plugins", "tab_settings" };
 	enum Section { Controllers, Look, Tongue, General, Network, System, Credits, News, SECTION_COUNT };
 	struct Grid {
@@ -374,6 +380,7 @@ private:
 	void update_files(uint16_t pressed, Request &request);
 	void update_places(uint16_t pressed, Request &request);
 	void update_folders(uint16_t pressed, Request &request);
+	void open_file(Request &request);
 	void open_file_sheet();
 	void transfer(FileAction action, Request &request);
 	void copy_marked(Request &request);
@@ -396,7 +403,7 @@ private:
 	void list_plugin_apps();
 	Sheet about(const PluginRow &row) const;
 	void open_app_sheet(const PluginRow &row);
-	void open_plugin(const PluginRow &row, Request &request);
+	void open_plugin(const PluginRow &row, Request &request, const std::string &file = "");
 	void update_plugins(uint16_t pressed, Request &request);
 	void draw_plugins(Canvas &canvas, float seconds);
 
@@ -415,6 +422,8 @@ private:
 	const Game *came_to_play();
 	void add_download_items(Sheet &sheet, const Download &download) const;
 	std::string server_name(const Game &game) const;
+	// What may say who or where the user is, such as an address: dots, always as many, if they chose to hide it.
+	std::string veiled(std::string text) const;
 	std::string speed_text(uint64_t speed) const;
 	std::string download_text(const Download &download) const;
 	void draw_offer(Canvas &canvas, const Box &box, const Game &game, bool to_the_end) const;
@@ -468,6 +477,7 @@ private:
 	std::optional<Dialog> dialog_;
 	std::optional<NameEntry> name_;
 	std::string message_;
+	std::vector<std::string> said_;
 	float message_left_ = 0;
 	std::map<std::string, CoversState> covers_states_;
 	bool covers_tried_ = false;

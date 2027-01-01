@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <script setup>
 import { computed, nextTick, ref } from 'vue'
 import { PLUGINS } from './plugins/texts'

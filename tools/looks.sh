@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Draws Home in each of the launcher's colors for the site's picker (site/public/looks), with the covers of free games in a
 # folder: ucity.png, ucity-wide.jpg, and the same for herun and miniplanets. Needs the container of tools/build.sh and ImageMagick.
 #   tools/looks.sh <folder>

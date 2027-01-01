@@ -75,16 +75,17 @@ void Interface::list_plugin_apps()
 }
 
 // Opening one ends the launcher, and with it what it's copying.
-void Interface::open_plugin(const PluginRow &row, Request &request)
+void Interface::open_plugin(const PluginRow &row, Request &request, const std::string &file)
 {
 	if (held_by_downloads(row.plugin.name(language())))
 		return;
 	if (!progress_ || progress_->finished) {
 		request.open_plugin = row.plugin.id;
+		request.open_file = file;
 		return;
 	}
 	ask(row.plugin.name(language()), texts_.get("leave_while_copying"), texts_.get("action_open"),
-		[id = row.plugin.id](Request &r) { r.open_plugin = id; });
+		[id = row.plugin.id, file](Request &r) { r.open_plugin = id, r.open_file = file; });
 }
 
 void Interface::open_app_sheet(const PluginRow &row)

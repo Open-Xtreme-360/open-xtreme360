@@ -1,6 +1,6 @@
 {
 	"app": "xtreme360-plugins",
-	"number": 6,
+	"number": 7,
 	"plugins": [
 		{
 			"id": "browser",
@@ -233,6 +233,68 @@
 				}
 			],
 			"url": "https://github.com/Open-Xtreme-360/open-xtreme360-emulators/releases/download/v0.1.1/"
+		},
+		{
+			"id": "notepad",
+			"version": "0.1.0",
+			"launcher": "0.0.5",
+			"author": "Xtreme360",
+			"license": "GPL-3.0",
+			"name": {
+				"en": "Notepad",
+				"pt-BR": "Bloco de notas"
+			},
+			"note": {
+				"en": "Opens text files and logs, to read.",
+				"pt-BR": "Abre arquivos de texto e logs, para ler."
+			},
+			"help": {
+				"en": [
+					"Turn it on.",
+					"In Files, by folder, press A on a text or a log.",
+					"Or open it in Apps: the launcher's logs come first."
+				],
+				"pt-BR": [
+					"Ligue.",
+					"Em Arquivos, por pastas, aperte A num texto ou log.",
+					"Ou abra em Apps: os logs do launcher vêm primeiro."
+				]
+			},
+			"program": "notepad.xex",
+			"opens": [
+				"txt",
+				"log",
+				"md",
+				"ini",
+				"cfg",
+				"json",
+				"xml",
+				"csv",
+				"nfo"
+			],
+			"files": [
+				{
+					"name": "LICENSES.txt",
+					"size": 120749,
+					"sha256": "a108d2ddadd1c3ba6aa6b9c4cab05ce4392d4c44c4efa7d75fa788b5a68c576e"
+				},
+				{
+					"name": "background.png",
+					"size": 11883,
+					"sha256": "9a7b54083c20b3c4a86acdf98e9beb3ea3ef134687421c00b1bbcd249b74f5fe"
+				},
+				{
+					"name": "cover.png",
+					"size": 6954,
+					"sha256": "ea5c1f9ba829815ce8e7fad5fb42119abec7da6f1e59fced74f91422fad0df10"
+				},
+				{
+					"name": "notepad.xex",
+					"size": 1925120,
+					"sha256": "d9b50a45ac3c7ca78134f471056fc66b6de4a9cd93c8ec799d9eaf37d37eb201"
+				}
+			],
+			"url": "https://github.com/Open-Xtreme-360/open-xtreme360-notepad/releases/download/v0.1.0/"
 		}
 	]
 }

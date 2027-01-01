@@ -1,4 +1,6 @@
-// Made by tools/make_models.py from Linux's drivers/input/joystick/xpad.c (GPL-2.0-or-later). In order.
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Origin: https://github.com/torvalds/linux/blob/master/drivers/input/joystick/xpad.c (GPL-2.0-or-later)
+// Made by tools/make_models.py. In order.
 { 0x007918D4, "GPD Win 2 Xbox Controller" },
 { 0x03511000, "CRKD LP Blueberry Burst Pro Edition (Xbox)" },
 { 0x03512000, "CRKD LP Black Tribal Edition (Xbox)" },

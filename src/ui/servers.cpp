@@ -14,6 +14,7 @@ namespace {
 
 constexpr uint16_t NO_SERVER = 0xFFFF; // of a download whose server isn't there now
 constexpr float OFF_AFTER = 60; // seconds
+constexpr char HIDDEN[] = "••••••••";
 
 float share_of(const Download &download)
 {
@@ -305,12 +306,14 @@ void Interface::open_offer(const Game &game)
 	open_sheet(std::move(sheet));
 }
 
+std::string Interface::veiled(std::string text) const { return settings_.hide_private && !text.empty() ? HIDDEN : text; }
+
 std::string Interface::server_name(const Game &game) const
 {
 	if (!game.server || game.server > shelf_->servers.size())
 		return "";
 	const Shelf::Place &place = shelf_->servers[game.server - 1u];
-	return place.index->name.empty() ? shown_url(place.url) : place.index->name;
+	return veiled(place.index->name.empty() ? shown_url(place.url) : place.index->name);
 }
 
 // With a tenth while it's low, where it matters.
@@ -428,9 +431,9 @@ void Interface::choose_servers(size_t selected)
 	if (settings_.servers.size() < 4) // with room for it
 		sheet.note = texts_.get("note_server");
 	for (const std::string &url : settings_.servers) {
-		sheet.items.push_back({ shown_url(url), false, [this, url](Request &) {
+		sheet.items.push_back({ veiled(shown_url(url)), false, [this, url](Request &) {
 			Sheet one;
-			one.title = shown_url(url);
+			one.title = veiled(shown_url(url));
 			one.items.push_back({ texts_.get("server_look"), false, [this](Request &r) { r.look_at_servers = true; choose_servers(); } });
 			one.items.push_back({ texts_.get("server_remove"), true, [this, url](Request &r) {
 				std::erase(settings_.servers, url);

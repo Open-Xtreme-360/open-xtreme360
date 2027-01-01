@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 export const TEXTS = {
   en: {
     title: 'A games server for Xtreme360',

@@ -23,6 +23,7 @@
 #include "core/cover.h"
 #include "core/cover_address.h"
 #include "pad/mapping.h"
+#include "core/event_log.h"
 #include "core/file.h"
 #include "core/kept_file.h"
 #include "core/files.h"
@@ -589,12 +590,65 @@ static void test_settings()
 	settings.files_by_folder = settings.files_by_name = settings.system_partitions = settings.ftp = true;
 	settings.check_updates = settings.set_clock = false;
 	settings.assistants = true;
-	settings.auto_update = settings.by_platform = true;
+	settings.auto_update = settings.by_platform = settings.hide_private = true;
 	settings.time_zone = -180;
 	settings.plugins_on = { "browser", "emulators" };
 	settings.language = "pt-BR";
 	CHECK(parse_settings(write_settings(settings)) == settings && parse_settings(write_settings({})) == Settings());
 	CHECK(parse_settings("{") == Settings() && parse_settings(R"({"ftp":1,"language":5,"games":[],"apps":7})") == Settings());
+}
+
+static void test_events()
+{
+	CHECK(without_addresses("ftp://a:b@192.168.0.5/x and 10.1.2.3:8360, or 10.1.2.3") == "(address) and (address), or (address)");
+	CHECK(without_addresses("Xtreme360 0.0.5, kernel 17559, 045E:0000, 1.2.3, 1234.5.6.7\nx") == "Xtreme360 0.0.5, kernel 17559, 045E:0000, 1.2.3, 1234.5.6.7 x");
+	CHECK(without_addresses("").empty() && without_addresses("1.2.3.") == "1.2.3." && without_addresses("1.2.3.4") == "(address)");
+
+	const std::string path = (fs::temp_directory_path() / "xtreme360-events.txt").string();
+	fs::remove(path);
+	const auto text = [&] { return load_file(path, 1 << 20); };
+	{
+		EventLog log(path);
+		log.begin("Xtreme360 0.0.5");
+		CHECK(text().starts_with("Xtreme360's events") && text().contains(" START Xtreme360 0.0.5\n") && !text().contains("goodbye"));
+		log.add("Turning off the plug-in controllers");
+	}
+	{
+		// It's kept, and what came last before it stopped is told.
+		EventLog log(path);
+		log.begin("again");
+		CHECK(text().contains("no goodbye") && text().contains(": Turning off the plug-in controllers\n") && text().ends_with("controllers\n"));
+		log.end("Opening Tobu Tobu Girl");
+	}
+	{
+		EventLog log(path);
+		const size_t before = text().size();
+		log.begin("third");
+		CHECK(text().substr(before).contains("START third") && !text().substr(before).contains("goodbye"));
+		// It never grows past its most, and keeps whole lines, the newest.
+		for (int i = 0; i < 3000; i++)
+			log.add("line " + std::to_string(i) + " at 192.168.0.5");
+		const std::string now = text();
+		CHECK(now.size() <= EventLog::BYTES_MAX && now.size() > EventLog::BYTES_MAX / 3 && now.starts_with("Xtreme360's events") && now.ends_with("line 2999 at (address)\n"));
+		CHECK(now.substr(now.find("\n\n") + 2).starts_with("20") && !now.contains("192.168"));
+	}
+	{
+		// What's older than two days goes, but what came last is still told.
+		const auto line = [](int hours, const char *what) {
+			const time_t then = time(nullptr) - hours * 3600;
+			char start[32];
+			strftime(start, sizeof start, "%Y-%m-%d %H:%M:%S       ", localtime(&then));
+			return start + std::string(what) + "\n";
+		};
+		std::ofstream(path) << line(80, "three days ago") << line(49, "two days and an hour ago") << line(40, "yesterday") << "2005-11-22 00:00:10       without a date\n" << line(3, "today");
+		EventLog(path).begin("x");
+		CHECK(!text().contains("days") && text().contains("yesterday") && text().contains("without a date") && text().contains("controllers") == false && text().contains(": today\n"));
+		std::ofstream(path) << line(80, "three days ago");
+		EventLog(path).begin("x");
+		const std::string left = text();
+		CHECK(left.contains(": three days ago\n") && std::count(left.begin(), left.end(), '\n') == 5);
+	}
+	fs::remove(path);
 }
 
 static void test_search()
@@ -1079,6 +1133,9 @@ static void test_plugin_format()
 		CHECK(!parse_plugin(plugin_json("browser", "1.0.0", { { "app.xex", "X" }, { name, "X" } }, app)));
 	for (const char *const id : { "", "..", "a/b", "Upper", "a b", "x.new" })
 		CHECK(!parse_plugin(plugin_json(id, "1.0.0", { { "app.xex", "X" } }, app)));
+	const auto reads = parse_plugin(plugin_json("notepad", "1.0.0", { { "app.xex", "X" } }, app + ",\"opens\":[\"txt\",\"log\"]"));
+	CHECK(reads && reads->can_open("a.txt") && reads->can_open("DEFAULT.LOG") && reads->can_open("a.b.txt") && !reads->can_open("a.txt.bak") && !reads->can_open("txt") && !reads->can_open(".txt") && !reads->can_open("a."));
+	CHECK(!parse_plugin(plugin_json("notepad", "1.0.0", { { "app.xex", "X" } }, app + ",\"opens\":[\"../x\"]")) && !good->can_open("a.nes"));
 	const auto stays = parse_plugin(plugin_json("controllers", "1.0.0", { { "a.xex", "X" } }, ",\"resident\":\"a.xex\""));
 	const auto told = parse_plugin(plugin_json("browser", "1.0.0", { { "app.xex", "X" } }, app + ",\"help\":{\"en\":[\"One\",2,\"Two\"]}"));
 	CHECK(told && told->how_to_use("pt-BR") == std::vector<std::string>({ "One", "Two" }) && stays->how_to_use("en").empty());
@@ -1196,8 +1253,21 @@ static void test_speed_history()
 	CHECK(!speeds.now() && speeds.ago(1) == 200'000 && speeds.average() == 193'500);
 	speeds.follow(2000, 0, 30); // a frame that took long is one
 	CHECK(speeds.ago(2) == 200'000 && speeds.part() < 1);
+	// With nothing coming it ends up still, and goes on from there.
+	for (int i = 0; i < 3; i++) {
+		CHECK(!speeds.still());
+		speeds.follow(2000, 0, 1);
+	}
+	for (int i = 0; i < 300; i++)
+		speeds.follow(2000, 200'000, 0.25f);
+	CHECK(speeds.still() && speeds.ago(4) == 0 && speeds.ago(5) == 200'000);
+	const float part = speeds.part();
+	speeds.follow(2001, 50'000, 0);
+	CHECK(!speeds.still() && speeds.part() == part);
+	speeds.follow(2001, 50'000, 1);
+	CHECK(speeds.now() == 50'000 && speeds.ago(6) == 200'000);
 	speeds.clear();
-	CHECK(!speeds.size() && !speeds.peak());
+	CHECK(!speeds.size() && !speeds.peak() && !speeds.still());
 }
 
 static void test_shelf()
@@ -1425,12 +1495,16 @@ static void test_downloads()
 		auto downloads = open();
 		downloads->add("http://s/", game);
 		CHECK(reaches(*downloads, Download::Running));
+		for (int i = 0; i < 5000 && !downloads->list().at(0).done; i++)
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
 		downloads->pause("a");
 		CHECK(reaches(*downloads, Download::Paused));
 		std::this_thread::sleep_for(std::chrono::milliseconds(50));
+		const uint64_t done = downloads->list().at(0).done;
 		downloads.reset();
 		downloads = open();
-		CHECK(reaches(*downloads, Download::Paused));
+		// It still shows how much has come.
+		CHECK(reaches(*downloads, Download::Paused) && done && downloads->list().at(0).done == done);
 		downloads->remove("a");
 		for (int i = 0; i < 5000 && fs::exists("hdd/Xtreme360/downloads/" + sha256("http://s/\na").substr(0, 16)); i++)
 			std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -1929,7 +2003,7 @@ static std::map<std::string, std::string> kept_samples()
 	settings.games_shown = GamesShown::Here;
 	settings.sort = settings.apps_sort = SortOrder::PlayTime;
 	settings.reversed = settings.favorites_first = settings.by_platform = settings.apps_list = settings.files_by_folder = true;
-	settings.files_by_name = settings.system_partitions = settings.ftp = settings.auto_update = settings.assistants = true;
+	settings.files_by_name = settings.system_partitions = settings.ftp = settings.auto_update = settings.assistants = settings.hide_private = true;
 	settings.show_names = settings.check_updates = settings.set_clock = false;
 	settings.home_side = HomeSide::MostPlayed;
 	settings.language = "pt-BR";
@@ -2148,6 +2222,7 @@ int main(int argc, char **argv)
 	// So that what failed shows even if a later check stops the program.
 	(void)setvbuf(stdout, nullptr, _IOLBF, BUFSIZ);
 	test_settings();
+	test_events();
 	test_search();
 	test_files();
 	test_saved_library();

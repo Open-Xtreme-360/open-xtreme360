@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <script setup>
 defineProps({ t: { type: Object, required: true }, repo: { type: String, required: true }, release: { type: String, required: true } })
 

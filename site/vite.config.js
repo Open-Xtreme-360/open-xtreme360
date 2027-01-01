@@ -1,8 +1,9 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
 
 // Each has a page, made from src/plugins.
-const PLUGINS = ['emulators', 'browser', 'controllers', 'assistants']
+const PLUGINS = ['emulators', 'browser', 'notepad', 'controllers', 'assistants']
 
 export default defineConfig({
   base: '/open-xtreme360/',

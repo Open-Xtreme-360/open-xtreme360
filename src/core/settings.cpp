@@ -73,6 +73,7 @@ Settings parse_settings(std::string_view text)
 	read(json.get(), "ftp", settings.ftp);
 	read(json.get(), "check_updates", settings.check_updates);
 	read(json.get(), "auto_update", settings.auto_update);
+	read(json.get(), "hide_private", settings.hide_private);
 	read(json.get(), "set_clock", settings.set_clock);
 	read(json.get(), "assistants", settings.assistants);
 	const cJSON *const zone = cJSON_GetObjectItemCaseSensitive(json.get(), "time_zone");
@@ -142,6 +143,7 @@ std::string write_settings(const Settings &settings)
 	cJSON_AddBoolToObject(json.get(), "ftp", settings.ftp);
 	cJSON_AddBoolToObject(json.get(), "check_updates", settings.check_updates);
 	cJSON_AddBoolToObject(json.get(), "auto_update", settings.auto_update);
+	cJSON_AddBoolToObject(json.get(), "hide_private", settings.hide_private);
 	cJSON_AddBoolToObject(json.get(), "set_clock", settings.set_clock);
 	cJSON_AddBoolToObject(json.get(), "assistants", settings.assistants);
 	if (settings.time_zone != Settings::CONSOLES_ZONE)

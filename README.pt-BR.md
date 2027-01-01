@@ -13,7 +13,7 @@ O launcher de código aberto para Xbox 360 com RGH ou JTAG. Jogos, emuladores e 
 - **Jogos:** em pasta, GOD e XBLA, encontrados sozinhos, com tempo de jogo, favoritos e capas de [um endereço seu](https://open-xtreme-360.github.io/open-xtreme360/server/#covers)
 - **Seu próprio servidor:** os jogos do computador aparecem entre os outros, para [baixar ou jogar pela rede](https://open-xtreme-360.github.io/open-xtreme360/server/) (experimental, e desligado até você ligar no servidor). Só para preservar mídias suas: não é serviço online nem loja
 - **Arquivos:** copia, move e apaga entre HD e pendrives, e por FTP
-- **Plugins**, todos desligados até você querer: [emuladores](https://open-xtreme-360.github.io/open-xtreme360/emulators/), [navegador](https://open-xtreme-360.github.io/open-xtreme360/browser/) e [mais controles](https://open-xtreme-360.github.io/open-xtreme360/controllers/)
+- **Plugins**, todos desligados até você querer: [emuladores](https://open-xtreme-360.github.io/open-xtreme360/emulators/), [navegador](https://open-xtreme-360.github.io/open-xtreme360/browser/), [bloco de notas](https://open-xtreme-360.github.io/open-xtreme360/notepad/) para ler textos e logs e [mais controles](https://open-xtreme-360.github.io/open-xtreme360/controllers/)
 - **Assistentes de IA:** [um arquivo no computador](https://open-xtreme-360.github.io/open-xtreme360/assistants/) deixa que eles vejam seus jogos e abram um, se você permitir
 - **Atualizações:** instala as próprias versões novas, só se forem assinadas pelo projeto, e nunca perde seus ajustes
 
@@ -85,7 +85,7 @@ Fotos de um console de verdade, com jogos livres. O que é de terceiros, ou priv
 | **Controles** | Testar cada botão; trocar os botões dos que o plugin comanda |
 | **Aparência** | Destaque, cantos, sombra, transição e velocidade, fundo, ou qualquer cor sua |
 | **Idioma** | English, Português (Brasil) |
-| **Geral** | Procurar atualizações, atualizar sozinho, data e hora pela internet, fuso horário, endereços das capas, servidores de jogos |
+| **Geral** | Procurar atualizações, atualizar sozinho, data e hora pela internet, ocultar dados pessoais para gravar a tela, fuso horário, endereços das capas, servidores de jogos |
 | **Rede e FTP** | FTP e a senha dele, assistentes de IA. Os dois vêm desligados |
 | **Sistema** | Temperaturas, memória e espaço; atualizações; verificação da memória interna |
 
@@ -102,6 +102,18 @@ Fotos de um console de verdade, com jogos livres. O que é de terceiros, ou priv
 | Controle | GameSir, no cabo, com o plugin de controles |
 
 Funciona no seu? [Conte para nós](https://github.com/Open-Xtreme-360/open-xtreme360/issues) o modelo e o kernel, e o que deu errado, se não funcionou.
+
+## Algo deu errado?
+
+[Abra uma issue](https://github.com/Open-Xtreme-360/open-xtreme360/issues/new/choose), em português ou inglês, com:
+
+1. **O que você estava fazendo** quando aconteceu, e se acontece de novo. Uma foto da TV ajuda.
+2. **Seu console e a versão do launcher**, como aparecem em Ajustes, Sistema.
+3. **O registro de eventos.** Conecte um pendrive, abra Ajustes, Sistema, e aperte **Y**. Anexe o arquivo
+   `xtreme360-events.txt`. Por FTP, ele é `Hdd1/Xtreme360/events.txt`.
+
+Se o console travar, desligue e ligue, e só depois salve o registro: o que veio antes continua nele. Ele conta o que o
+launcher fez nos últimos dois dias, com os nomes dos jogos, mas sem endereços, senhas nem nomes de perfil.
 
 ## Participar
 

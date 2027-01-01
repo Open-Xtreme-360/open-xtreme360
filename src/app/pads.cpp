@@ -18,6 +18,8 @@ void Launcher::name_pad(uint32_t user)
 	char text[96];
 	snprintf(text, sizeof text, "controller %u: %08X, %s", static_cast<unsigned>(user + 1), static_cast<unsigned>(model), pad_names_[user].c_str());
 	log(text);
+	snprintf(text, sizeof text, "%04X:%04X, %s", static_cast<unsigned>(model >> 16), static_cast<unsigned>(model & 0xFFFF), pad_names_[user].c_str());
+	tell("Controller " + std::to_string(user + 1) + ":", text);
 }
 
 // The controllers plug-in's for this player, or -1.
@@ -52,6 +54,10 @@ uint16_t Launcher::read_pads()
 		pad.left_y = larger(now.thumb_ly, pad.left_y);
 		pad.right_x = larger(now.thumb_rx, pad.right_x);
 		pad.right_y = larger(now.thumb_ry, pad.right_y);
+	}
+	for (uint32_t i = 0; i < CONTROLLERS; i++) {
+		if (pads_were_ & ~here & 1u << i)
+			tell("Controller " + std::to_string(i + 1) + ":", "out");
 	}
 	pads_were_ = here;
 	uint16_t pressed = navigation_.update(pad, static_cast<uint32_t>(

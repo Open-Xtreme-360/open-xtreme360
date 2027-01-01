@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Builds the launcher as it's published, without what only tests use, and packs it into dist/, ready for a USB drive.
 set -euo pipefail
 cd "$(dirname "$0")/.."

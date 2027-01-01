@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 import { computed, ref, watch, watchEffect } from 'vue'
 
 function firstLanguage(texts) {

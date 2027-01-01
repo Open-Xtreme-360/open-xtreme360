@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <script setup>
 const language = defineModel({ type: String, required: true })
 const NAMES = { en: 'English', 'pt-BR': 'Português' }
