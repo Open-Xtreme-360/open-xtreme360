@@ -7,6 +7,12 @@ namespace x360 {
 
 void SpeedHistory::follow(uint64_t done, uint32_t speed, float seconds)
 {
+	constexpr size_t FALL = 5; // seconds for the line to come down in sight
+	still_ = done == done_ && count_ >= FALL;
+	for (size_t i = 0; still_ && i < FALL; i++)
+		still_ = !ago(i);
+	if (still_)
+		return;
 	part_ += seconds;
 	if (part_ < 1)
 		return;

@@ -100,7 +100,7 @@ void Interface::draw_speeds(Canvas &canvas, const Box &box, float seconds)
 		points[i] = { graph.x + graph.w - step * (static_cast<float>(i) + speeds_.part() - 2), graph.y + graph.h * (1 - std::min(speed / speed_scale_, 1.0f)) };
 	}
 	canvas.clip({ graph.x, graph.y - 2, graph.w, graph.h + 3 });
-	canvas.area(std::span(points.data(), count), graph.y + graph.h, theme_.accent, 2.5f);
+	canvas.area(std::span(points.data(), count), graph.y + graph.h, speeds_.still() ? DIM : theme_.accent, 2.5f);
 	canvas.unclip();
 }
 

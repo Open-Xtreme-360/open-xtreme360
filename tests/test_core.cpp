@@ -1196,8 +1196,21 @@ static void test_speed_history()
 	CHECK(!speeds.now() && speeds.ago(1) == 200'000 && speeds.average() == 193'500);
 	speeds.follow(2000, 0, 30); // a frame that took long is one
 	CHECK(speeds.ago(2) == 200'000 && speeds.part() < 1);
+	// With nothing coming it ends up still, and goes on from there.
+	for (int i = 0; i < 3; i++) {
+		CHECK(!speeds.still());
+		speeds.follow(2000, 0, 1);
+	}
+	for (int i = 0; i < 300; i++)
+		speeds.follow(2000, 200'000, 0.25f);
+	CHECK(speeds.still() && speeds.ago(4) == 0 && speeds.ago(5) == 200'000);
+	const float part = speeds.part();
+	speeds.follow(2001, 50'000, 0);
+	CHECK(!speeds.still() && speeds.part() == part);
+	speeds.follow(2001, 50'000, 1);
+	CHECK(speeds.now() == 50'000 && speeds.ago(6) == 200'000);
 	speeds.clear();
-	CHECK(!speeds.size() && !speeds.peak());
+	CHECK(!speeds.size() && !speeds.peak() && !speeds.still());
 }
 
 static void test_shelf()
