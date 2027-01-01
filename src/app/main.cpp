@@ -92,6 +92,7 @@ std::atomic<bool> want_shot = false;
 std::atomic<int64_t> last_upload = 0; // seconds since 1970, 0 once its games were looked for
 #ifdef XTREME360_DEV
 x360::Mailbox<std::vector<uint16_t>> remote_presses;
+x360::Mailbox<std::string> remote_play; // part of a game's path
 #endif
 std::atomic<int> want_check = 0; // 1 for the internal memory, 2 for the hard drive
 
@@ -413,6 +414,8 @@ void Launcher::start_ftp()
 			}
 			remote_presses.put(std::move(presses));
 		}
+		else if (command.starts_with("PLAY "))
+			remote_play.put(std::string(command.substr(5)));
 		else if (command == "CHECK" || command == "CHECK HDD")
 			want_check = command == "CHECK" ? 1 : 2;
 #endif
@@ -1089,6 +1092,17 @@ bool Launcher::run()
 		if (frame % 60 == 0)
 			refresh_status();
 		const x360::Request request = interface_.update(pressed);
+#ifdef XTREME360_DEV
+		if (const auto wanted = remote_play.take()) {
+			const auto found = std::find_if(library_.games.begin(), library_.games.end(), [&](const x360::Game &game) { return game.path.contains(*wanted); });
+			if (found != library_.games.end()) {
+				const x360::Game game = *found;
+				start(game);
+				last = Clock::now();
+				continue;
+			}
+		}
+#endif
 		answer(request);
 		if (request.play) {
 			const x360::Game game = *request.play;
