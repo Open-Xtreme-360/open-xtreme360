@@ -935,18 +935,18 @@ void test_cover(const std::string &png)
 			}
 		};
 		const std::string ids = "https://ids/{id}.png", names = "https://names/{system_}/{name}.png";
-		CHECK(try_with(ids) == CoversState::Empty && asked.size() == 3 && asked[0] == "https://ids/45410830.png");
+		CHECK(try_with(ids) == CoversState::Empty && asked.size() == 1 && asked[0] == "https://ids/45410830.png");
 		there["https://ids/45410830.png"] = { 200, "<html>Not here" };
 		CHECK(try_with(ids) == CoversState::Empty);
-		there["https://ids/4D5307E6.png"] = { 200, file };
+		there["https://ids/45410830.png"] = { 200, file };
 		CHECK(try_with(ids) == CoversState::Works);
 		there["https://ids/45410830.png"] = { 0, "" };
 		CHECK(try_with(ids) == CoversState::Silent && asked.size() == 1);
 		// A link goes to the image beside it, and only there.
-		const std::string tetris = "https://names/Nintendo_-_Game_Boy/Tetris%20%28World%29%20%28Rev%201%29.png";
-		there[tetris] = { 200, "../Other (World).png" };
+		const std::string tobu = "https://names/Nintendo_-_Game_Boy/Tobu%20Tobu%20Girl%20%28World%29.png";
+		there[tobu] = { 200, "../Other (World).png" };
 		CHECK(try_with(names) == CoversState::Empty);
-		there[tetris] = { 200, "Other (World).png" };
+		there[tobu] = { 200, "Other (World).png" };
 		there["https://names/Nintendo_-_Game_Boy/Other%20%28World%29.png"] = { 200, file };
 		CHECK(try_with(names) == CoversState::Works);
 		// A folder may list what it has, or not.
@@ -1626,8 +1626,8 @@ static void test_pad_names()
 
 static void test_playtime()
 {
-	const auto played = parse_played("4210\nhdd:/Games/Left 4 Dead/default.xex\n");
-	CHECK(played && played->seconds == 4210 && played->path == "hdd:/Games/Left 4 Dead/default.xex");
+	const auto played = parse_played("4210\nhdd:/Games/Long Game/default.xex\n");
+	CHECK(played && played->seconds == 4210 && played->path == "hdd:/Games/Long Game/default.xex");
 	for (const char *const text : { "", "\n", "12", "12\n", "12\n\n", "12\nhdd:/Games", "x\nhdd:/a\n", "-1\nhdd:/a\n", "12 \nhdd:/a\n", "99999999999\nhdd:/a\n", "1\na\nb\n" })
 		CHECK(!parse_played(text));
 	CHECK(minutes_played(29) == 0 && minutes_played(30) == 1 && minutes_played(3600) == 60 && minutes_played(3629) == 60);

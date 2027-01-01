@@ -416,7 +416,7 @@ void Interface::add_server()
 		request.save_settings = request.look_at_servers = true;
 		choose_servers(settings_.servers.size() - 1);
 		say("server_added");
-	});
+	}, "", texts_.get("server_own"));
 }
 
 void Interface::choose_servers(size_t selected)
@@ -425,6 +425,8 @@ void Interface::choose_servers(size_t selected)
 		return add_server();
 	Sheet sheet;
 	sheet.title = texts_.get("option_servers");
+	if (settings_.servers.size() < 4) // with room for it
+		sheet.note = texts_.get("note_server");
 	for (const std::string &url : settings_.servers) {
 		sheet.items.push_back({ shown_url(url), false, [this, url](Request &) {
 			Sheet one;

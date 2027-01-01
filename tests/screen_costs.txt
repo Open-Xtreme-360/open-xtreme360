@@ -15,7 +15,7 @@ delete 4.87 2060 3 2
 details 2.59 1322 3 1
 disc-empty 4.81 3864 7 5
 disc-open 4.81 3818 7 5
-downloads-address 5.20 2728 1 10
+downloads-address 5.21 2910 1 10
 file-actions 5.99 2522 5 3
 files 5.29 3704 3 6
 files-hdd 5.27 3474 3 5
@@ -82,7 +82,8 @@ release-waits 4.88 9182 31 2
 rename 8.64 5108 5 3
 search 1.41 4094 7 1
 search-typed 1.38 4084 1 1
-servers-list 5.20 2774 1 12
+server-address 7.87 5334 1 10
+servers-list 5.21 2956 1 12
 servers-platforms 2.73 5004 18 4
 showcase 3.75 7952 29 3
 showcase-bare 2.79 8000 3 3

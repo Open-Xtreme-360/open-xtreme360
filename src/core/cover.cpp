@@ -350,11 +350,9 @@ CoversState CoverLoader::try_address(const std::string &address, const std::vect
 		return CoversState::Silent;
 	std::vector<Game> with = games;
 	if (address.contains('{')) {
-		// What an address for everyone has, for when the user's games aren't there.
-		with.push_back({ .title_id = 0x4D5307E6, .name = "", .path = "" });
-		with.push_back({ .title_id = 0x545408A7, .name = "", .path = "" });
-		with.push_back({ .kind = GameKind::Rom, .name = "", .path = "/Tetris (World) (Rev 1).gb", .system = "Game Boy" });
-		with.push_back({ .kind = GameKind::Rom, .name = "", .path = "/Super Mario Bros. (World).nes", .system = "NES" });
+		// Free games that an address for everyone has, for when the user's aren't there.
+		with.push_back({ .kind = GameKind::Rom, .name = "", .path = "/Tobu Tobu Girl (World).gb", .system = "Game Boy" });
+		with.push_back({ .kind = GameKind::Rom, .name = "", .path = "/Nova the Squirrel (World) (v1.0.6-2385).nes", .system = "NES" });
 	} else if (const int status = fetch_({ address, FILE_BYTES_MAX, &stop_ }).status; status == 0 || status == OK) {
 		return status ? CoversState::Works : CoversState::Silent;
 	}

@@ -545,6 +545,7 @@ int main(int argc, char **argv)
 	others.layout = Layout::Covers;
 	others.by_platform = true;
 	shot("servers-platforms", 4, 3, { RB }, 1280, {}, others);
+	shot("server-address", 4, 3, { LB, LB, DOWN, DOWN, DOWN, A, BUTTON_UP, A }, 1280);
 	shot("servers-list", 4, 3, { LB, LB, DOWN, DOWN, DOWN, A, BUTTON_UP, A, DOWN }, 1280, {}, settings_with_servers);
 	// As many as a server may have.
 	{

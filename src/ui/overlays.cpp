@@ -292,7 +292,9 @@ void Interface::draw_sheet(Canvas &canvas, const Status &status, float seconds)
 			canvas.text(Font::TextSemiBold, 18, x, y, theme_.accent, std::to_string(i + 1));
 			y += 10 + 24.3f * static_cast<float>(canvas.paragraph(Font::Text, 18, x + 24, y, DIM, sheet_.steps[i], width - 24, 4));
 		}
-		y = 720 - 32 - 68 * static_cast<float>(sheet_.items.size());
+		// At the bottom, but for a list of servers: how each one does comes under it.
+		if (sheet_.items.empty() || sheet_.items.front().server.empty())
+			y = 720 - 32 - 68 * static_cast<float>(sheet_.items.size());
 	}
 	// A long list moves so that what's selected stays in sight.
 	constexpr size_t ROWS = 8;
