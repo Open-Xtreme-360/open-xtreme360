@@ -16,6 +16,8 @@
 #include "core/search.h"
 #include "core/settings.h"
 #include "core/theme.h"
+#include "services/downloads.h"
+#include "services/game_servers.h"
 #include "services/plugin_store.h"
 #include "services/updater.h"
 #include "ui/canvas.h"
@@ -83,6 +85,9 @@ struct Request {
 	bool cancel_job = false;
 	bool look_for_plugins = false;
 	std::string install_plugin, remove_plugin, open_plugin; // by their ids
+	bool look_at_servers = false; // those the settings have
+	std::optional<std::pair<std::string, ServerGame>> download; // from a server
+	std::string pause_download, resume_download, remove_download; // by their ids
 	bool list_images = false; // those to choose a cover from
 	std::optional<std::pair<std::string, std::string>> cover; // a game's path and its new cover's, empty for the automatic one
 };
@@ -111,6 +116,8 @@ public:
 	void set_update(const UpdateStatus &update) { update_ = update; }
 	void set_plugins(const std::vector<Plugin> &installed, const std::vector<Plugin> &available);
 	void set_plugin_status(const PluginStatus &status);
+	void set_servers(std::vector<GameServer> servers);
+	void set_downloads(std::vector<Download> downloads);
 	// Shows a text, by its key, for a few seconds.
 	void say(const char *key, std::initializer_list<std::string_view> values = {});
 
@@ -125,7 +132,8 @@ public:
 	void draw(const Status &status, float width, float seconds);
 
 private:
-	enum Tab { Home, Games, Apps, Files, Plugins, Setup, Search, TAB_COUNT };
+	enum Tab { Home, Games, Apps, Files, Downloads, Plugins, Setup, Search, TAB_COUNT };
+	static constexpr const char *TAB_NAMES[] = { "tab_home", "tab_games", "tab_apps", "tab_files", "tab_downloads", "tab_plugins", "tab_settings" };
 	enum Section { Controllers, Look, Tongue, Network, System, SECTION_COUNT };
 	struct Grid {
 		std::vector<Game> games;
@@ -167,6 +175,7 @@ private:
 	struct NameEntry {
 		std::string title, text;
 		Keyboard keyboard;
+		bool address = false; // rather than a file's name
 		std::function<void(Request &, const std::string &)> run;
 	};
 	struct Picker {
@@ -190,6 +199,10 @@ private:
 		Plugin plugin;
 		bool installed = false;
 		std::string update; // the newer version there is, or empty
+	};
+	struct DownloadRow {
+		size_t server = 0;
+		const ServerGame *game = nullptr; // none for the server itself
 	};
 	struct Result {
 		enum Kind { AGame, AnApp, ASection, AnOption };
@@ -215,6 +228,7 @@ private:
 	const Game *selected_game() const;
 	void ask(std::string title, std::string text, std::string yes, std::function<void(Request &)> run);
 	void ask_name(std::string title, std::string text, std::function<void(Request &, const std::string &)> run);
+	void ask_address(std::string title, std::function<void(Request &, const std::string &)> run);
 	void ask_delete(const Game &game);
 	void open_menu();
 	void open_sheet(Sheet sheet);
@@ -296,6 +310,14 @@ private:
 	void update_plugins(uint16_t pressed, Request &request);
 	void draw_plugins(Canvas &canvas, float seconds);
 
+	// downloads.cpp
+	void list_downloads();
+	const Download *download_of(const std::string &id) const;
+	void add_server();
+	void update_downloads(uint16_t pressed, Request &request);
+	std::string download_text(const Download &download) const;
+	void draw_downloads(Canvas &canvas, float seconds);
+
 	// finder.cpp
 	void build_index();
 	void search();
@@ -350,6 +372,13 @@ private:
 	PluginStatus plugin_status_;
 	size_t plugin_ = 0;
 	float plugin_scroll_ = 0;
+
+	std::vector<GameServer> servers_;
+	std::vector<Download> downloads_;
+	std::vector<DownloadRow> download_rows_; // of the two above, made again when either changes
+	size_t download_ = 0;
+	std::string download_key_; // the selected one's id or address
+	float download_scroll_ = 0;
 
 	SearchIndex index_;
 	std::vector<Result> entries_;

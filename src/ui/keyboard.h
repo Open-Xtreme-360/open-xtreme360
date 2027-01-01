@@ -11,8 +11,11 @@ struct Keyboard {
 	static constexpr size_t SPACE = 36, ERASE = 37, CLEAR = 38, COUNT = 39;
 
 	size_t at = 0;
+	bool symbols = false; // in place of the letters and digits, for an address
 
 	static char letter(size_t key); // in small letters, 0 for the last two
+	static char symbol(size_t key);
+	char key(size_t key) const { return symbols && key < SPACE ? symbol(key) : letter(key); }
 	// False if there's no key that way.
 	bool step(uint16_t direction);
 	// Types the key it's on into text, in UTF-8.

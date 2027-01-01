@@ -46,7 +46,8 @@ rom=hdd:/Roms/NES/Jogo.nes
 Ao terminar, abra o programa que está em `back`, para o usuário voltar ao launcher. `rom` é o jogo escolhido, só para
 emuladores. Ignore os nomes que não conhecer.
 
-Atualizar apaga a pasta do plug-in. Guarde os saves fora dela: emuladores usam uma pasta `saves` ao lado do jogo.
+Atualizar troca a pasta do plug-in, menos os arquivos que começam com `user-`: guarde neles os ajustes. Emuladores guardam
+os saves numa pasta `saves` ao lado do jogo.
 
 ## 3. Teste
 

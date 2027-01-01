@@ -274,12 +274,18 @@ void Interface::update_dialog(uint16_t pressed, Request &request)
 
 void Interface::ask_name(std::string title, std::string text, std::function<void(Request &, const std::string &)> run)
 {
-	name_ = NameEntry{ std::move(title), std::move(text), {}, std::move(run) };
+	name_ = NameEntry{ std::move(title), std::move(text), {}, false, std::move(run) };
+}
+
+void Interface::ask_address(std::string title, std::function<void(Request &, const std::string &)> run)
+{
+	name_ = NameEntry{ std::move(title), "", {}, true, std::move(run) };
 }
 
 void Interface::update_name(uint16_t pressed, Request &request)
 {
-	constexpr size_t BYTES_MAX = 42;
+	const bool address = name_->address;
+	const size_t BYTES_MAX = address ? 200 : 42;
 	for (const uint16_t direction : { BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT }) {
 		if (pressed & direction)
 			(void)name_->keyboard.step(direction);
@@ -287,7 +293,7 @@ void Interface::update_name(uint16_t pressed, Request &request)
 	std::string &text = name_->text;
 	if (pressed & BUTTON_A) {
 		// Words start with a capital.
-		const bool starts = text.empty() || text.back() == ' ';
+		const bool starts = !address && (text.empty() || text.back() == ' ');
 		const size_t size = text.size();
 		name_->keyboard.press(text, BYTES_MAX);
 		if (starts && text.size() > size && text.back() >= 'a' && text.back() <= 'z')
@@ -295,14 +301,18 @@ void Interface::update_name(uint16_t pressed, Request &request)
 	}
 	if (pressed & BUTTON_X)
 		Keyboard::erase(text);
+	if (pressed & BUTTON_Y && address)
+		name_->keyboard.symbols = !name_->keyboard.symbols;
 	if (pressed & BUTTON_B) {
 		name_.reset();
 	} else if (pressed & BUTTON_START) {
 		std::string wanted = text;
 		while (wanted.ends_with(' '))
 			wanted.pop_back();
-		if (!is_file_name(wanted))
-			return say("name_invalid");
+		if (address)
+			wanted = server_url(wanted);
+		if (address ? wanted.empty() : !is_file_name(wanted))
+			return say(address ? "address_invalid" : "name_invalid");
 		const NameEntry entry = *std::exchange(name_, std::nullopt);
 		entry.run(request, wanted);
 	}
@@ -440,6 +450,7 @@ Request Interface::update(uint16_t pressed)
 	} else {
 		switch (tab_) {
 		case Files: update_files(pressed, request); break;
+		case Downloads: update_downloads(pressed, request); break;
 		case Plugins: update_plugins(pressed, request); break;
 		case Setup: update_setup(pressed, request); break;
 		case Search: update_search(pressed, request); break;
@@ -621,6 +632,7 @@ void Interface::draw(const Status &status, float width, float seconds)
 		switch (tab_) {
 		case Home: draw_home(canvas, status, seconds); break;
 		case Files: draw_files(canvas, seconds); break;
+		case Downloads: draw_downloads(canvas, seconds); break;
 		case Plugins: draw_plugins(canvas, seconds); break;
 		case Setup: draw_setup(canvas, status); break;
 		case Search: draw_search(canvas); break;
@@ -656,11 +668,10 @@ void Interface::draw_bar(Canvas &canvas, const Status &status) const
 	};
 	float x = LEFT;
 	x += key(x, "LB") + 30;
-	const char *const NAMES[] = { "tab_home", "tab_games", "tab_apps", "tab_files", "tab_plugins", "tab_settings" };
 	for (int i = 0; i < Search; i++) {
 		const bool here = i == tab_;
 		x += canvas.text(here ? Font::DisplayExtraBold : Font::Text, here ? 34 : 24, x, MIDDLE, here ? INK : TAB_DIM,
-				 texts_.get(NAMES[i]))
+				 texts_.get(TAB_NAMES[i]))
 			+ 30;
 	}
 	const bool here = tab_ == Search;
@@ -705,6 +716,8 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 	if (name_) {
 		hint("A", GREEN, "search_type");
 		hint("X", BLUE, "search_erase");
+		if (name_->address)
+			hint("Y", YELLOW, name_->keyboard.symbols ? "keys_letters" : "keys_symbols");
 		hint("START", GRAY, "action_done");
 		hint("B", RED, "action_cancel");
 		return;
@@ -760,6 +773,11 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 				hint("X", BLUE, "action_copy");
 		}
 		break;
+	case Downloads:
+		if (!download_rows_.empty())
+			hint("A", GREEN, "action_choose");
+		hint("X", BLUE, "server_add");
+		break;
 	case Plugins:
 		if (!plugins_.empty())
 			hint("A", GREEN, plugins_[plugin_].installed ? "action_choose" : "plugin_install");
@@ -789,13 +807,20 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 	}
 	if (tab_ != Home)
 		hint("B", RED, "action_back");
-	if (tab_ <= Setup && tab_ != Plugins)
+	if (tab_ <= Setup && tab_ != Plugins && tab_ != Downloads)
 		hint("START", GRAY, "options");
 	hint("BACK", GRAY, "menu");
 	// A copy goes on whatever the screen.
 	if (progress_ && !progress_->finished && progress_->total && tab_ != Files && RIGHT - x > 200) {
 		const float share = static_cast<float>(progress_->done) / static_cast<float>(progress_->total);
 		canvas.text(Font::Text, 16, RIGHT - 130, MIDDLE, DIM, texts_.get("files_copying_short"), Align::Right, RIGHT - x - 130);
+		meter(canvas, { RIGHT - 118, MIDDLE - 4, 118, 8 }, share, theme_.accent);
+		return;
+	}
+	const auto running = std::find_if(downloads_.begin(), downloads_.end(), [](const Download &one) { return one.state == Download::Running; });
+	if (running != downloads_.end() && running->total && tab_ != Downloads && RIGHT - x > 200) {
+		const auto share = static_cast<float>(static_cast<double>(running->done) / static_cast<double>(running->total));
+		canvas.text(Font::Text, 16, RIGHT - 130, MIDDLE, DIM, texts_.get("download_short"), Align::Right, RIGHT - x - 130);
 		meter(canvas, { RIGHT - 118, MIDDLE - 4, 118, 8 }, share, theme_.accent);
 	}
 }
@@ -892,8 +917,7 @@ void Interface::draw_panel(Canvas &canvas, float seconds)
 		return;
 	draw_side(canvas, panel_shown_);
 	const float x = 1280 - PANEL * panel_shown_ + 32;
-	const char *const NAMES[] = { "tab_home", "tab_games", "tab_apps", "tab_files", "tab_plugins", "tab_settings" };
-	canvas.text(Font::DisplayExtraBold, 30, x, 54, INK, texts_.get("options_title", { texts_.get(NAMES[tab_]) }), Align::Left, PANEL - 64);
+	canvas.text(Font::DisplayExtraBold, 30, x, 54, INK, texts_.get("options_title", { texts_.get(TAB_NAMES[tab_]) }), Align::Left, PANEL - 64);
 	for (size_t i = 0; i < lines.size(); i++) {
 		const Option &line = lines[i];
 		const Box row = { x, 102 + static_cast<float>(i) * 96, PANEL - 64, 84 };

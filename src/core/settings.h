@@ -2,6 +2,7 @@
 #pragma once
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "core/library.h"
 
@@ -29,6 +30,8 @@ struct Settings {
 	bool ftp = false;
 	bool check_updates = true; // once each time it opens
 	bool other_pads = true;    // lets controllers that aren't the original's work
+
+	std::vector<std::string> servers = {}; // the addresses of the user's own, with games
 
 	bool operator==(const Settings &) const = default;
 };

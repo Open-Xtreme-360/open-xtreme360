@@ -6,6 +6,8 @@
 #include <iterator>
 #include <memory>
 
+#include "core/game_server.h"
+
 namespace x360 {
 namespace {
 
@@ -14,7 +16,7 @@ struct DeleteJson {
 };
 using Json = std::unique_ptr<cJSON, DeleteJson>;
 
-constexpr size_t LANGUAGE_BYTES_MAX = 16;
+constexpr size_t LANGUAGE_BYTES_MAX = 16, SERVERS_MAX = 16;
 
 // In each enum's order.
 constexpr const char *LAYOUTS[] = { "covers", "mosaic", "showcase", "list" };
@@ -65,6 +67,12 @@ Settings parse_settings(std::string_view text)
 	read(json.get(), "ftp", settings.ftp);
 	read(json.get(), "check_updates", settings.check_updates);
 	read(json.get(), "other_pads", settings.other_pads);
+	const cJSON *server;
+	cJSON_ArrayForEach(server, cJSON_GetObjectItemCaseSensitive(json.get(), "servers")) {
+		const std::string url = cJSON_IsString(server) ? server_url(server->valuestring) : "";
+		if (!url.empty() && settings.servers.size() < SERVERS_MAX)
+			settings.servers.push_back(url);
+	}
 	return settings;
 }
 
@@ -86,6 +94,9 @@ std::string write_settings(const Settings &settings)
 	cJSON_AddBoolToObject(files, "by_folder", settings.files_by_folder);
 	cJSON_AddBoolToObject(files, "by_name", settings.files_by_name);
 	cJSON_AddBoolToObject(files, "system_partitions", settings.system_partitions);
+	cJSON *const servers = cJSON_AddArrayToObject(json.get(), "servers");
+	for (const std::string &server : settings.servers)
+		cJSON_AddItemToArray(servers, cJSON_CreateString(server.c_str()));
 	cJSON_AddStringToObject(json.get(), "language", settings.language.c_str());
 	cJSON_AddBoolToObject(json.get(), "ftp", settings.ftp);
 	cJSON_AddBoolToObject(json.get(), "check_updates", settings.check_updates);

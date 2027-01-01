@@ -36,6 +36,8 @@
 #include "core/theme.h"
 #include "core/xex.h"
 #include "services/ftp.h"
+#include "services/downloads.h"
+#include "services/game_servers.h"
 #include "services/plugin_store.h"
 #include "services/updater.h"
 
@@ -872,6 +874,232 @@ static void test_plugin_format()
 	CHECK(catalog && catalog->number == 3 && catalog->plugins.size() == 1);
 }
 
+static void test_game_server()
+{
+	CHECK(server_url("192.168.0.5:8360") == "http://192.168.0.5:8360/" && server_url("https://a.b/c/") == "https://a.b/c/");
+	CHECK(server_url("").empty() && server_url("http://").empty() && server_url("ftp://a").empty() && server_url("a\nb").empty());
+	CHECK(shown_url("http://me:secret@a.b:80/games/") == "a.b:80/games/" && shown_url("http://a.b/x@y/") == "a.b/x@y/");
+	CHECK(url_of("http://a/", "Roms/PS1/A b#1.cue") == "http://a/Roms/PS1/A%20b%231.cue");
+
+	const auto index = parse_server(R"({"format":"xtreme360-games-1","name":"Mine","games":[
+		{"id":"a1","name":"Jogo","system":"PS1","size":10,"files":".xtreme360/a1.json"},
+		{"id":"../x","name":"Bad","size":1,"files":"x.json"},{"id":"b","name":"Bad","size":1,"files":"../x.json"},{"id":"c","name":"Bad","files":"x.json"}]})");
+	CHECK(index && index->name == "Mine" && index->games.size() == 1 && index->games[0].system == "PS1" && index->games[0].bytes == 10);
+	CHECK(!parse_server("{}") && !parse_server("") && !parse_server(R"({"format":"other","games":[]})"));
+
+	const std::string hash(64, 'a');
+	const auto list = [&](const std::string &path, const std::string &size = "5", const std::string &blocks = "1") {
+		return parse_server_files(R"({"block":4194304,"files":[{"path":")" + path + R"(","size":)" + size + R"(,"blocks":[)" + (blocks == "1" ? "\"" + hash + "\"" : blocks) + "]}]}");
+	};
+	CHECK(list("Games/Mine/default.xex") && list("Roms/PS1/a.cue") && list("Content/0000000000000000/584109FF/000D0000/ABC") && list("Roms/NES/empty.nes", "0", ""));
+	for (const char *const path : { "default.xex", "Games/default.xex", "Games/../launch.ini", "Games/a/../../launch.ini", "/Games/a/b", "Games//a/b", "hdd:/Games/a/b",
+			 "Xtreme360/a/default.xex", "Content/E000012345678901/584109FF/00000001/save", "Content/0000000000000000/584109FF/00000001/ABC",
+			 "Content/0000000000000000/FFFE07D1/00010000/ABC", "Games\\a\\b\\c" })
+		CHECK(!list(path));
+	CHECK(!list("Roms/NES/a.nes", "4194305") && !list("Roms/NES/a.nes", "-1") && !list("Roms/NES/a.nes", "5", "\"zz\"") && !list("Roms/NES/a.nes", "5000000000"));
+}
+
+void test_game_servers()
+{
+	GameServers servers([](const Get &get) -> HttpAnswer {
+		if (get.url == "http://good/games.json")
+			return { 200, R"({"format":"xtreme360-games-1","name":"Mine","games":[{"id":"a","name":"A","system":"NES","size":1,"files":"a.json"}]})" };
+		if (get.url == "http://locked/games.json")
+			return { 401, "" };
+		return get.url == "http://page/games.json" ? HttpAnswer{ 200, "<html>" } : HttpAnswer{};
+	});
+	const auto settled = [&] {
+		for (int i = 0; i < 500; i++) {
+			const auto list = servers.list();
+			if (std::none_of(list.begin(), list.end(), [](const GameServer &one) { return one.state == GameServer::Looking; }))
+				return list;
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		}
+		return servers.list();
+	};
+	servers.look({ "http://good/", "http://locked/", "http://page/", "http://off/" });
+	const auto list = settled();
+	CHECK(list.size() == 4 && list[0].state == GameServer::Ready && list[0].index.games.size() == 1);
+	CHECK(list[1].state == GameServer::Refused && list[2].state == GameServer::NotOne && list[3].state == GameServer::Unreachable);
+	const uint32_t changes = servers.changes();
+	servers.look({ "http://good/" });
+	CHECK(servers.list().size() == 1 && servers.list()[0].index.name == "Mine" && servers.changes() > changes);
+	(void)settled();
+
+	Settings settings;
+	settings.servers = { "http://good/", "https://me:secret@other.example/games/" };
+	CHECK(parse_settings(write_settings(settings)) == settings);
+	CHECK(parse_settings(R"({"servers":["", 5, "ftp://x/", "good"]})").servers == std::vector<std::string>{ "http://good/" });
+}
+
+static void test_downloads()
+{
+	const fs::path before = fs::current_path(), root = fs::temp_directory_path() / "xtreme360-downloads-test";
+	fs::remove_all(root);
+	fs::create_directories(root / "hdd" / "Xtreme360");
+	fs::current_path(root);
+	// A game of two files, one of them longer than two blocks.
+	std::string big(SERVER_BLOCK * 2 + 12345, '\0');
+	for (size_t i = 0; i < big.size(); i++)
+		big[i] = static_cast<char>(i * 31 + i / 4096);
+	std::map<std::string, std::string> site = { { "http://s/Roms/PS1/My%20Game/track.bin", big }, { "http://s/Roms/PS1/My%20Game/game.cue", "FILE" } };
+	const auto blocks = [](const std::string &file) {
+		std::string text;
+		for (size_t at = 0; at < file.size(); at += SERVER_BLOCK)
+			text += (at ? ",\"" : "\"") + sha256(file.substr(at, SERVER_BLOCK)) + "\"";
+		return text;
+	};
+	const auto describe = [&](const std::string &name, const std::string &file) {
+		return R"({"path":"Roms/PS1/My Game/)" + name + R"(","size":)" + std::to_string(file.size()) + R"(,"blocks":[)" + blocks(file) + "]}";
+	};
+	site["http://s/a.json"] = R"({"block":4194304,"files":[)" + describe("track.bin", big) + "," + describe("game.cue", "FILE") + "]}";
+	struct Network {
+		std::mutex mutex;
+		int drops = 0, wrongs = 0; // how many more times it drops halfway, or a byte comes wrong
+		bool up = true, slow = false;
+		std::vector<uint64_t> asked;
+	} network;
+	static uint64_t free_space;
+	free_space = 100'000'000'000;
+	const auto open = [&] {
+		DownloadSettings settings;
+		settings.drive = "hdd/";
+		settings.folder = "hdd/Xtreme360/downloads";
+		settings.first_wait_ms = 2;
+		settings.free_bytes = [](const std::string &) { return free_space; };
+		settings.fetch = [&](const Get &get) {
+			const std::lock_guard lock(network.mutex);
+			const auto file = site.find(get.url);
+			return !network.up ? HttpAnswer{} : file == site.end() ? HttpAnswer{ 404, "" } : HttpAnswer{ 200, file->second };
+		};
+		settings.pull = [&](const Stream &stream) -> StreamEnd {
+			std::string body;
+			bool drop = false, slow = false;
+			{
+				const std::lock_guard lock(network.mutex);
+				network.asked.push_back(stream.from);
+				const auto file = site.find(stream.url);
+				if (!network.up || file == site.end())
+					return { network.up ? 404 : 0, false };
+				body = file->second.substr(static_cast<size_t>(stream.from));
+				slow = network.slow;
+				if (body.size() > 1000 && network.drops && network.drops--) {
+					drop = true;
+					body.resize(body.size() / 2);
+				} else if (body.size() > 1000 && network.wrongs && network.wrongs--) {
+					body[500] ^= 1;
+				}
+			}
+			for (size_t at = 0; at < body.size(); at += 100'000) {
+				if (*stream.stop || !stream.take(std::string_view(body).substr(at, 100'000)))
+					return { 206, false };
+				if (slow)
+					std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			}
+			return { 206, !drop };
+		};
+		return std::make_unique<Downloads>(std::move(settings));
+	};
+	const ServerGame game = { "a", "My Game", "PS1", big.size() + 4, "a.json" };
+	const auto reaches = [](const Downloads &downloads, Download::State state, Download::Error error = Download::None) {
+		for (int i = 0; i < 20000; i++) {
+			const auto list = downloads.list();
+			if (!list.empty() && list[0].state == state && list[0].error == error)
+				return true;
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+		return false;
+	};
+	const std::string cue = "hdd/Roms/PS1/My Game/game.cue", track = "hdd/Roms/PS1/My Game/track.bin";
+	const auto clean = [&] { fs::remove_all("hdd/Roms"); };
+	{
+		// It drops three times and brings a wrong block twice, and the game is whole all the same.
+		network.drops = 3;
+		network.wrongs = 2;
+		auto downloads = open();
+		downloads->add("http://s/", game);
+		CHECK(reaches(*downloads, Download::Done) && downloads->arrived() == 1);
+		CHECK(load_file(track, big.size()) == big && load_file(cue, 10) == "FILE");
+		CHECK(downloads->list()[0].done == big.size() + 4 && network.asked.size() > 4);
+		CHECK(fs::is_empty("hdd/Xtreme360/downloads") || !fs::exists("hdd/Xtreme360/downloads/" + sha256("http://s/\na").substr(0, 16)));
+	}
+	clean();
+	{
+		// Turned off halfway, and on again: what was whole isn't asked for again.
+		network.slow = true;
+		auto downloads = open();
+		CHECK(downloads->list().empty());
+		downloads->add("http://s/", game);
+		for (int i = 0; i < 20000 && (downloads->list().empty() || downloads->list()[0].done < SERVER_BLOCK); i++)
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		downloads.reset();
+		CHECK(!fs::exists(cue) && !fs::exists(track));
+		network.slow = false;
+		network.asked.clear();
+		downloads = open();
+		CHECK(reaches(*downloads, Download::Done) && load_file(track, big.size()) == big);
+		CHECK(!network.asked.empty() && network.asked[0] >= SERVER_BLOCK && network.asked[0] % SERVER_BLOCK == 0);
+	}
+	clean();
+	{
+		// With no network it keeps trying, and goes on by itself when there's one.
+		network.up = false;
+		auto downloads = open();
+		downloads->add("http://s/", game);
+		CHECK(reaches(*downloads, Download::Retrying, Download::Network));
+		{
+			const std::lock_guard lock(network.mutex);
+			network.up = true;
+		}
+		CHECK(reaches(*downloads, Download::Done));
+	}
+	clean();
+	{
+		// Paused, it stays so through a restart. Removed, nothing of it stays.
+		network.slow = true;
+		auto downloads = open();
+		downloads->add("http://s/", game);
+		CHECK(reaches(*downloads, Download::Running));
+		downloads->pause("a");
+		CHECK(reaches(*downloads, Download::Paused));
+		std::this_thread::sleep_for(std::chrono::milliseconds(50));
+		downloads.reset();
+		downloads = open();
+		CHECK(reaches(*downloads, Download::Paused));
+		downloads->remove("a");
+		for (int i = 0; i < 5000 && fs::exists("hdd/Xtreme360/downloads/" + sha256("http://s/\na").substr(0, 16)); i++)
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		CHECK(downloads->list().empty() && !fs::exists("hdd/Xtreme360/downloads/" + sha256("http://s/\na").substr(0, 16)));
+		network.slow = false;
+	}
+	{
+		// No room, something else already there, always wrong, gone from the server.
+		const auto fails = [&](Download::Error error) {
+			auto downloads = open();
+			downloads->add("http://s/", game);
+			const bool failed = reaches(*downloads, Download::Failed, error);
+			downloads->remove("a");
+			for (int i = 0; i < 5000 && !fs::is_empty("hdd/Xtreme360/downloads") && !fs::exists(cue) && i < 20; i++)
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			return failed;
+		};
+		free_space = 1'000'000;
+		CHECK(fails(Download::NoSpace));
+		free_space = 100'000'000'000;
+		fs::create_directories("hdd/Roms/PS1/My Game");
+		std::ofstream(cue) << "another";
+		CHECK(fails(Download::Exists) && load_file(cue, 10) == "another");
+		clean();
+		network.wrongs = 1000;
+		CHECK(fails(Download::Damaged) && !fs::exists(track));
+		network.wrongs = 0;
+		site.erase("http://s/Roms/PS1/My%20Game/track.bin");
+		CHECK(fails(Download::Server));
+	}
+	fs::current_path(before);
+	fs::remove_all(root);
+}
+
 static void test_plugin_store()
 {
 	const fs::path before = fs::current_path(), root = fs::temp_directory_path() / "xtreme360-plugins-test";
@@ -936,8 +1164,11 @@ static void test_plugin_store()
 		CHECK(ends(*store, UpdateStatus::Untrusted) && store->installed()[0].version == "1.0.0" && load_file("plugins/browser/app.xex", 100) == "first");
 		CHECK(!fs::exists("plugins/browser.new"));
 		site["https://site/browser-1.1.0/app.xex"] = "second";
+		std::ofstream("plugins/browser/user-favorites.txt") << "mine";
+		std::ofstream("plugins/browser/old.log") << "old";
 		store->install("browser");
 		wait(*store);
+		CHECK(load_file("plugins/browser/user-favorites.txt", 100) == "mine" && !fs::exists("plugins/browser/old.log"));
 		CHECK(store->installed()[0].version == "1.1.0" && load_file("plugins/browser/app.xex", 100) == "second");
 		// For a newer launcher than this.
 		publish(4, "2.0.0", "third", key, "9.0.0");
@@ -1136,6 +1367,9 @@ int main(int argc, char **argv)
 	test_navigation();
 	test_plugin_format();
 	test_plugin_store();
+	test_game_server();
+	test_game_servers();
+	test_downloads();
 	test_roms();
 	test_pad_names();
 	test_playtime();

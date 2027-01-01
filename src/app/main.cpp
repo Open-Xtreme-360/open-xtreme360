@@ -35,7 +35,9 @@
 #include "platform/xbox/console.h"
 #include "platform/xbox/https.h"
 #include "platform/xbox/resident.h"
+#include "services/downloads.h"
 #include "services/ftp.h"
+#include "services/game_servers.h"
 #include "services/plugin_store.h"
 #include "services/updater.h"
 #include "ui/assets.h"
@@ -65,6 +67,7 @@ constexpr char PLAYED_FILE[] = "game:/playing.txt", PLAYED_NAME[] = "\\playing.t
 // There while the resident plugin starts. If it's still there the next time, the console stopped in the middle.
 constexpr char RESIDENT_MARK[] = "game:/xtremepad.starting";
 constexpr uint32_t RESIDENT_SURE_SECONDS = 5;
+constexpr char DOWNLOADS_FOLDER[] = "hdd:/Xtreme360/downloads"; // where the games go too, wherever this is
 constexpr char PLUGINS_FOLDER[] = "game:/plugins", PLUGINS_NAME[] = "\\plugins\\";
 constexpr char CATALOG_URL[] = "https://raw.githubusercontent.com/msntsroot/xtreme360/main/plugins/catalog.json";
 constexpr char PROGRAM_FILE[] = "game:/default.xex", PREVIOUS_FILE[] = "game:/previous.xex";
@@ -81,6 +84,7 @@ constexpr uint32_t FRAMES_A_REPORT = 600;
 // The screen has processor 0; the others keep off its core.
 constexpr uint32_t FTP_THREAD = 2;
 constexpr uint32_t DISK_THREAD = 4;
+constexpr uint32_t DOWNLOAD_THREAD = 3; // it checks all that comes
 constexpr uint32_t AVATAR_SIZE = 128;
 constexpr int READINGS_SECONDS = 2;
 // How long after the last file sent over FTP to look for new games.
@@ -199,6 +203,7 @@ private:
 	void leave_for(const std::function<std::string()> &launch);
 	void open_plugin(const std::string &id);
 	void watch_plugins();
+	void watch_downloads(uint32_t frame);
 	std::string plugin_data(const std::string &rom) const;
 	uint16_t read_pads();
 	template <typename Change> void change_game(const std::string &path, Change change);
@@ -256,6 +261,10 @@ private:
 	std::optional<x360::CoverLoader> cover_loader_;
 	std::optional<x360::Updater> updater_;
 	std::optional<x360::PluginStore> store_;
+	std::optional<x360::GameServers> servers_;
+	std::optional<x360::Downloads> downloads_;
+	uint32_t server_changes_ = 0, downloads_arrived_ = 0;
+	bool servers_asked_ = false;
 	std::vector<x360::Plugin> plugins_; // those installed
 	uint32_t plugin_changes_ = 0;
 	bool looked_for_update_ = false;
@@ -357,6 +366,20 @@ void Launcher::start_threads()
 	store_.emplace(x360::PluginSettings{ PLUGINS_FOLDER, XTREME360_VERSION, CATALOG_URL, std::string(x360::assets::update_key()), https_get,
 		[] { (void)xsdk_thread_move(DISK_THREAD); } });
 	plugin_changes_ = 0;
+	servers_.emplace(web_get, [] { (void)xsdk_thread_move(DISK_THREAD); });
+	server_changes_ = downloads_arrived_ = 0;
+	servers_asked_ = false;
+	x360::DownloadSettings downloads;
+	downloads.drive = "hdd:/";
+	downloads.folder = DOWNLOADS_FOLDER;
+	downloads.pull = open_pull();
+	downloads.fetch = web_get;
+	downloads.free_bytes = [](const std::string &) {
+		const auto space = read_space("\\Device\\Harddisk0\\Partition1\\");
+		return space ? space->free : 0;
+	};
+	downloads.on_thread = [] { (void)xsdk_thread_move(DOWNLOAD_THREAD); };
+	downloads_.emplace(std::move(downloads));
 	worker_.emplace(LIBRARY_FILE, [] { (void)xsdk_thread_move(DISK_THREAD); });
 	start_ftp();
 }
@@ -368,6 +391,8 @@ void Launcher::stop_threads()
 	cover_loader_.reset();
 	updater_.reset();
 	store_.reset();
+	servers_.reset();
+	downloads_.reset();
 	runner_.reset();
 	worker_.reset();
 	checker_.reset();
@@ -785,6 +810,16 @@ void Launcher::answer(const x360::Request &request)
 		store_->remove(request.remove_plugin);
 	if (!request.open_plugin.empty())
 		open_plugin(request.open_plugin);
+	if (request.look_at_servers)
+		servers_->look(interface_.settings().servers);
+	if (request.download)
+		downloads_->add(request.download->first, request.download->second);
+	if (!request.pause_download.empty())
+		downloads_->pause(request.pause_download);
+	if (!request.resume_download.empty())
+		downloads_->resume(request.resume_download);
+	if (!request.remove_download.empty())
+		downloads_->remove(request.remove_download);
 	if (request.check_memory)
 		want_check = 1;
 	if (request.sign_in)
@@ -862,6 +897,30 @@ void Launcher::watch_plugins()
 	interface_.set_plugins(plugins_, store_->available());
 	if (!scanned_.empty())
 		scan();
+}
+
+void Launcher::watch_downloads(uint32_t frame)
+{
+	// Once the network is up, and a few times a second from then on.
+	constexpr uint32_t OFTEN = 20;
+	if (frame % OFTEN)
+		return;
+	in_addr address;
+	if (!servers_asked_ && xsdk_net_address(&address) == 0) {
+		servers_->look(interface_.settings().servers);
+		servers_asked_ = true;
+	}
+	const uint32_t changes = servers_->changes();
+	if (changes != server_changes_) {
+		server_changes_ = changes;
+		interface_.set_servers(servers_->list());
+	}
+	interface_.set_downloads(downloads_->list());
+	const uint32_t arrived = downloads_->arrived();
+	if (arrived != downloads_arrived_) {
+		downloads_arrived_ = arrived;
+		scan();
+	}
 }
 
 // What a plug-in's program gets as its launch data: a line for each thing, as docs/plugins.md says.
@@ -1089,6 +1148,7 @@ bool Launcher::run()
 		watch_update();
 		watch_resident();
 		watch_plugins();
+		watch_downloads(frame);
 		if (frame % 60 == 0)
 			refresh_status();
 		const x360::Request request = interface_.update(pressed);

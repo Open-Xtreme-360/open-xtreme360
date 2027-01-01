@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "platform/xbox/https.h"
 
+#include <algorithm>
+#include <memory>
 #include <mutex>
 #include <sys/socket.h>
 
 #include <curl/curl.h>
 
+#include "core/game_server.h"
 #include "ui/assets.h"
 #include "xsdk/log.h"
 
 namespace {
+
+constexpr int TRIES = 4;
 
 struct Transfer {
 	const x360::Get &get;
@@ -28,10 +33,33 @@ size_t on_body(char *data, size_t size, size_t count, void *user)
 	return length;
 }
 
-int on_progress(void *user, curl_off_t, curl_off_t, curl_off_t, curl_off_t)
+struct Pouring {
+	CURL *curl;
+	const x360::Stream &stream;
+	uint64_t skip; // what a server that always begins at the beginning sends again
+	bool begun = false;
+};
+
+size_t on_piece(char *data, size_t size, size_t count, void *user)
 {
-	const Transfer &transfer = *static_cast<const Transfer *>(user);
-	return transfer.get.stop && *transfer.get.stop;
+	Pouring &pouring = *static_cast<Pouring *>(user);
+	const size_t length = size * count;
+	if (!pouring.begun) {
+		long status = 0;
+		curl_easy_getinfo(pouring.curl, CURLINFO_RESPONSE_CODE, &status);
+		if (status != 200 && status != 206)
+			return 0;
+		pouring.skip = status == 200 ? pouring.stream.from : 0;
+		pouring.begun = true;
+	}
+	const size_t skipped = static_cast<size_t>(std::min<uint64_t>(pouring.skip, length));
+	pouring.skip -= skipped;
+	return skipped == length || pouring.stream.take({ data + skipped, length - skipped }) ? length : 0;
+}
+
+int on_progress(void *stop, curl_off_t, curl_off_t, curl_off_t, curl_off_t)
+{
+	return stop && *static_cast<const std::atomic<bool> *>(stop);
 }
 
 // Far hosts are several times faster with more room for what arrives (xsdk's guide, "Downloading").
@@ -42,22 +70,21 @@ int on_socket(void *, curl_socket_t socket, curlsocktype)
 	return CURL_SOCKOPT_OK;
 }
 
-} // namespace
-
-x360::HttpAnswer https_get(const x360::Get &get)
+CURL *open_curl()
 {
 	static std::once_flag once;
 	std::call_once(once, [] { (void)curl_global_init(CURL_GLOBAL_DEFAULT); });
-	CURL *const curl = curl_easy_init();
-	if (!curl)
-		return {};
-	Transfer transfer = { get, {} };
-	char error[CURL_ERROR_SIZE] = "";
+	return curl_easy_init();
+}
+
+// What every transfer has in common. A server of the user's own may be on plain HTTP, at home.
+void set_up(CURL *curl, const std::string &url, const char *protocols, const std::atomic<bool> *stop, char *error)
+{
 	const std::string_view authorities = x360::assets::certificates();
 	curl_blob blob = { const_cast<char *>(authorities.data()), authorities.size(), CURL_BLOB_NOCOPY };
-	curl_easy_setopt(curl, CURLOPT_URL, get.url.c_str());
-	curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "https");
-	curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "https");
+	curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+	curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, protocols);
+	curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, protocols);
 	curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
 	curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
 	curl_easy_setopt(curl, CURLOPT_CAINFO_BLOB, &blob);
@@ -68,21 +95,79 @@ x360::HttpAnswer https_get(const x360::Get &get)
 	curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 10L);
 	curl_easy_setopt(curl, CURLOPT_SOCKOPTFUNCTION, on_socket);
 	curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, error);
+	curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, on_progress);
+	curl_easy_setopt(curl, CURLOPT_XFERINFODATA, stop);
+	curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+}
+
+x360::HttpAnswer get_over(const x360::Get &get, const char *protocols)
+{
+	CURL *const curl = open_curl();
+	if (!curl)
+		return {};
+	Transfer transfer = { get, {} };
+	char error[CURL_ERROR_SIZE] = "";
+	set_up(curl, get.url, protocols, get.stop, error);
 	curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, on_body);
 	curl_easy_setopt(curl, CURLOPT_WRITEDATA, &transfer);
-	curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, on_progress);
-	curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &transfer);
-	curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
-	const CURLcode result = curl_easy_perform(curl);
+	CURLcode result = CURLE_OK;
 	long status = 0;
 	double seconds = 0;
-	curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
-	curl_easy_getinfo(curl, CURLINFO_TOTAL_TIME, &seconds);
+	// A connection that drops goes on from where it was.
+	for (int i = 0; i < TRIES; i++) {
+		const size_t had = transfer.body.size();
+		curl_easy_setopt(curl, CURLOPT_RESUME_FROM_LARGE, static_cast<curl_off_t>(had));
+		result = curl_easy_perform(curl);
+		double took = 0;
+		curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+		curl_easy_getinfo(curl, CURLINFO_TOTAL_TIME, &took);
+		seconds += took;
+		const bool dropped = result == CURLE_PARTIAL_FILE || result == CURLE_RECV_ERROR || result == CURLE_OPERATION_TIMEDOUT || result == CURLE_GOT_NOTHING;
+		if (result == CURLE_RANGE_ERROR)
+			transfer.body.clear(); // it only begins at the beginning
+		else if (!dropped || transfer.body.empty() || (get.stop && *get.stop))
+			break;
+	}
 	curl_easy_cleanup(curl);
-	const std::string site = get.url.substr(0, get.url.find('/', 8));
-	xsdk_log_write("https: %s: %ld, %u bytes in %.1f s%s%s", site.c_str(), status, static_cast<unsigned>(transfer.body.size()), seconds,
-		result == CURLE_OK ? "" : ": ", result == CURLE_OK ? "" : error[0] ? error : curl_easy_strerror(result));
+	const std::string site = x360::shown_url(get.url);
+	xsdk_log_write("https: %s: %ld, %u bytes in %.1f s%s%s", site.substr(0, site.find('/')).c_str(), status, static_cast<unsigned>(transfer.body.size()),
+		seconds, result == CURLE_OK ? "" : ": ", result == CURLE_OK ? "" : error[0] ? error : curl_easy_strerror(result));
 	if (result != CURLE_OK)
 		return {};
-	return { static_cast<int>(status), std::move(transfer.body) };
+	return { status == 206 ? 200 : static_cast<int>(status), std::move(transfer.body) };
+}
+
+} // namespace
+
+x360::HttpAnswer https_get(const x360::Get &get) { return get_over(get, "https"); }
+x360::HttpAnswer web_get(const x360::Get &get) { return get_over(get, "http,https"); }
+
+x360::Pull open_pull()
+{
+	// The same one for all, so that a game of many small files goes over one connection.
+	const std::shared_ptr<CURL> shared(open_curl(), [](CURL *curl) {
+		if (curl)
+			curl_easy_cleanup(curl);
+	});
+	return [shared](const x360::Stream &stream) -> x360::StreamEnd {
+		CURL *const curl = shared.get();
+		if (!curl)
+			return {};
+		curl_easy_reset(curl);
+		Pouring pouring = { curl, stream, 0 };
+		char error[CURL_ERROR_SIZE] = "";
+		set_up(curl, stream.url, "http,https", stream.stop, error);
+		curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, on_piece);
+		curl_easy_setopt(curl, CURLOPT_WRITEDATA, &pouring);
+		// Not curl's own way, which gives up on a server that begins at the beginning.
+		const std::string range = std::to_string(stream.from) + "-";
+		if (stream.from)
+			curl_easy_setopt(curl, CURLOPT_RANGE, range.c_str());
+		const CURLcode result = curl_easy_perform(curl);
+		long status = 0;
+		curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+		if (result != CURLE_OK && result != CURLE_WRITE_ERROR && result != CURLE_ABORTED_BY_CALLBACK)
+			xsdk_log_write("download: from byte %llu: %s", static_cast<unsigned long long>(stream.from), error[0] ? error : curl_easy_strerror(result));
+		return { static_cast<int>(status), result == CURLE_OK };
+	};
 }

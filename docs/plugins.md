@@ -46,7 +46,8 @@ rom=hdd:/Roms/NES/Game.nes
 When it ends, start the program in `back`, so the user returns to the launcher. `rom` is the chosen game, only for
 emulators. Ignore any name you don't know.
 
-Updating deletes the plug-in's folder. Keep saves elsewhere: emulators use a `saves` folder beside the game.
+Updating replaces the plug-in's folder, except for files that start with `user-`: keep settings in those. Emulators keep
+saves in a `saves` folder beside the game.
 
 ## 3. Try it
 

@@ -17,6 +17,8 @@ constexpr int OK = 200;
 constexpr char DESCRIPTION[] = "/plugin.json", CATALOG[] = "catalog.json", SIGNATURE[] = "catalog.json.sig";
 // What's still on its way in, or out, has this after its name.
 constexpr char PART[] = ".new";
+// A plug-in keeps what's the user's in files that start with this, which its updates leave alone.
+constexpr char USERS[] = "user-";
 
 bool is_there(const std::string &path)
 {
@@ -32,6 +34,21 @@ bool remove_folder(const std::string &folder)
 	for (const FileEntry &entry : list_entries(folder))
 		(void)::remove(join_path(folder, entry.name).c_str());
 	return rmdir(folder.c_str()) == 0;
+}
+
+// Puts a whole new one where the old one was, with what the user has in it. Again from the start if it was cut short.
+bool take_place(const std::string &part, const std::string &folder)
+{
+	// Without its description the old one no longer counts, so from here on the new one does.
+	(void)remove((folder + DESCRIPTION).c_str());
+	if (is_there(folder)) {
+		for (const FileEntry &entry : list_entries(folder)) {
+			if (entry.name.starts_with(USERS) && !is_there(join_path(part, entry.name))
+				&& rename(join_path(folder, entry.name).c_str(), join_path(part, entry.name).c_str()) != 0)
+				return false;
+		}
+	}
+	return remove_folder(folder) && rename(part.c_str(), folder.c_str()) == 0;
 }
 
 } // namespace
@@ -135,7 +152,7 @@ void PluginStore::read_installed()
 				(void)remove_folder(path(name));
 				continue;
 			}
-			if (!remove_folder(path(whole)) || rename(path(name).c_str(), path(whole).c_str()) != 0)
+			if (!take_place(path(name), path(whole)))
 				continue;
 			name = whole;
 		}
@@ -221,11 +238,7 @@ UpdateStatus::Error PluginStore::bring(const std::string &id)
 	}
 	if (!save_file(part + DESCRIPTION, plugin.json))
 		return fail(UpdateStatus::Storage);
-	// Without its description the old one no longer counts, so from here on the new one does.
-	(void)::remove((folder + DESCRIPTION).c_str());
-	if (!remove_folder(folder) || rename(part.c_str(), folder.c_str()) != 0)
-		return UpdateStatus::Storage;
-	return UpdateStatus::None;
+	return take_place(part, folder) ? UpdateStatus::None : UpdateStatus::Storage;
 }
 
 UpdateStatus::Error PluginStore::drop(const std::string &id)

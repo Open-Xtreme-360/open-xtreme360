@@ -48,7 +48,7 @@ void Interface::build_index()
 	};
 	for (const auto &[name, tags, section] : PLACES)
 		add({ .kind = Result::ASection, .name = texts_.get(name), .where = texts_.get("tab_settings"), .path = {}, .section = section }, tags);
-	const std::pair<Tab, const char *> TABS[] = { { Home, "tab_home" }, { Games, "tab_games" }, { Apps, "tab_apps" }, { Files, "tab_files" } };
+	const std::pair<Tab, const char *> TABS[] = { { Home, "tab_home" }, { Games, "tab_games" }, { Apps, "tab_apps" }, { Files, "tab_files" }, { Downloads, "tab_downloads" } };
 	for (const auto &[tab, name] : TABS) {
 		const std::vector<Option> lines = options(tab);
 		for (size_t i = 0; i < lines.size(); i++) {
@@ -158,11 +158,11 @@ void Interface::draw_keys(Canvas &canvas, float x, float y, const Keyboard &keyb
 		const bool here = focused && key == keyboard.at;
 		const bool strong = here || lit.empty() || (key < Keyboard::SPACE ? lit[key] : !query_.empty());
 		canvas.fill(box, here ? theme_.accent : theme_.surface, strong ? 1 : 0.35f, small_radius());
-		std::string name = key < Keyboard::SPACE ? std::string(1, Keyboard::letter(key))
+		std::string name = key < Keyboard::SPACE ? std::string(1, keyboard.key(key))
 			: key == Keyboard::SPACE			 ? texts_.get("search_space")
 			: key == Keyboard::ERASE			 ? texts_.get("search_erase")
 												 : "×";
-		if (key < 26)
+		if (key < 26 && !keyboard.symbols)
 			name[0] = static_cast<char>(name[0] - 32);
 		canvas.text(Font::DisplayBold, key < Keyboard::SPACE ? 22 : key == Keyboard::CLEAR ? 30 : 18, box.x + box.w / 2, box.y + H / 2,
 			here ? text_color_on(theme_.accent) : strong ? INK : KEY_EDGE, name, Align::Center);

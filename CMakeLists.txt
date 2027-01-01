@@ -18,10 +18,10 @@ set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
 set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
 add_subdirectory(third_party/mbedtls-xenon mbedtls EXCLUDE_FROM_ALL)
 
-add_library(core STATIC src/core/cover.cpp src/core/file.cpp src/core/files.cpp src/core/language.cpp src/core/library.cpp src/core/library_worker.cpp
+add_library(core STATIC src/core/cover.cpp src/core/file.cpp src/core/files.cpp src/core/game_server.cpp src/core/language.cpp src/core/library.cpp src/core/library_worker.cpp
 	src/core/navigation.cpp src/core/package.cpp src/core/playtime.cpp src/core/plugin.cpp src/core/saved_library.cpp src/core/search.cpp src/core/settings.cpp src/core/storage_check.cpp
 	src/core/text.cpp src/core/theme.cpp src/pad/models.cpp
-	src/core/xex.cpp src/services/ftp.cpp src/services/http.cpp src/services/updater.cpp
+	src/core/xex.cpp src/services/downloads.cpp src/services/ftp.cpp src/services/game_servers.cpp src/services/http.cpp src/services/updater.cpp
 	src/services/plugin_store.cpp)
 target_include_directories(core PUBLIC src)
 find_package(Threads REQUIRED)
@@ -36,7 +36,7 @@ target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS IM
 file(GLOB assets CONFIGURE_DEPENDS assets/fonts/*.ttf lang/*.json keys/*.pem)
 set_source_files_properties(src/ui/assets.S PROPERTIES OBJECT_DEPENDS "${assets}"
 	COMPILE_OPTIONS "-Wa,-I,${CMAKE_CURRENT_SOURCE_DIR}")
-add_library(ui STATIC src/ui/assets.S src/ui/canvas.cpp src/ui/files.cpp src/ui/finder.cpp
+add_library(ui STATIC src/ui/assets.S src/ui/canvas.cpp src/ui/downloads.cpp src/ui/files.cpp src/ui/finder.cpp
 	src/ui/interface.cpp src/ui/keyboard.cpp src/ui/layout.cpp src/ui/plugins.cpp src/ui/setup.cpp)
 target_link_libraries(ui PUBLIC core imgui)
 target_compile_options(ui PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${warnings}>)

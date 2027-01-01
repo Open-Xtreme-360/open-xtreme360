@@ -11,6 +11,13 @@ char Keyboard::letter(size_t key)
 	return key <= SPACE ? LETTERS[key] : '\0';
 }
 
+char Keyboard::symbol(size_t key)
+{
+	constexpr char SYMBOLS[] = ".:/-_@?&=%#+~!$'()*,;[]{}<>\\|^`\"    ";
+	static_assert(sizeof SYMBOLS == SPACE + 1);
+	return SYMBOLS[key];
+}
+
 bool Keyboard::step(uint16_t direction)
 {
 	constexpr size_t COLUMNS = 6;
@@ -56,7 +63,7 @@ void Keyboard::press(std::string &text, size_t bytes_max) const
 	else if (at == CLEAR)
 		text.clear();
 	else if (text.size() < bytes_max && (at != SPACE || (!text.empty() && text.back() != ' ')))
-		text += letter(at);
+		text += key(at);
 }
 
 } // namespace x360

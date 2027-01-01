@@ -228,6 +228,18 @@ int main(int argc, char **argv)
 	std::vector<Plugin> installed, available;
 	PluginStatus plugin_status;
 	plugin_status.state = PluginStatus::Idle;
+	std::vector<GameServer> servers;
+	std::vector<Download> downloads;
+	const auto make_downloads = [&] {
+		const auto game = [](const char *id, const char *name, const char *system, uint64_t bytes) { return ServerGame{ id, name, system, bytes, "x.json" }; };
+		servers = { { "http://192.168.0.5:8360/", GameServer::Ready, { english ? "My shelf" : "Minha estante",
+						{ game("a", english ? "Valley of Winds" : "Vale dos Ventos", "Xbox 360", 6'812'000'000), game("b", "Neon Rali", "Xbox 360", 7'104'000'000),
+							game("c", "He Run", "PS1", 41'000'000), game("d", "Nova", "NES", 40'976), game("e", "Miniplanets", "Mega Drive", 524'288) } } },
+			{ "http://me:secret@192.168.0.9/", GameServer::Unreachable } };
+		downloads = { { servers[0].url, servers[0].index.games[0], Download::Running, Download::None, 2'900'000'000, 6'812'000'000, 9'400'000, 0 },
+			{ servers[0].url, servers[0].index.games[1], Download::Retrying, Download::Network, 410'000'000, 7'104'000'000, 0, 8 },
+			{ servers[0].url, servers[0].index.games[3], Download::Done, Download::None, 40'976, 40'976, 0, 0 } };
+	};
 	const auto shot = [&](const char *name, size_t games, size_t apps, std::initializer_list<uint16_t> presses, int width, Theme theme = {}, Settings settings = {}) {
 		if (wanted_names != argv + argc && std::none_of(wanted_names, argv + argc, [&](const char *wanted) { return std::string_view(wanted) == name; }))
 			return;
@@ -237,6 +249,8 @@ int main(int argc, char **argv)
 		interface.set_update(shown_update);
 		interface.set_plugins(installed, available);
 		interface.set_plugin_status(plugin_status);
+		interface.set_servers(servers);
+		interface.set_downloads(downloads);
 		Picture picture{ width, width * 9 / 16 };
 		for (const uint16_t press : presses) {
 			answer(interface, interface.update(press));
@@ -316,6 +330,7 @@ int main(int argc, char **argv)
 	shot_update("update-ready", { UpdateStatus::Available, UpdateStatus::None, "0.0.3", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN });
 	shot_update("update-on", { UpdateStatus::Downloading, UpdateStatus::None, "0.0.3", 42 }, { LB, LB, DOWN, DOWN, DOWN, DOWN });
 	shot_update("update-refused", { UpdateStatus::Failed, UpdateStatus::Untrusted, "", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN });
+	Settings settings_with_servers;
 	shot("plugins-none", 14, 3, { LB, LB, LB }, 1280);
 	available = installed = catalog;
 	installed.erase(installed.begin());
@@ -327,6 +342,14 @@ int main(int argc, char **argv)
 	shot("plugin-coming", 14, 3, { LB, LB, LB, DOWN, DOWN }, 1280);
 	plugin_status = {};
 	plugin_status.state = PluginStatus::Idle;
+	shot("downloads-none", 14, 3, { LB, LB, LB, LB }, 1280);
+	make_downloads();
+	settings_with_servers.servers = { servers[0].url, servers[1].url };
+	shot("downloads", 14, 3, { LB, LB, LB, LB, DOWN, DOWN, DOWN, DOWN }, 1280, {}, settings_with_servers);
+	shot("downloads-actions", 14, 3, { LB, LB, LB, LB, A }, 1280, {}, settings_with_servers);
+	shot("downloads-address", 14, 3, { LB, LB, LB, LB, BUTTON_X, DOWN, DOWN, DOWN, DOWN, A, BUTTON_Y, A }, 1280, {}, settings_with_servers);
+	servers.clear();
+	downloads.clear();
 	covers = false;
 	shot("home-bare", 14, 3, {}, 1280);
 	shot("games-bare", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT }, 1280);
@@ -377,7 +400,8 @@ int main(int argc, char **argv)
 		BUTTON_RIGHT_SHOULDER, BUTTON_START, BUTTON_Y, BUTTON_X, BUTTON_BACK };
 	std::optional<FileProgress> progress;
 	size_t jobs = 0;
-	size_t started = 0, changes = 0;
+	size_t started = 0, changes = 0, asked = 0;
+	make_downloads();
 	for (int i = 0; i < 20000; i++) {
 		if (i % 100 == 0)
 			interface.set_library(make_library(random() % 40, random() % 10));
@@ -390,6 +414,13 @@ int main(int argc, char **argv)
 			started++;
 		}
 		answer(interface, request);
+		if (i % 250 == 0) {
+			interface.set_servers(i % 500 ? servers : std::vector<GameServer>{});
+			downloads[0].state = static_cast<Download::State>(random() % 6);
+			downloads[0].error = static_cast<Download::Error>(random() % 7);
+			interface.set_downloads(i % 750 ? downloads : std::vector<Download>{});
+		}
+		asked += request.download.has_value();
 		if (request.job) {
 			CHECK(!progress && !request.job->items.empty());
 			jobs++;
@@ -412,9 +443,9 @@ int main(int argc, char **argv)
 		if (i % 20 == 0)
 			frame(interface, status, picture, 0.016f, false);
 	}
-	CHECK(started > 100 && changes > 100 && jobs > 10);
+	CHECK(started > 100 && changes > 100 && jobs > 10 && asked > 0);
 	const ImDrawData *const data = ImGui::GetDrawData();
-	printf("%zu games started, %zu file jobs, %d vertices in the last frame\n", started, jobs, data->TotalVtxCount);
+	printf("%zu games started, %zu file jobs, %zu downloads, %d vertices in the last frame\n", started, jobs, asked, data->TotalVtxCount);
 	printf(failures ? "%d checks failed\n" : "all checks passed\n", failures);
 	return failures ? 1 : 0;
 }
