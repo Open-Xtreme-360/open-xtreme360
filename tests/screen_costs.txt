@@ -37,8 +37,8 @@ games-straight 4.90 3840 30 2
 games-thousands 4.32 7278 26 1
 general 4.68 2432 1 10
 general-straight 4.68 1344 1 10
-hidden-general 4.68 2560 1 10
-hidden-menu 4.81 3894 7 7
+hidden-general 4.68 2538 1 10
+hidden-menu 4.81 3894 7 5
 hidden-network 4.52 2088 1 11
 hidden-servers 5.22 3118 1 17
 home 4.22 3356 7 6
@@ -101,7 +101,7 @@ theme 4.23 1624 7 6
 themes 4.59 4182 3 4
 themes-full 4.72 5572 3 4
 themes-shown 4.59 3874 3 4
-time-zone 4.68 2474 1 11
+time-zone 4.68 2452 1 11
 transfers 2.45 2384 9 3
 transfers-cancel 4.73 2990 9 3
 transfers-hold 6.49 3910 7 5

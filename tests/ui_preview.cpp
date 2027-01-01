@@ -879,16 +879,16 @@ int main(int argc, char **argv)
 		CHECK(some.update(BUTTON_Y).save_events == "usb1:/" && some.take_said().empty());
 	}
 
-	// With private data hidden, the screens are the same whoever it is, and aren't otherwise.
+	// With private data hidden, the screens are the same wherever it is, and aren't otherwise. The profile always shows.
 	{
-		const auto draw = [&](bool hide, bool other, std::initializer_list<uint16_t> buttons) {
+		const auto draw = [&](bool hide, bool other, std::initializer_list<uint16_t> buttons, const char *profile = "Player 1") {
 			const std::string url = other ? "http://10.1.2.3:8361/" : "http://192.168.0.5:8360/";
 			const auto index = std::make_shared<ServerIndex>(ServerIndex{ other ? "Ana's" : "Shelf", { { .id = "z", .name = "Zebra", .system = "Xbox 360", .bytes = 1000, .files = "x.json" } } });
 			Interface some({}, languages(), "en", { .ftp = true, .hide_private = hide, .covers = { url + "Covers/" }, .servers = { url } });
 			some.set_library({});
 			some.set_servers({ { url, GameServer::Ready, index } }, make_shelf({ { index, url } }));
 			Status mine = status;
-			mine.profile = other ? "Ana" : "Player 1";
+			mine.profile = profile;
 			mine.ftp_address = other ? "10.1.2.4" : "192.168.0.10";
 			mine.ftp_password = other ? "87654321" : "12345678";
 			for (const uint16_t button : buttons)
@@ -899,7 +899,6 @@ int main(int argc, char **argv)
 			return picture.rgb;
 		};
 		const std::initializer_list<uint16_t> SCREENS[] = {
-			{ BUTTON_BACK }, // the menu, with the profile
 			{ LB, LB, DOWN, DOWN, DOWN, A }, // General
 			{ LB, LB, DOWN, DOWN, DOWN, A, BUTTON_UP, A }, // the servers
 			{ LB, LB, DOWN, DOWN, DOWN, A, BUTTON_UP, A, A }, // one of them
@@ -911,6 +910,7 @@ int main(int argc, char **argv)
 			CHECK(draw(true, false, screen) == draw(true, true, screen));
 			CHECK(draw(false, false, screen) != draw(false, true, screen));
 		}
+		CHECK(draw(true, false, { BUTTON_BACK }, "Ana") != draw(true, false, { BUTTON_BACK }));
 	}
 
 	// With a download on its way nothing opens, but it offers to pause them all.
