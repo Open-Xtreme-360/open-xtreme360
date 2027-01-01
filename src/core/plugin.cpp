@@ -169,4 +169,28 @@ std::optional<Catalog> parse_catalog(std::string_view text)
 	return catalog;
 }
 
+bool has_id(std::string_view ids, std::string_view id)
+{
+	for (size_t at = 0; at < ids.size();) {
+		const size_t end = std::min(ids.find('\n', at), ids.size());
+		if (ids.substr(at, end - at) == id)
+			return !id.empty();
+		at = end + 1;
+	}
+	return false;
+}
+
+PluginStops judge_stops(std::string_view now, std::string_view before)
+{
+	PluginStops stops;
+	for (size_t at = 0; at < now.size();) {
+		const size_t end = std::min(now.find('\n', at), now.size());
+		const std::string_view id = now.substr(at, end - at);
+		if (!id.empty())
+			(has_id(before, id) ? stops.off : stops.once).append(id) += '\n';
+		at = end + 1;
+	}
+	return stops;
+}
+
 } // namespace x360

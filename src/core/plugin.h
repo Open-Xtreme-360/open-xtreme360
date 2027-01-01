@@ -54,4 +54,13 @@ struct Catalog {
 };
 std::optional<Catalog> parse_catalog(std::string_view json);
 
+// Of the plug-ins the console stopped on as they started: once may be someone turning it off, so they're only turned off
+// the second time in a row. All are lists of ids, a line each.
+struct PluginStops {
+	std::string once, off;
+};
+PluginStops judge_stops(std::string_view now, std::string_view before);
+// Whether a list of ids has this one.
+bool has_id(std::string_view ids, std::string_view id);
+
 } // namespace x360

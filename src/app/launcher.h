@@ -147,7 +147,7 @@ private:
 		Mailbox<std::vector<std::string>> images;
 		Mailbox<std::string> new_cover;
 		Mailbox<std::pair<XtremepadLink *, std::string>> resident; // and the time it left in PLAYED_FILE
-		Mailbox<std::string> plugins_stopped; // those the console stopped on, last time
+		Mailbox<std::string> plugins_stopped; // those the console stopped on, twice in a row
 		Mailbox<std::vector<std::string>> residents_refused; // the plug-ins that didn't start, once all were tried
 		Mailbox<bool> recovered; // something of the user's, from a copy or a snapshot
 		Mailbox<std::pair<std::string, const char *>> network; // the path of what can be played from its server, or what to say

@@ -9,6 +9,7 @@
 #include "core/playtime.h"
 #include "platform/xbox/console.h"
 #include "platform/xbox/resident.h"
+#include "xsdk/log.h"
 #include "xsdk/thread.h"
 
 namespace x360 {
@@ -17,6 +18,8 @@ namespace {
 // There while the plug-ins that stay loaded start: their ids, a line each. If it's still there the next time, the console
 // stopped in the middle.
 constexpr char PLUGINS_MARK[] = "game:/plugins.starting";
+// Those it stopped on the last time, until they start well.
+constexpr char PLUGINS_STOPPED[] = "game:/plugins.stopped";
 constexpr int PLUGINS_SURE_SECONDS = 5;
 
 } // namespace
@@ -48,8 +51,18 @@ std::string Launcher::plugin_data(const std::string &rom) const
 void Launcher::start_resident()
 {
 	worker_->post([brought = brought_] {
-		brought->plugins_stopped.put(load_file(PLUGINS_MARK, 1024));
-		(void)remove(PLUGINS_MARK);
+		PluginStops stops;
+		if (const std::string starting = load_file(PLUGINS_MARK, 1024); !starting.empty()) {
+			stops = judge_stops(starting, load_file(PLUGINS_STOPPED, 1024));
+			const auto said = [](std::string ids) { return std::replace(ids.begin(), ids.end(), '\n', ' '), ids; };
+			xsdk_log_write("plugins: the console stopped as these started: once %s; again, so turned off: %s", said(stops.once).c_str(), said(stops.off).c_str());
+			if (stops.once.empty())
+				(void)remove(PLUGINS_STOPPED);
+			else
+				(void)save_file(PLUGINS_STOPPED, stops.once);
+			(void)remove(PLUGINS_MARK);
+		}
+		brought->plugins_stopped.put(stops.off);
 		if (brought->closing)
 			return;
 		release_network();
@@ -88,7 +101,7 @@ void Launcher::watch_resident_plugins()
 			// One loaded before this title that's off now has to leave.
 			if (!plugin.resident.empty())
 				residents_.push_back({ plugin.id, resident_path(plugin), "" });
-			if (!stopped->contains(plugin.id + "\n"))
+			if (!has_id(*stopped, plugin.id))
 				continue;
 			interface_.turn_off_plugin(plugin.id);
 			interface_.say("plugin_stopped_console", { plugin.name(interface_.language()) });
@@ -107,7 +120,10 @@ void Launcher::watch_resident_plugins()
 	}
 	if (residents_started_ && Clock::now() - *residents_started_ > std::chrono::seconds(PLUGINS_SURE_SECONDS)) {
 		residents_started_.reset();
-		worker_->post([] { (void)remove(PLUGINS_MARK); });
+		worker_->post([] {
+			(void)remove(PLUGINS_MARK);
+			(void)remove(PLUGINS_STOPPED);
+		});
 	}
 	std::vector<ResidentFile> wanted;
 	for (const Plugin &plugin : plugins_on()) {

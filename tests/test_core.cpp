@@ -1034,6 +1034,10 @@ static std::string plugin_json(const std::string &id, const std::string &version
 
 static void test_plugin_format()
 {
+	// A plug-in is only turned off if the console stopped on it twice in a row.
+	const PluginStops first = judge_stops("controllers\n", ""), second = judge_stops("a\ncontrollers\n", first.once);
+	CHECK(first.once == "controllers\n" && first.off.empty() && second.once == "a\n" && second.off == "controllers\n");
+	CHECK(judge_stops("", "a\n").off.empty() && !has_id("controllers\n", "control") && !has_id("", "") && has_id("a\nb", "b"));
 	const std::string nes = R"(,"systems":[{"name":"NES","program":"nes.xex","extensions":["nes","unf"]}])";
 	const auto good = parse_plugin(plugin_json("emulators", "0.1.0", { { "nes.xex", "XEX2" }, { "COPYING.txt", "GPL" } }, nes));
 	CHECK(good && good->systems.size() == 1 && good->systems[0].extensions.size() == 2 && good->bytes() == 7);
@@ -1193,6 +1197,14 @@ static void test_shelf()
 		std::sort(all.begin(), all.end());
 		return all;
 	};
+	// In two servers, it's the one that allows it that shows, whichever comes first.
+	for (const bool first : { false, true }) {
+		const auto both = make_shelf({ { first ? allowed : index, "http://one/" }, { first ? index : allowed, "http://two/" } });
+		for (size_t i = 0; i < both->games.size(); i++) {
+			const bool folder = both->games[i].kind == GameKind::Folder;
+			CHECK(both->streams(i) == folder && both->url(i) == (folder && !first ? "http://two/" : "http://one/"));
+		}
+	}
 	CHECK(streamed(index, "http://one/").empty() && streamed(allowed, "http://one/") == "ade" && streamed(allowed, "https://one/").empty());
 	const auto ids = [&](const std::vector<uint32_t> &places) {
 		std::string all;
