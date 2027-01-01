@@ -1051,6 +1051,14 @@ static void test_qr_code()
 	CHECK(code.size == 33 && sum == 3602996617u);
 	// Support goes nowhere else. The address sums to itself, which was checked when it was written here.
 	CHECK(BITCOIN == "bitcoin:BC1QP8ZTY39CFJZ2S42H2WKZ5LS2JX3ARF4KT4VUFN" && make_qr_code(BITCOIN).size == 29);
+	uint32_t check = 0xFFFF;
+	for (const char c : PIX.substr(0, PIX.size() - 4)) {
+		check ^= static_cast<uint32_t>(static_cast<uint8_t>(c)) << 8;
+		for (int bit = 0; bit < 8; bit++)
+			check = (check << 1 ^ (check >> 15) * 0x1021) & 0xFFFF;
+	}
+	CHECK(PIX_KEY == "dfc107e6-b3ef-4144-b8f7-2bee7e774e0e" && PIX.contains("0136" + std::string(PIX_KEY)) && make_qr_code(PIX).size == 41);
+	CHECK(strtoul(std::string(PIX.substr(PIX.size() - 4)).c_str(), nullptr, 16) == check);
 	CHECK(make_qr_code(std::string(17, 'a')).size == 21 && make_qr_code(std::string(18, 'a')).size == 25);
 	CHECK(make_qr_code(std::string(QrCode::BYTES_MAX, 'a')).size == 41 && !make_qr_code(std::string(QrCode::BYTES_MAX + 1, 'a')).size);
 }

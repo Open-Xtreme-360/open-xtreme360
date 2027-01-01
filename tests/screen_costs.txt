@@ -10,7 +10,7 @@ controllers 4.50 4029 1 5
 covers-address 4.68 2418 1 12
 covers-edit 7.88 5458 1 16
 covers-list 5.21 2822 1 12
-credits 4.77 4104 1 8
+credits 4.83 8700 1 8
 delete 4.87 2060 3 2
 details 2.59 1322 3 1
 disc-empty 4.81 3864 7 5
