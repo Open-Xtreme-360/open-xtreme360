@@ -55,7 +55,7 @@ void cache_open(void *memory, uint32_t of_blocks, uint32_t at_most)
 	static Record some[INDEX_READ];
 	for (bool more = true; more;) {
 		uint32_t got = INDEX_READ;
-		while (got && !disk_read(0, written * (uint32_t)sizeof(Record), some, got * (uint32_t)sizeof(Record)))
+		while (got && !disk_read(0, written * (uint32_t)sizeof(Record), some, got * (uint32_t)sizeof(Record), false))
 			got /= 2;
 		more = got != 0;
 		for (uint32_t i = 0; i < got && more; i++) {
@@ -83,7 +83,7 @@ bool cache_full(void) { return !kept || broken || used >= most; }
 bool cache_has(uint32_t block) { return kept && block < blocks && kept[block].place; }
 uint32_t cache_count(void) { return count; }
 
-bool cache_read(uint32_t block, uint8_t *to)
+bool cache_read(uint32_t block, uint8_t *to, bool by_game)
 {
 	os_lock(); // as another thread adds to it
 	const Kept one = cache_has(block) ? kept[block] : (Kept){ 0, 0 };
@@ -91,7 +91,7 @@ bool cache_read(uint32_t block, uint8_t *to)
 	if (!one.place)
 		return false;
 	const uint32_t at = one.place - 1;
-	if (disk_read(1 + at / FILE_BLOCKS, at % FILE_BLOCKS * NETWORK_BLOCK, to, NETWORK_BLOCK) && sum_of(to, NETWORK_BLOCK) == one.sum)
+	if (disk_read(1 + at / FILE_BLOCKS, at % FILE_BLOCKS * NETWORK_BLOCK, to, NETWORK_BLOCK, by_game) && sum_of(to, NETWORK_BLOCK) == one.sum)
 		return true;
 	os_lock();
 	if (kept && kept[block].place == one.place) {

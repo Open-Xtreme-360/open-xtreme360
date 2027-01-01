@@ -96,7 +96,7 @@ int net_receive(int connection, void *data, uint32_t bytes)
 	return came >= 0 ? static_cast<int>(came) : errno == EAGAIN ? NET_LATER : NET_ERROR;
 }
 void net_close(int connection) { close(connection); }
-bool disk_read(uint32_t file, uint32_t offset, void *to, uint32_t bytes)
+bool disk_read(uint32_t file, uint32_t offset, void *to, uint32_t bytes, bool)
 {
 	const int one = open((drive + "/" + std::to_string(file)).c_str(), O_RDONLY);
 	const bool good = one >= 0 && pread(one, to, bytes, offset) == static_cast<ssize_t>(bytes);
@@ -178,7 +178,7 @@ int main(int count, char **values)
 	std::mt19937 random(5);
 	const auto compare = [&](size_t file, uint64_t offset, uint32_t bytes) {
 		std::vector<uint8_t> buffer(bytes);
-		if (!reader_try(entries[file], offset, buffer.data(), bytes) && !reader_read(0, entries[file], offset, buffer.data(), bytes, nullptr, nullptr))
+		if (!reader_try(entries[file], offset, buffer.data(), bytes) && !reader_drive(entries[file], offset, buffer.data(), bytes) && !reader_read(0, entries[file], offset, buffer.data(), bytes, nullptr, nullptr))
 			wrong++;
 		else if (memcmp(buffer.data(), contents[file].data() + offset, bytes) != 0)
 			wrong++;

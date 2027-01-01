@@ -19,14 +19,14 @@ bool cache_is_open(void);
 bool cache_full(void);          // nothing more fits, or the drive can't be written
 bool cache_has(uint32_t block);
 uint32_t cache_count(void);
-// A whole block, whatever its file's size. One that isn't good is forgotten.
-bool cache_read(uint32_t block, uint8_t *to);
+// A whole block, whatever its file's size. One that isn't good is forgotten. by_game says that the thread is the game's own.
+bool cache_read(uint32_t block, uint8_t *to, bool by_game);
 // bytes is less than a block for a file's last one. By one thread alone.
 bool cache_write(uint32_t block, const uint8_t *from, uint32_t bytes);
 void cache_flush(void); // the index
 
 // What the system under it gives: the index is file 0, and the pieces are in those from 1 on, each made when it's first written.
-bool disk_read(uint32_t file, uint32_t offset, void *to, uint32_t bytes);
+bool disk_read(uint32_t file, uint32_t offset, void *to, uint32_t bytes, bool by_game);
 bool disk_write(uint32_t file, uint32_t offset, const void *from, uint32_t bytes);
 
 #ifdef __cplusplus

@@ -54,11 +54,14 @@ typedef struct {
 	char pattern[PATTERN_BYTES];
 } Search;
 
-static RTL_CRITICAL_SECTION lock;
+static volatile uint32_t lock, lock_turn;
 static KEVENT work[THREADS], change;
 static DEVICE_OBJECT *device;
 static void *list, *pool, *kept;
-static HANDLE disk[2][DISK_FILES]; // to read and to write, as one that's shared makes one wait for the other
+// To read and to write, as one that's shared makes one wait for the other, and to read by the game's threads, which
+// have handles of their own that end with it.
+static HANDLE disk[3][DISK_FILES];
+enum { TO_READ, TO_WRITE, BY_GAME };
 static Search searches[SEARCHES];
 static IRP *queue[QUEUE]; // the reads that wait for a worker
 static uint32_t queued_first, queued_count;
@@ -109,15 +112,36 @@ static ANSI_STRING ansi(const char *text)
 
 // What the reader asks of the system.
 
+// The console freezes a game's threads where they are when it ends, which may be in here, so a lock that's been held for
+// long by the same one is taken from it.
 void os_lock(void)
 {
+	enum { SPINS = 2000, STOLEN_MS = 3000 };
 	KeEnterCriticalRegion();
-	RtlEnterCriticalSection(&lock);
+	uint32_t turn = lock_turn, waited = 0;
+	for (uint32_t spins = 0;; spins++) {
+		if (!lock && __sync_bool_compare_and_swap(&lock, 0, 1))
+			break;
+		if (spins < SPINS)
+			continue;
+		const uint32_t before = os_milliseconds();
+		os_sleep(1);
+		waited += os_milliseconds() - before;
+		if (turn != lock_turn) {
+			turn = lock_turn;
+			waited = 0;
+		} else if (waited > STOLEN_MS) {
+			break;
+		}
+	}
+	lock_turn++;
+	__sync_synchronize();
 }
 
 void os_unlock(void)
 {
-	RtlLeaveCriticalSection(&lock);
+	__sync_synchronize();
+	lock = 0;
 	KeLeaveCriticalRegion();
 }
 
@@ -370,7 +394,7 @@ static NTSTATUS on_read(DEVICE_OBJECT *unused, IRP *irp)
 	const NTSTATUS status = look_at_read(irp, &entry, &offset, &bytes);
 	if (!NT_SUCCESS(status) || !bytes)
 		return complete(irp, status, 0);
-	if (reader_try(entry, offset, irp->user_buffer, bytes)) {
+	if (reader_try(entry, offset, irp->user_buffer, bytes) || reader_drive(entry, offset, irp->user_buffer, bytes)) {
 		(void)end_read(irp, offset, bytes);
 		wake_workers(); // for what's ahead
 		return STATUS_SUCCESS;
@@ -688,11 +712,12 @@ static bool start_workers(void)
 
 // What's kept on the hard drive.
 
-static HANDLE disk_file(uint32_t file, bool to_write)
+static HANDLE disk_file(uint32_t file, int how)
 {
+	const bool to_write = how == TO_WRITE;
 	if (file >= DISK_FILES)
 		return 0;
-	HANDLE *const handle = &disk[to_write][file];
+	HANDLE *const handle = &disk[how][file];
 	if (*handle)
 		return *handle;
 	char path[XTREMENET_PATH_BYTES + 8];
@@ -716,17 +741,24 @@ static HANDLE disk_file(uint32_t file, bool to_write)
 	return *handle;
 }
 
-bool disk_read(uint32_t file, uint32_t offset, void *to, uint32_t bytes)
+bool disk_read(uint32_t file, uint32_t offset, void *to, uint32_t bytes, bool by_game)
 {
-	const HANDLE handle = disk_file(file, false);
+	const int how = by_game ? BY_GAME : TO_READ;
 	const uint64_t at = offset;
 	IO_STATUS_BLOCK io_status = { 0 };
-	return handle && NT_SUCCESS(NtReadFile(handle, 0, NULL, NULL, &io_status, to, bytes, &at)) && io_status.information == bytes;
+	for (int i = 0; i < 2; i++) {
+		const HANDLE handle = disk_file(file, how);
+		const NTSTATUS status = handle ? NtReadFile(handle, 0, NULL, NULL, &io_status, to, bytes, &at) : STATUS_NO_SUCH_FILE;
+		if (status != STATUS_INVALID_HANDLE)
+			return NT_SUCCESS(status) && io_status.information == bytes;
+		disk[how][file] = 0; // another title's, which went with it
+	}
+	return false;
 }
 
 bool disk_write(uint32_t file, uint32_t offset, const void *from, uint32_t bytes)
 {
-	const HANDLE handle = disk_file(file, true);
+	const HANDLE handle = disk_file(file, TO_WRITE);
 	const uint64_t at = offset;
 	IO_STATUS_BLOCK io_status = { 0 };
 	return handle && NT_SUCCESS(NtWriteFile(handle, 0, NULL, NULL, &io_status, from, bytes, &at)) && io_status.information == bytes;
@@ -734,6 +766,8 @@ bool disk_write(uint32_t file, uint32_t offset, const void *from, uint32_t bytes
 
 static void close_disk(void)
 {
+	for (int i = 0; i < DISK_FILES; i++)
+		disk[BY_GAME][i] = 0; // closed as the game ended
 	for (int i = 0; i < 2 * DISK_FILES; i++) {
 		HANDLE *const handle = &disk[i / DISK_FILES][i % DISK_FILES];
 		if (*handle)
@@ -852,7 +886,6 @@ static uint32_t mount(void)
 void plugin_main(HANDLE module)
 {
 	(void)module;
-	RtlInitializeCriticalSection(&lock);
 	event_init(&change);
 	for (int i = 0; i < THREADS; i++)
 		event_init(&work[i]);

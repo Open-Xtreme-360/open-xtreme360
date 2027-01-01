@@ -443,7 +443,7 @@ static void settle(Slot *const *into, uint32_t count)
 static uint32_t fill(int worker, const XtremenetEntry *entry, uint32_t block, uint32_t count, Slot *const *into)
 {
 	uint32_t done = 0;
-	while (done < count && cache_read(entry->first + block + done, pool + (uint32_t)(into[done] - slots) * NETWORK_BLOCK)) {
+	while (done < count && cache_read(entry->first + block + done, pool + (uint32_t)(into[done] - slots) * NETWORK_BLOCK, false)) {
 		os_lock();
 		into[done]->state = HERE;
 		link->drive_reads++;
@@ -544,6 +544,45 @@ bool reader_try(const XtremenetEntry *entry, uint64_t offset, uint8_t *buffer, u
 	return all;
 }
 
+bool reader_drive(const XtremenetEntry *entry, uint64_t offset, uint8_t *buffer, uint32_t bytes)
+{
+	const uint32_t started = os_milliseconds(), first = (uint32_t)(offset / NETWORK_BLOCK), last = (uint32_t)((offset + bytes - 1) / NETWORK_BLOCK);
+	os_lock();
+	bool all = !stopping;
+	for (uint32_t block = first; all && block <= last; block++) {
+		const Slot *const slot = find_slot(entry, block);
+		all = slot ? slot->state == HERE : cache_has(entry->first + block);
+	}
+	uint32_t done = 0;
+	while (all && done < bytes) {
+		done += copy_kept(entry, offset + done, buffer + done, bytes - done);
+		if (done == bytes)
+			break;
+		Slot *into;
+		const uint32_t block = (uint32_t)((offset + done) / NETWORK_BLOCK);
+		if (!cache_has(entry->first + block) || !take_row(entry, block, 1, &into)) {
+			all = false;
+			break;
+		}
+		os_unlock();
+		const bool good = cache_read(entry->first + block, pool + (uint32_t)(into - slots) * NETWORK_BLOCK, true);
+		os_lock();
+		into->state = good ? HERE : EMPTY;
+		link->drive_reads += good;
+		all = good;
+	}
+	if (all) {
+		const uint32_t took = os_milliseconds() - started;
+		(void)follow(entry, offset, bytes);
+		link->reads++;
+		link->read_kb += bytes / 1024;
+		if (took > link->longest_ms)
+			link->longest_ms = took;
+	}
+	os_unlock();
+	return all;
+}
+
 bool reader_read(int worker, const XtremenetEntry *entry, uint64_t offset, uint8_t *buffer, uint32_t bytes, bool (*given_up)(void *), void *context)
 {
 	const uint32_t started = os_milliseconds();
@@ -634,7 +673,8 @@ bool reader_ahead(int worker)
 		entry = s->entry;
 		for (uint32_t i = 0; i < smaller(wanted, most) && !count; i++) {
 			block = (uint32_t)(s->next / NETWORK_BLOCK) + i;
-			count = take_row(entry, block, smaller(AHEAD_BLOCKS, smaller(wanted, most) - i), into);
+			if (!cache_has(entry->first + block)) // the drive is quick, and isn't for this thread to read
+				count = take_row(entry, block, smaller(AHEAD_BLOCKS, smaller(wanted, most) - i), into);
 		}
 	}
 	os_unlock();
