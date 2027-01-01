@@ -300,6 +300,7 @@ private:
 	void update_look(uint16_t pressed, Request &request);
 	void update_picker(uint16_t pressed, Request &request);
 	void enter_look();
+	void next_look_line();
 	void open_picker(bool background);
 	void apply_picker();
 	void choose_language(size_t index);

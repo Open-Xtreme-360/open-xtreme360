@@ -82,9 +82,17 @@ bool is_own(size_t line, size_t at) { return (line == Accent || line == Ground) 
 
 } // namespace
 
-// Going along a line applies each choice, so that all of the screen shows how it looks.
 // On the choice the theme has.
 void Interface::enter_look() { look_at_ = chosen(theme_, look_line_); }
+
+// Once something is chosen: to the first of the next line, but never on to the button that undoes it all.
+void Interface::next_look_line()
+{
+	if (look_line_ >= Ground)
+		return;
+	look_line_++;
+	look_at_ = 0;
+}
 
 void Interface::update_look(uint16_t pressed, Request &request)
 {
@@ -96,15 +104,14 @@ void Interface::update_look(uint16_t pressed, Request &request)
 		if (look_at_ == 0)
 			inside_ = false;
 		else
-			choose(theme_, look_line_, --look_at_);
+			look_at_--;
 	} else if (pressed & BUTTON_RIGHT) {
 		look_at_ = (look_at_ + 1) % LOOK_COUNTS[look_line_];
-		if (!is_own(look_line_, look_at_))
-			choose(theme_, look_line_, look_at_);
 	} else if (pressed & BUTTON_A) {
 		if (is_own(look_line_, look_at_))
 			return open_picker(look_line_ == Ground);
 		choose(theme_, look_line_, look_at_);
+		next_look_line();
 	}
 	request.save_theme = theme_ != before;
 	// Shows the one just chosen.
@@ -155,10 +162,10 @@ void Interface::update_picker(uint16_t pressed, Request &request)
 	apply_picker();
 	if (pressed & BUTTON_B) {
 		theme_ = picker_->before;
-		look_at_ = chosen(theme_, look_line_);
 		picker_.reset();
 	} else if (pressed & BUTTON_A) {
 		picker_.reset();
+		next_look_line();
 		request.save_theme = true;
 	}
 }
@@ -196,11 +203,11 @@ void Interface::draw_look(Canvas &canvas) const
 		for (size_t i = 0; i < std::size(list); i++) {
 			const std::string text = texts_.get(list[i].name);
 			const float width = Canvas::text_width(Font::Text, 20, text) + 44;
-			const bool on = chosen(theme_, line) == i;
+			const bool here = focused && look_line_ == line && look_at_ == i;
 			const Box box = { x, y - 21, width, 42 };
-			if (on)
-				canvas.fill(box, focused && look_line_ == line ? theme_.accent : raised(), 1, small_radius());
-			canvas.text(Font::Text, 20, x + width / 2, y, on && focused && look_line_ == line ? text_color_on(theme_.accent) : INK, text, Align::Center);
+			if (here || chosen(theme_, line) == i)
+				canvas.fill(box, here ? theme_.accent : raised(), 1, small_radius());
+			canvas.text(Font::Text, 20, x + width / 2, y, here ? text_color_on(theme_.accent) : INK, text, Align::Center);
 			x += width + 10;
 		}
 	};
