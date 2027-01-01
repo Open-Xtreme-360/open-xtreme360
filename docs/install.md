@@ -2,22 +2,33 @@
 
 [Português](instalar.md)
 
-You need an Xbox 360 **with RGH or JTAG** and DashLaunch, and a USB drive in **FAT32**. It's a beta: keep the launcher you
-use today until you're sure.
+| You need | |
+|---|---|
+| Console | Xbox 360 **with RGH or JTAG**, and DashLaunch |
+| USB drive | In **FAT32** |
+| File manager | The one in the launcher you use today. Keep it until you're sure: this is a beta |
 
 ## 1. Copy
 
 1. **[Download the newest version](https://github.com/Open-Xtreme-360/open-xtreme360/releases/latest)**, the file `Xtreme360-….zip`, and extract it.
 2. Copy the `Xtreme360` folder to the USB drive, and plug it into the console.
-3. In your current launcher's file manager (in Aurora: BACK > **File Manager**), copy that folder from `Usb0:` to the root
-   of `Hdd1:`.
+3. In your file manager (in Aurora: BACK > **File Manager**), copy it from `Usb0:` to the root of `Hdd1:`.
+
+```text
+Hdd1:\
+├── Xtreme360\                   the launcher
+├── Games\<name>\                extracted games, each with its default.xex
+├── Content\0000000000000000\    GOD and XBLA
+├── Apps\<name>\                 homebrew
+└── Roms\<system>\               games for the emulators
+```
 
 ## 2. Open
 
 Open `Hdd1:\Xtreme360\default.xex`. That's all: it's ready to use.
 
-It finds games in `Games\<name>\default.xex` and in `Content\0000000000000000`, and programs in `Apps` and `Emulators`, on
-the hard drive and on USB drives. To copy by network, turn on FTP in **Settings > Network and FTP**.
+It finds what's in those folders, on the hard drive and on USB drives. To copy by network, turn on FTP in **Settings > Network and
+FTP**. To use the games on your computer, see [your own server](https://github.com/Open-Xtreme-360/open-xtreme360-server/blob/main/docs/install.md).
 
 ## 3. Start with the console (optional)
 
@@ -31,7 +42,13 @@ the hard drive and on USB drives. To copy by network, turn on FTP in **Settings 
 
 3. Put the file back and restart.
 
-Holding **Y** as the console turns on opens your old launcher; holding **RB**, the original Xbox menu.
+| Held as it turns on | Opens |
+|---|---|
+| Nothing | Xtreme360 |
+| **Y** | Your old launcher |
+| **RB** | The original Xbox menu |
+
+Without another launcher, and after the first update, `BUT_Y` can be `Hdd:\Xtreme360\previous.xex`: the version before.
 
 ## Updating and removing
 
