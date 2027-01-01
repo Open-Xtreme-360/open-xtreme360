@@ -6,5 +6,5 @@ export default defineConfig({
   plugins: [vue()],
   // The fonts and the screens are the launcher's own, in the folders above.
   server: { fs: { allow: ['..'] } },
-  build: { assetsInlineLimit: 0 },
+  build: { assetsInlineLimit: 0, rollupOptions: { input: ['index.html', 'server/index.html'] } },
 })

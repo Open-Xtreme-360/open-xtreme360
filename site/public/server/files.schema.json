@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Xtreme360 games server: a game's list of files",
+  "type": "object",
+  "required": ["block", "files"],
+  "properties": {
+    "block": { "const": 4194304 },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "description": "The one that makes the game show up goes last",
+      "items": {
+        "type": "object",
+        "required": ["path", "size", "blocks"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "On the console's hard drive, and from where games.json is on the server",
+            "pattern": "^(Games/|Roms/|Content/0000000000000000/[0-9A-F]{8}/(00004000|00005000|00007000|000D0000)/).+"
+          },
+          "size": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+          "blocks": {
+            "type": "array",
+            "description": "The sha256 of each 4 MiB of it, the last one being shorter",
+            "items": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+          }
+        }
+      }
+    }
+  }
+}

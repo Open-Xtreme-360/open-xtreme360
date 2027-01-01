@@ -1,37 +1,24 @@
 <script setup>
-import { computed, ref, watch, watchEffect } from 'vue'
+import { computed, ref, watchEffect } from 'vue'
+import Languages from './Languages.vue'
 import LookPicker from './LookPicker.vue'
 import Tour from './Tour.vue'
+import { useLanguage } from './language'
 import { ACCENTS, GROUNDS } from './looks'
 import { TEXTS } from './texts'
 
+const BASE = import.meta.env.BASE_URL
 const REPO = 'https://github.com/msntsroot/xtreme360'
 
-function firstLanguage() {
-  try {
-    const saved = localStorage.getItem('language')
-    if (saved in TEXTS) return saved
-  } catch { /* storage can be off */ }
-  return navigator.language.toLowerCase().startsWith('pt') ? 'pt-BR' : 'en'
-}
-
-const language = ref(firstLanguage())
-const t = computed(() => TEXTS[language.value])
+const { language, t } = useLanguage(TEXTS)
 const accent = ref(0)
 const ground = ref(0)
-const look = computed(() => `${import.meta.env.BASE_URL}looks/${language.value}/look-${accent.value}-${ground.value}.webp`)
+const look = computed(() => `${BASE}looks/${language.value}/look-${accent.value}-${ground.value}.webp`)
 
 watchEffect(() => {
-  document.documentElement.lang = language.value
-  document.title = t.value.title
   const { top, bottom, surface } = GROUNDS[ground.value]
   const colors = { accent: ACCENTS[accent.value], top, bottom, surface }
   for (const [name, color] of Object.entries(colors)) document.documentElement.style.setProperty(`--${name}`, color)
-})
-watch(language, (chosen) => {
-  try {
-    localStorage.setItem('language', chosen)
-  } catch { /* storage can be off */ }
 })
 </script>
 
@@ -42,10 +29,7 @@ watch(language, (chosen) => {
       <a class="anchor" href="#tour">{{ t.nav.tour }}</a>
       <a class="anchor" href="#install">{{ t.nav.install }}</a>
       <a :href="REPO">{{ t.nav.source }}</a>
-      <span class="languages">
-        <button v-for="(name, code) in { en: 'English', 'pt-BR': 'Português' }" :key="code" type="button" :lang="code"
-          :aria-label="name" :aria-pressed="language === code" @click="language = code">{{ code.slice(0, 2).toUpperCase() }}</button>
-      </span>
+      <Languages v-model="language" />
     </nav>
   </header>
 
@@ -90,6 +74,7 @@ watch(language, (chosen) => {
       <p class="actions">
         <a class="button quiet" :href="`${REPO}/blob/main/docs/${t.guideFile}`">{{ t.fullGuide }}</a>
         <a class="button quiet" :href="`${REPO}/blob/main/docs/${t.pluginFile}`">{{ t.plugins }}</a>
+        <a class="button quiet" :href="`${BASE}server/`">{{ t.server }}</a>
         <a class="button quiet" :href="`${REPO}/issues`">{{ t.issues }}</a>
       </p>
     </section>

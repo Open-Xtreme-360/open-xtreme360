@@ -14,6 +14,8 @@ A free, open source launcher for Xbox 360 consoles with RGH or JTAG.
 - Opens extracted, GOD and XBLA games, and homebrew, with covers downloaded by itself
 - Copies, moves and deletes files between the hard drive and USB, and by FTP
 - Updates itself, and installs plug-ins such as emulators (from 0.0.3 on)
+- Installs games from [a server of your own](https://msntsroot.github.io/xtreme360/server/), even if the network drops (from
+  0.0.3 on)
 - Takes your colors, in real Full HD at 60 frames per second
 
 | | |

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Xtreme360 games server: games.json",
+  "type": "object",
+  "required": ["format", "games"],
+  "properties": {
+    "format": { "const": "xtreme360-games-1" },
+    "name": { "type": "string", "maxLength": 200, "description": "What the launcher shows" },
+    "games": {
+      "type": "array",
+      "maxItems": 2000,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "files"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^(?! )(?!.*[ .]$)[^\\u0000-\\u001f\\u007f-\\uffff<>:\"/\\\\|?*+,;=]{1,42}$", "description": "Different for each game, and always the same for one" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "system": { "type": "string", "maxLength": 200, "examples": ["Xbox 360", "PS1"] },
+          "size": { "type": "integer", "minimum": 0, "description": "All its files, in bytes" },
+          "files": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The address of its list, from where games.json is" }
+        }
+      }
+    }
+  }
+}
