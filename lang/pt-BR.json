@@ -469,8 +469,8 @@
 	"news_assistants_text": "Ver seus jogos e a tela\nAjustes, temas, servidores e plug-ins\nDownloads, reiniciar e desligar\nSó com a sua permissão",
 	"news_safety": "Atualização e cópias",
 	"news_safety_text": "Atualizações assinadas, automáticas ou não\nTrês cópias dos seus ajustes\nVersão anterior guardada",
-	"settings_credits": "Créditos e apoio",
-	"credits_note": "Gratuito e de código aberto. Se ele te ajuda, você pode apoiar: aponte o celular para um código.",
+	"settings_credits": "Sobre",
+	"credits_note": "Gratuito e de código aberto. Para apoiar, aponte o celular para um código.",
 	"release_title": "Novidades da versão {0}",
 	"release_good": "Entendi",
 	"release_all": "Ver tudo"

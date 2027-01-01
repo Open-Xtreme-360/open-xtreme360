@@ -129,6 +129,7 @@ private:
 	void new_password();
 	std::optional<ImTextureRef> art(const Game &game, Art kind);
 	void take_covers();
+	void take_author();
 	void take_cover(const Cover &loaded);
 	void watch_update();
 	void forget_cover(const std::string &path);
@@ -202,7 +203,7 @@ private:
 	uint32_t avatar_user_ = 0;
 	bool avatar_wanted_ = false, avatar_busy_ = false;
 	std::shared_ptr<DrawnAvatar> drawn_avatar_; // until the GPU is done
-	XsdkTexture avatar_picture_ = {};
+	XsdkTexture avatar_picture_ = {}, author_picture_ = {};
 	XtremepadLink *resident_ = nullptr; // the plugin's memory, once it's loaded
 	uint32_t pads_were_ = 0; // a bit for each player with a controller
 	std::string pad_names_[CONTROLLERS];

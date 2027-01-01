@@ -992,6 +992,25 @@ void test_cover(const std::string &png)
 		CHECK(look() && asked.size() == 3 && asked[0] == "http://pc/Covers/45410899.jpg" && asked[2] == mine + "45410899.jpg");
 	}
 
+	// Any picture from the internet, as a square, without waiting for the covers' turn.
+	{
+		const auto bring = [&](const std::string &url) -> std::optional<Image> {
+			CoverLoader loader("covers", nullptr, fetch, {});
+			loader.bring(url, 96);
+			for (int i = 0; i < 400; i++) {
+				if (auto image = loader.take_brought())
+					return image;
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			}
+			return std::nullopt;
+		};
+		there["https://face/1"] = { 200, file };
+		there["https://face/2"] = { 200, "<html>Not here" };
+		const auto face = bring("https://face/1");
+		CHECK(face && face->width == 96 && face->height == 96 && face->pixels.size() == 96 * 96);
+		CHECK(!bring("https://face/2") && !bring("https://face/3"));
+	}
+
 	// How each address does: with the user's games, or with others if theirs aren't there.
 	{
 		const auto try_with = [&](const std::string &address) {

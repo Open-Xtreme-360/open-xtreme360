@@ -15,6 +15,7 @@
 #include "core/file.h"
 #include "core/network_kept.h"
 #include "core/network_list.h"
+#include "core/support.h"
 #include "core/theme.h"
 #include "platform/xbox/console.h"
 #include "platform/xbox/https.h"
@@ -90,6 +91,8 @@ void Launcher::answer(const Request &request)
 		servers_->look(interface_.settings().servers);
 	if (request.save_profiles && controllers_)
 		worker_->save_text(std::string(PLUGINS_FOLDER) + "/" + CONTROLLERS_PLUGIN + "/user-profiles.bin", profiles_file(*controllers_));
+	if (request.author_picture && !status_.author)
+		cover_loader_->bring(std::string(AUTHOR_PICTURE), 96);
 	if (request.try_covers && !request.look_for_covers)
 		cover_loader_->try_addresses(library_.games);
 	if (request.look_for_covers) {

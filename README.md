@@ -135,7 +135,7 @@ development kit (XDK) is used or accepted.
 
 ## Support
 
-Xtreme360 is free, and stays so. If it's useful to you, you can support it. In the launcher, **Settings > Credits and support** has
+Xtreme360 is free, and stays so. If it's useful to you, you can support it. In the launcher, **Settings > About** has
 the codes for your phone.
 
 - **Bitcoin:** `BC1QP8ZTY39CFJZ2S42H2WKZ5LS2JX3ARF4KT4VUFN`

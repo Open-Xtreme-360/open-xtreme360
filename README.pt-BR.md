@@ -135,7 +135,7 @@ desenvolvimento (XDK) é usado ou aceito.
 
 ## Apoiar
 
-O Xtreme360 é gratuito, e continua assim. Se ele te ajuda, você pode apoiar. No launcher, **Ajustes > Créditos e apoio** tem os
+O Xtreme360 é gratuito, e continua assim. Se ele te ajuda, você pode apoiar. No launcher, **Ajustes > Sobre** tem os
 códigos para o celular.
 
 - **Bitcoin:** `BC1QP8ZTY39CFJZ2S42H2WKZ5LS2JX3ARF4KT4VUFN`

@@ -63,6 +63,7 @@ struct Status {
 	int64_t now = 0; // seconds since 1970, to tell today from yesterday
 	std::string profile; // empty if no one is signed in
 	std::optional<ImTextureRef> avatar; // the profile's, square, on a transparent background
+	std::optional<ImTextureRef> author; // the picture of who makes it, square
 	float holding_b = 0; // how far it's from closing, up to 1
 	std::optional<DiscDrive> disc; // nothing until it's known
 	std::vector<Pad> pads; // those that are connected
@@ -94,6 +95,7 @@ struct Request {
 	std::string save_events; // the drive to copy the event log to
 	bool check_update = false;
 	bool install_update = false;
+	bool author_picture = false;
 	bool sign_in = false; // the console's own choice of profile
 	Power power = Power::None;
 	std::vector<std::pair<int, std::string>> list; // sides and the folders they're to show
@@ -392,7 +394,7 @@ private:
 	void watch_news(float seconds);
 	void update_release(uint16_t pressed, Request &request);
 	void draw_release(Canvas &canvas) const;
-	void draw_credits(Canvas &canvas) const;
+	void draw_credits(Canvas &canvas, const Status &status) const;
 	void update_general(uint16_t pressed, Request &request);
 	void draw_general(Canvas &canvas);
 	void draw_network(Canvas &canvas, const Status &status);
@@ -546,6 +548,7 @@ private:
 	std::string drawn_details_;
 	float entering_ = 1; // in seconds
 	float entering_side_ = 1;
+	bool about_shown_ = false;
 	size_t language_line_ = 0, network_line_ = 0;
 	std::optional<Picker> picker_;
 

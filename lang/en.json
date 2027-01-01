@@ -469,8 +469,8 @@
 	"news_assistants_text": "See your games and the screen\nSettings, themes, servers and plug-ins\nDownloads, restart and turn off\nOnly with your permission",
 	"news_safety": "Updates and copies",
 	"news_safety_text": "Signed updates, by themselves if you want\nThree copies of your settings\nThe version before is kept",
-	"settings_credits": "Credits and support",
-	"credits_note": "Free and open source. If it's useful to you, you can support it: point your phone at a code.",
+	"settings_credits": "About",
+	"credits_note": "Free and open source. To support it, point your phone at a code.",
 	"release_title": "What's new in {0}",
 	"release_good": "Got it",
 	"release_all": "See everything"

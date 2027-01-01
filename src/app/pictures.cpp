@@ -25,9 +25,20 @@ std::optional<ImTextureRef> Launcher::art(const Game &game, Art kind)
 	return picture.ready ? std::optional(ImTextureRef(static_cast<ImTextureID>(reinterpret_cast<intptr_t>(&picture.texture)))) : std::nullopt;
 }
 
+void Launcher::take_author()
+{
+	const auto image = cover_loader_ ? cover_loader_->take_brought() : std::nullopt;
+	const uint32_t side = image ? static_cast<uint32_t>(image->width) : 0;
+	if (!image || status_.author || !NT_SUCCESS(xsdk_texture_create(&author_picture_, XSDK_FORMAT_A8R8G8B8, side, side, 1, true)))
+		return;
+	xsdk_texture_upload(&author_picture_, 0, image->pixels.data(), side * 4);
+	status_.author = ImTextureRef(static_cast<ImTextureID>(reinterpret_cast<intptr_t>(&author_picture_)));
+}
+
 // As many as fit in a part of the frame.
 void Launcher::take_covers()
 {
+	take_author();
 	constexpr float ROOM_MS = 4;
 	const Clock::time_point began = Clock::now();
 	while (const auto tried = cover_loader_ ? cover_loader_->take_tried() : std::nullopt) {

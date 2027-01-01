@@ -58,6 +58,9 @@ public:
 	void try_addresses(const std::vector<Game> &games);
 	// One that was tried, and how it did.
 	std::optional<std::pair<std::string, CoversState>> take_tried();
+	// Any other picture from the internet, as a square. Nothing comes if it can't be had.
+	void bring(std::string url, int side);
+	std::optional<Image> take_brought();
 	// The network's there. Until then nothing is looked for on it.
 	void go_online();
 	// Makes the covers that were never shown, on another thread that goes once it's done. games is the whole library: what's
@@ -111,11 +114,13 @@ private:
 	std::vector<std::string> to_try_;
 	std::vector<Game> try_with_;
 	std::vector<std::pair<std::string, CoversState>> tried_;
+	std::pair<std::string, int> to_bring_; // and its side
+	std::optional<Image> brought_;
 	std::vector<Wanted> wanted_, wanted_online_;
 	std::vector<std::pair<Wanted, uint64_t>> to_check_; // only for its thread
 	std::chrono::steady_clock::time_point online_from_ = std::chrono::steady_clock::time_point::max();
 	std::vector<Cover> ready_;
-	std::atomic<bool> any_ready_ = false, any_tried_ = false;
+	std::atomic<bool> any_ready_ = false, any_tried_ = false, any_brought_ = false;
 	std::atomic<bool> stop_ = false;
 	std::mutex keeping_;
 	std::vector<std::pair<std::string, Game>> ahead_; // by their names in the covers folder

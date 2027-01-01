@@ -12,6 +12,9 @@
 namespace x360 {
 void Interface::update_setup(uint16_t pressed, Request &request)
 {
+	// Each time it's gone to, as the network may not have been there before.
+	request.author_picture = section_ == Credits && !about_shown_;
+	about_shown_ = section_ == Credits;
 	if (!inside_) {
 		if (pressed & BUTTON_B)
 			return go_to(Home);
@@ -114,7 +117,7 @@ void Interface::draw_setup(Canvas &canvas, const Status &status)
 	case Look: draw_look(canvas, seconds_); break;
 	case Tongue: draw_language(canvas); break;
 	case General: draw_general(canvas); break;
-	case Credits: draw_credits(canvas); break;
+	case Credits: draw_credits(canvas, status); break;
 	case News: draw_news(canvas, seconds_); break;
 	case Network: draw_network(canvas, status); break;
 	default: draw_system(canvas, status); break;

@@ -466,7 +466,9 @@ int main(int argc, char **argv)
 	shot("look-own", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT, A }, 1280);
 	shot("look-shown", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT, RIGHT, A, RIGHT, RIGHT, RIGHT }, 1280);
 	shot("look-straight", 30, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT, RIGHT, RIGHT }, 1280, { .corner_radius = 0 });
+	status.author = drawn_cover(2);
 	shot("credits", 14, 3, { LB, LB, BUTTON_UP, BUTTON_UP }, 1920);
+	status.author.reset();
 	shot("release", 14, 3, { 0, 0 }, 1280);
 	shot("release-all", 14, 3, { 0, 0, RIGHT, A }, 1280);
 	shot("release-waits", 14, 3, { 0, 0, A, RB }, 1280);
@@ -713,6 +715,18 @@ int main(int argc, char **argv)
 		for (const uint16_t one : { A, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN })
 			(void)moves(one);
 		CHECK(moves(RIGHT));
+	}
+
+	// The author's picture is asked for once each time that section is gone to, and never before.
+	{
+		Interface about({}, languages(), "en", {});
+		const auto asks = [&](std::initializer_list<uint16_t> presses) {
+			int times = 0;
+			for (const uint16_t one : presses)
+				times += about.update(one).author_picture;
+			return times;
+		};
+		CHECK(asks({ 0, LB, LB, 0, BUTTON_UP, 0 }) == 0 && asks({ BUTTON_UP, 0, 0, 0 }) == 1 && asks({ BUTTON_UP, 0, DOWN, 0, 0 }) == 1);
 	}
 
 	// Without looking for updates none installs by itself, and one that does has to be looked for.
