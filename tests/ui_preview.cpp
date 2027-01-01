@@ -406,6 +406,7 @@ int main(int argc, char **argv)
 	shot("look", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN }, 1280);
 	shot("look-shown", 14, 3, { LB, LB, DOWN, A, RIGHT, RIGHT, A, RIGHT, RIGHT, RIGHT }, 1280);
 	shot("look-straight", 30, 3, { LB, LB, DOWN, A, RIGHT, RIGHT, RIGHT }, 1280, { .corner_radius = 0 });
+	shot("credits", 14, 3, { LB, LB, BUTTON_UP, BUTTON_UP }, 1920);
 	shot("news", 14, 3, { LB, LB, BUTTON_UP }, 1280);
 	shot("news-server", 14, 3, { LB, LB, BUTTON_UP, A, DOWN, DOWN }, 1280);
 	shot("general-straight", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN }, 1280, { .corner_radius = 0 });

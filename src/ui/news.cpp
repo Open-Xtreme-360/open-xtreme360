@@ -66,21 +66,10 @@ void Interface::draw_news(Canvas &canvas)
 	}
 	if (!news_code_.size)
 		return;
-	// Dark on light with a light border, as phones want them, and each square a whole number of pixels at 720p and at 1080p.
 	constexpr float SQUARE = 4;
 	const float side = static_cast<float>(news_code_.size + 8) * SQUARE;
-	const Box paper = { TEXT, 596 - side, side, side };
-	canvas.fill(paper, 0xFFFFFF, 1, std::min(small_radius(), 8.0f));
-	for (int row = 0; row < news_code_.size; row++) {
-		for (int x = 0; x < news_code_.size; x++) {
-			const int from = x;
-			while (x < news_code_.size && news_code_.dark(x, row))
-				x++;
-			if (x > from)
-				canvas.fill({ paper.x + static_cast<float>(from + 4) * SQUARE, paper.y + static_cast<float>(row + 4) * SQUARE, static_cast<float>(x - from) * SQUARE, SQUARE }, 0x000000);
-		}
-	}
-	const float beside = paper.x + paper.w + 22, width = TEXT + TEXT_WIDTH - beside;
+	canvas.qr_code(news_code_, TEXT, 596 - side, SQUARE, std::min(small_radius(), 8.0f));
+	const float beside = TEXT + side + 22, width = TEXT + TEXT_WIDTH - beside;
 	canvas.text(Font::TextSemiBold, 18, beside, 452, INK, texts_.get("news_more"), Align::Left, width);
 	const int lines = canvas.paragraph(Font::Text, 16, beside, 480, DIM, texts_.get("news_scan"), width, 2);
 	// For who would rather type it: the site, the project and the page, a line each.

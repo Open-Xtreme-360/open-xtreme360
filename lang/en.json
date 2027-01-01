@@ -458,5 +458,9 @@
 	"news_assistants_link": "https://github.com/Open-Xtreme-360/open-xtreme360-mcp/blob/main/README.md",
 	"news_safety": "Updates and copies",
 	"news_safety_text": "Only versions signed by the project are installed\nYour settings have copies and three snapshots, and come back by themselves\nThe version before stays in previous.xex: put it in BUT_Y of launch.ini",
-	"news_safety_link": "https://github.com/Open-Xtreme-360/open-xtreme360/blob/main/docs/install.md#updating-and-removing"
+	"news_safety_link": "https://github.com/Open-Xtreme-360/open-xtreme360/blob/main/docs/install.md#updating-and-removing",
+	"settings_credits": "Credits and support",
+	"credits_made": "Made by {0}",
+	"credits_note": "Free and open source. If it's useful to you, you can support it: point your phone at a code.",
+	"credits_soon": "Coming soon"
 }

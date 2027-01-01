@@ -389,6 +389,22 @@ int Canvas::paragraph(Font font, float size, float x, float y, uint32_t color, s
 	return line;
 }
 
+void Canvas::qr_code(const QrCode &code, float x, float y, float square, float radius)
+{
+	constexpr int BORDER = 4;
+	const float side = static_cast<float>(code.size + 2 * BORDER) * square;
+	fill({ x, y, side, side }, 0xFFFFFF, 1, radius);
+	for (int row = 0; row < code.size; row++) {
+		for (int column = 0; column < code.size; column++) {
+			const int from = column;
+			while (column < code.size && code.dark(column, row))
+				column++;
+			if (column > from)
+				fill({ x + static_cast<float>(from + BORDER) * square, y + static_cast<float>(row + BORDER) * square, static_cast<float>(column - from) * square, square }, 0x000000);
+		}
+	}
+}
+
 int Canvas::mark() const { return list_->VtxBuffer.Size; }
 
 void Canvas::enter(int mark, float alpha, float across, float size)

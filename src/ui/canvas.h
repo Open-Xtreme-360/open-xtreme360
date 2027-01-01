@@ -5,6 +5,7 @@
 #include <span>
 #include <string_view>
 
+#include "core/qr_code.h"
 #include "imgui.h"
 #include "ui/layout.h"
 
@@ -35,6 +36,9 @@ public:
 		ImVec2 uv1 = { 1, 1 }, float alpha = 1);
 	// A line over what it fills, which fades down to y = bottom. The points go from one side to the other.
 	void area(std::span<const ImVec2> points, float bottom, uint32_t color, float thickness);
+	// On white paper, with the light border phones want. square is the side of each, which should be whole pixels at 720p and
+	// 1080p: 2, 4 or 6.
+	void qr_code(const QrCode &code, float x, float y, float square, float radius);
 	void circle(float x, float y, float radius, uint32_t color, float alpha = 1);
 	void ring(float x, float y, float radius, uint32_t color, float thickness, float alpha = 1);
 	// A part of a ring, from the top and clockwise; 1 is all of it.

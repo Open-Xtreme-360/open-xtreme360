@@ -52,6 +52,7 @@ void Interface::build_index()
 		{ "system_heat", "cpu gpu", System },
 		{ "system_check", "defeito saves interna internal", System },
 		{ "system_storage", "hd disco disk memoria memory", System },
+		{ "settings_credits", "doar doacao apoiar bitcoin pix autor donate donation support author", Credits },
 		{ "settings_news", "changelog recursos versao ajuda guia manual docs github features help guide", News },
 	};
 	for (const auto &[name, tags, section] : PLACES)

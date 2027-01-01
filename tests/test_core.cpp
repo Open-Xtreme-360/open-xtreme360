@@ -42,6 +42,7 @@
 #include "core/shelf.h"
 #include "core/speed_history.h"
 #include "core/storage_check.h"
+#include "core/support.h"
 #include "core/theme.h"
 #include "core/xex.h"
 #include "services/ftp.h"
@@ -1048,6 +1049,8 @@ static void test_qr_code()
 			sum = (sum ^ (code.dark(x, y) ? '1' : '0')) * 16777619;
 	}
 	CHECK(code.size == 33 && sum == 3602996617u);
+	// Support goes nowhere else. The address sums to itself, which was checked when it was written here.
+	CHECK(BITCOIN == "bitcoin:BC1QP8ZTY39CFJZ2S42H2WKZ5LS2JX3ARF4KT4VUFN" && make_qr_code(BITCOIN).size == 29);
 	CHECK(make_qr_code(std::string(17, 'a')).size == 21 && make_qr_code(std::string(18, 'a')).size == 25);
 	CHECK(make_qr_code(std::string(QrCode::BYTES_MAX, 'a')).size == 41 && !make_qr_code(std::string(QrCode::BYTES_MAX + 1, 'a')).size);
 }

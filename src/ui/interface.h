@@ -163,7 +163,7 @@ public:
 private:
 	enum Tab { Home, Games, Apps, Files, Plugins, Setup, Search, TAB_COUNT };
 	static constexpr const char *TAB_NAMES[] = { "tab_home", "tab_games", "tab_apps", "tab_files", "tab_plugins", "tab_settings" };
-	enum Section { Controllers, Look, Tongue, General, Network, System, News, SECTION_COUNT };
+	enum Section { Controllers, Look, Tongue, General, Network, System, Credits, News, SECTION_COUNT };
 	struct Grid {
 		std::vector<Game> games;         // on the drives
 		std::vector<const Game *> shown; // those and the servers', as the options and the search have them
@@ -350,6 +350,7 @@ private:
 	void draw_language(Canvas &canvas) const;
 	void update_news(uint16_t pressed);
 	void draw_news(Canvas &canvas);
+	void draw_credits(Canvas &canvas) const;
 	void update_general(uint16_t pressed, Request &request);
 	void draw_general(Canvas &canvas);
 	void draw_network(Canvas &canvas, const Status &status);

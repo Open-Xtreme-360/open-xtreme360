@@ -50,7 +50,7 @@ target_compile_options(imgui PRIVATE ${fast})
 file(GLOB assets CONFIGURE_DEPENDS assets/fonts/*.ttf lang/*.json keys/*.pem)
 set_source_files_properties(src/ui/assets.S PROPERTIES OBJECT_DEPENDS "${assets}"
 	COMPILE_OPTIONS "-Wa,-I,${CMAKE_CURRENT_SOURCE_DIR}")
-add_library(ui STATIC src/ui/assets.S src/ui/canvas.cpp src/ui/controllers.cpp src/ui/servers.cpp src/ui/transfers.cpp src/ui/files.cpp src/ui/finder.cpp src/ui/games.cpp
+add_library(ui STATIC src/ui/assets.S src/ui/canvas.cpp src/ui/controllers.cpp src/ui/credits.cpp src/ui/servers.cpp src/ui/transfers.cpp src/ui/files.cpp src/ui/finder.cpp src/ui/games.cpp
 	src/ui/interface.cpp src/ui/keyboard.cpp src/ui/layout.cpp src/ui/look.cpp src/ui/news.cpp src/ui/overlays.cpp src/ui/plugins.cpp src/ui/setup.cpp)
 target_link_libraries(ui PUBLIC core imgui)
 target_compile_options(ui PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${warnings}>)
