@@ -42,6 +42,11 @@ struct Plugin {
 // Nothing if anything in it doesn't make sense, such as a file's name that would leave the plug-in's folder.
 std::optional<Plugin> parse_plugin(std::string_view json);
 
+inline constexpr char PLUGINS_FOLDER[] = "game:/plugins";
+
+// Stands for a plug-in where its pictures are asked for: cover.png and background.png in its folder, as beside a game.
+Game plugin_face(const Plugin &plugin);
+
 // The plug-ins that can be installed from the launcher, as the project publishes and signs them.
 struct Catalog {
 	uint32_t number = 0; // goes up with each change, so that an old one can't come back

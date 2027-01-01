@@ -169,6 +169,8 @@ void Launcher::watch_plugins()
 	if (changes == plugin_changes_)
 		return;
 	plugin_changes_ = changes;
+	for (const Plugin &plugin : plugins_)
+		forget_cover(plugin_face(plugin).path);
 	plugins_ = store_->installed();
 	plugins_read_ = true;
 	interface_.set_plugins(plugins_, store_->available());

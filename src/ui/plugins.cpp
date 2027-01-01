@@ -86,6 +86,8 @@ void Interface::open_plugin_sheet(const PluginRow &row, bool details)
 	Sheet sheet;
 	sheet.title = name;
 	if (details) {
+		if (row.installed)
+			sheet.face = plugin_face(row.plugin);
 		sheet.facts = row.plugin.version + "  ·  " + row.plugin.author + "  ·  " + bytes_text(row.plugin.bytes()) + "\n" + row.plugin.license;
 		sheet.note = row.plugin.note(language());
 		sheet.steps = row.plugin.how_to_use(language());
@@ -157,8 +159,14 @@ void Interface::draw_plugins(Canvas &canvas, float seconds)
 		const bool on = row.installed && is_on(row.plugin);
 		const float middle = box.y + ROW / 2;
 		canvas.fill(box, theme_.surface, 1, radius());
-		canvas.fill({ box.x + 16, middle - 30, 60, 60 }, on ? theme_.accent : raised(), 1, small_radius());
-		canvas.path_outline(ICON_PLUGIN, { box.x + 28, middle - 18, 1.5f, 1.5f }, on ? text_color_on(theme_.accent) : INK, 2);
+		const Box icon = { box.x + 16, middle - 30, 60, 60 };
+		if (const auto own = row.installed ? own_art(plugin_face(row.plugin), Art::Cover) : std::nullopt) {
+			// The middle of the cover, as in Apps.
+			canvas.image(icon, *own, small_radius(), 0, { 0.1f, 0.2f }, { 0.9f, 0.8f });
+		} else {
+			canvas.fill(icon, on ? theme_.accent : raised(), 1, small_radius());
+			canvas.path_outline(ICON_PLUGIN, { box.x + 28, middle - 18, 1.5f, 1.5f }, on ? text_color_on(theme_.accent) : INK, 2);
+		}
 		const float width = canvas.text(Font::DisplayBold, 24, box.x + 96, box.y + 32, INK, row.plugin.name(language()), Align::Left, 560);
 		canvas.text(Font::Text, 16, box.x + 96 + width + 12, box.y + 34, TAB_DIM, row.plugin.version);
 		canvas.text(Font::Text, 18, box.x + 96, box.y + 62, DIM, row.plugin.note(language()), Align::Left, 740);

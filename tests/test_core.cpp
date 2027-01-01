@@ -19,6 +19,7 @@
 
 #include "core/clock.h"
 #include "core/xbe.h"
+#include "core/aurora_art.h"
 #include "core/cover.h"
 #include "pad/mapping.h"
 #include "core/file.h"
@@ -783,6 +784,50 @@ void test_cover(const std::string &png)
 	CHECK(load_ready(ready, Art::Cover, kept) == compress(*front, 5) && kept == image_mark("Rally/cover.png"));
 	CHECK(std::distance(fs::directory_iterator("covers/ready"), {}) == 1);
 	fs::remove("Rally/cover.png");
+
+	// What an app brings for Aurora: twelve by sixteen, half of it red and half blue.
+	const auto aurora = [](size_t place) {
+		std::string art(2048 + 4 * 32 * 16, 0);
+		const auto put = [&](size_t at, uint32_t value, size_t bytes) {
+			for (size_t i = 0; i < bytes; i++)
+				art[at + i] = static_cast<char>(value >> 8 * (bytes - 1 - i));
+		};
+		const size_t at = 20 + place * 64;
+		put(0, 0x52584541, 4), put(at + 4, 4 * 32 * 16, 4), put(at + 40, 4 << 22 | 2, 4), put(at + 44, 0x54, 4), put(at + 48, 15 << 13 | 11, 4);
+		for (size_t block = 0; block < 4 * 32; block++) {
+			put(2048 + block * 16, 0x00FF, 2);
+			put(2048 + block * 16 + 8, block / 32 < 2 ? 0xF800 : 0x001F, 2);
+		}
+		return art;
+	};
+	const auto art_bytes = [](const std::string &art) { return Bytes(reinterpret_cast<const uint8_t *>(art.data()), art.size()); };
+	const std::string art = aurora(AURORA_COVER);
+	const auto picture = read_aurora_art(art_bytes(art), AURORA_COVER, 1000);
+	CHECK(picture && picture->width == 12 && picture->height == 16 && be32(picture->pixels, 0) == 0xFF0000FF && be32(picture->pixels, 15 * 12 * 4) == 0x0000FFFF);
+	CHECK(!read_aurora_art(art_bytes(art), AURORA_COVER, 100) && !read_aurora_art(art_bytes(art), AURORA_BACKGROUND, 1000) && !read_aurora_art(art_bytes(art), 99, 1000));
+	const auto from_art = make_cover(art_bytes(art));
+	CHECK(from_art && from_art->pixels.front() == 0xFFFF0000 && from_art->pixels.back() == 0xFF0000FF && !make_wide(art_bytes(art)));
+	for (size_t i = 0; i < 2000; i++) {
+		std::string broken = art.substr(0, art.size() * (i % 5 + 1) / 5);
+		broken[20 + AURORA_COVER * 64 + i % 64] ^= static_cast<char>(1 + i / 64 * 7);
+		(void)read_aurora_art(art_bytes(broken), AURORA_COVER, 1 << 20);
+	}
+	fs::create_directories("Rally/aurora-art");
+	fs::remove(ready);
+	std::ofstream("Rally/aurora-art/GC45410830.asset", std::ios::binary) << art;
+	CHECK(load_levels() == compress(*from_art, 5));
+	// One of Aurora's empty ones doesn't count, and the covers folder comes first.
+	std::ofstream("covers/GC45410830.asset", std::ios::binary) << art.substr(0, 2048);
+	CHECK(!image_mark("covers/GC45410830.asset") && load_levels() == compress(*from_art, 5));
+	fs::rename("Rally/aurora-art/GC45410830.asset", "covers/GC45410830.asset");
+	CHECK(load() == 5 && image_mark("covers/GC45410830.asset"));
+	fs::remove("covers/GC45410830.asset");
+
+	// A plug-in's pictures go by the same names as a game's.
+	Plugin hello;
+	hello.id = "hello";
+	const Game face = plugin_face(hello);
+	CHECK(face.path == "game:/plugins/hello/plugin.json" && cover_name(face).starts_with("app-"));
 
 	// From the user's address: out of reach, damaged, not there, found, and never asked for again.
 	std::vector<std::string> asked;

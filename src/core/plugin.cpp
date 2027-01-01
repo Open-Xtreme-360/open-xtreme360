@@ -146,6 +146,11 @@ std::optional<Plugin> parse_plugin(std::string_view text)
 	return read_plugin(json.get());
 }
 
+Game plugin_face(const Plugin &plugin)
+{
+	return { .kind = GameKind::Folder, .name = plugin.id, .path = std::string(PLUGINS_FOLDER) + "/" + plugin.id + "/plugin.json" };
+}
+
 std::optional<Catalog> parse_catalog(std::string_view text)
 {
 	const Json json(cJSON_ParseWithLength(text.data(), text.size()), cJSON_Delete);

@@ -187,6 +187,9 @@ int main(int argc, char **argv)
 	status.ftp_password = "12345678";
 	bool covers = true;
 	status.art = [&](const Game &game, Art art) {
+		// One plug-in with pictures, beside those with none.
+		if (game.path.starts_with(PLUGINS_FOLDER))
+			return game.name == "emulators" ? std::optional(drawn_cover(3)) : std::nullopt;
 		return covers && art == Art::Cover ? std::optional(drawn_cover(game.title_id / 7919)) : std::nullopt;
 	};
 	status.pads = { { .name = "Xbox 360", .buttons = BUTTON_A, .left_x = 20000 } };

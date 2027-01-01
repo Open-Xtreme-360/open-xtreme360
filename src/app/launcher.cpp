@@ -302,6 +302,7 @@ void Launcher::take_results()
 			measure_next();
 		std::vector<Game> all = library_.games;
 		all.insert(all.end(), library_.away.begin(), library_.away.end());
+		std::transform(plugins_.begin(), plugins_.end(), std::back_inserter(all), plugin_face);
 		cover_loader_->prepare_ahead(all, [] { (void)xsdk_thread_move(AVATAR_THREAD); });
 		log("library: " + std::to_string(library_.games.size()) + " games");
 	}

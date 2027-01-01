@@ -259,6 +259,10 @@ void Interface::draw_sheet(Canvas &canvas, const Status &status, float seconds)
 		canvas.text(Font::Text, 18, name, 90, DIM, status.clock);
 		y = 140;
 	} else {
+		if (const auto wide = sheet_.face ? own_art(*sheet_.face, Art::Wide) : std::nullopt) {
+			constexpr float HEIGHT = 136, PART = HEIGHT / (PANEL * 9 / 16);
+			canvas.image({ x - 32, 0, PANEL, HEIGHT }, *wide, 0, 0, { 0, (1 - PART) / 2 }, { 1, (1 + PART) / 2 }, 0.35f);
+		}
 		canvas.text(Font::DisplayExtraBold, 30, x, 54, INK, sheet_.title, Align::Left, width);
 	}
 	if (!sheet_.note.empty()) {

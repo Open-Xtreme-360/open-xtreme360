@@ -34,6 +34,18 @@ Start from [open-xtreme360-emulators](https://github.com/Open-Xtreme-360/open-xt
 - An emulator has `systems` in place of `program`:
   `"systems": [{ "name": "NES", "program": "nes.xex", "extensions": ["nes"] }]`
 
+### Pictures
+
+Put these in the folder and in `files`. Both are optional, and `.jpg` works too:
+
+| File | Shape | Size | Where it shows |
+|---|---|---|---|
+| `cover.png` | 3:4 | 384 x 512 | The icon in the list. It shows the middle, so keep the logo there |
+| `background.png` | 16:9 | 1280 x 720 | Behind the name in the details (Y) |
+
+Games and apps use the same names, beside their `default.xex`. Art made for Aurora works as it is, in an `aurora-art`
+folder beside the app or in `Xtreme360/covers`: `GC<title ID>.asset` is the cover and `BK<title ID>.asset` the background.
+
 ## 2. Read what the launcher sends
 
 Your program starts with these lines as its launch data (`xsdk_launch_data`, in [xsdk](https://github.com/xenosworks/xsdk)):

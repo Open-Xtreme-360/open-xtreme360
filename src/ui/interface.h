@@ -175,6 +175,7 @@ private:
 		// What's told above the items, which then go at the bottom.
 		std::string facts, note;
 		std::vector<std::string> steps;
+		std::optional<Game> face; // whose wide picture goes behind the title
 		std::vector<SheetItem> items;
 		size_t selected = 0;
 		bool shows_status = false;
