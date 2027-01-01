@@ -110,6 +110,7 @@ void Interface::undo_look()
 void Interface::update_look(uint16_t pressed, Request &request)
 {
 	const Theme before = theme_;
+	const size_t line = look_line_;
 	const auto show = [&] {
 		undo_look();
 		if (is_own(look_line_, look_at_))
@@ -117,6 +118,8 @@ void Interface::update_look(uint16_t pressed, Request &request)
 		look_before_ = theme_;
 		choose(theme_, look_line_, look_at_);
 	};
+	if (pressed & BUTTON_X && can_save_look())
+		return save_look();
 	if (look_line_ == Themes && update_themes(pressed, request)) {
 		// The press was theirs.
 	} else if (pressed & (BUTTON_UP | BUTTON_DOWN)) {
@@ -146,8 +149,8 @@ void Interface::update_look(uint16_t pressed, Request &request)
 		request.save_theme = theme_ != confirmed;
 		next_look_line();
 	}
-	// Shows the one just chosen.
-	if (theme_.transition != before.transition || theme_.transition_speed != before.transition_speed)
+	// Shows the transition only to who is choosing it: along the themes it would be the whole screen moving at each step.
+	if ((line == Transition || line == Speed) && look_line_ == line && (theme_.transition != before.transition || theme_.transition_speed != before.transition_speed))
 		entering_ = 0;
 }
 
@@ -249,7 +252,7 @@ void Interface::draw_look(Canvas &canvas, float seconds)
 	const auto corner_of = [&](size_t line) { return line == Accent ? round(22) : line == Themes ? small_radius() : ground_corner; };
 	const auto is_chosen = [&](size_t line, size_t at) { return focused && look_line_ == line && look_at_ == at; };
 	// The one confirmed is marked, and what has the focus goes from one to another.
-	const Box &now = line_ring(place(look_line_, look_at_));
+	const Box now = look_line_ == Themes ? place(look_line_, look_at_) : line_ring(place(look_line_, look_at_));
 	const bool pictures = look_line_ == Accent || look_line_ == Ground || look_line_ == Themes;
 	const auto pen = [&](float x, float y, uint32_t color) { canvas.path_outline(ICON_PEN, { x - 12, y - 12, 1, 1 }, color, 2); };
 

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <tuple>
 
 #include "core/file.h"
 #include "core/files.h"
@@ -143,6 +144,14 @@ void set_background(Theme &theme, uint32_t color)
 	theme.background_top = scale(color, 1.45f);
 	theme.background_bottom = scale(color, 0.7f);
 	theme.surface = lift(color, 0.075f);
+}
+
+bool same_look(const Theme &a, const Theme &b)
+{
+	const auto look = [](const Theme &one) {
+		return std::tie(one.accent, one.background_top, one.background_bottom, one.surface, one.corner_radius, one.shadow, one.transition, one.transition_speed);
+	};
+	return look(a) == look(b);
 }
 
 Theme parse_theme(std::string_view text)

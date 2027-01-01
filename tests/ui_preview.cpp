@@ -463,6 +463,7 @@ int main(int argc, char **argv)
 	driven = nullptr;
 	status.pads = { { .name = "Xbox 360", .buttons = BUTTON_A, .left_x = 20000 } };
 	shot("look", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280);
+	shot("look-own", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT, A }, 1280);
 	shot("look-shown", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT, RIGHT, A, RIGHT, RIGHT, RIGHT }, 1280);
 	shot("look-straight", 30, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT, RIGHT, RIGHT }, 1280, { .corner_radius = 0 });
 	shot("credits", 14, 3, { LB, LB, BUTTON_UP, BUTTON_UP }, 1920);
@@ -682,6 +683,36 @@ int main(int argc, char **argv)
 		// The themes come after the last line, and are left by either side.
 		CHECK(press({ DOWN, A }) && look.theme() == Theme{});
 		CHECK(!press({ BUTTON_UP, RIGHT }) && look.theme().background_top == 0x1A2A3F && !press({ DOWN, RIGHT }) && look.theme().name == "Zorin");
+	}
+
+	// Going along the themes nothing moves, whatever transition each has. Choosing a transition shows it.
+	{
+		Interface still({ .transition = 0 }, languages(), "en", {});
+		Picture none{ 1280, 720 };
+		const auto drawn = [&] {
+			frame(still, status, none, 1 / 60.0f, false);
+			std::vector<float> all;
+			for (const ImDrawList *const list : ImGui::GetDrawData()->CmdLists) {
+				for (const ImDrawVert &vertex : list->VtxBuffer)
+					all.insert(all.end(), { vertex.pos.x, vertex.pos.y, static_cast<float>(vertex.col >> IM_COL32_A_SHIFT) });
+			}
+			return all;
+		};
+		const auto moves = [&](uint16_t press) {
+			(void)still.update(press);
+			const std::vector<float> first = drawn();
+			for (int i = 0; i < 90; i++)
+				(void)drawn();
+			return first != drawn();
+		};
+		(void)drawn();
+		for (const uint16_t one : { LB, LB, DOWN, A })
+			(void)moves(one);
+		for (const uint16_t one : std::initializer_list<uint16_t>{ RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, BUTTON_LEFT, BUTTON_LEFT, BUTTON_UP, BUTTON_LEFT })
+			CHECK(!moves(one));
+		for (const uint16_t one : { A, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN })
+			(void)moves(one);
+		CHECK(moves(RIGHT));
 	}
 
 	// Without looking for updates none installs by itself, and one that does has to be looked for.
@@ -1029,6 +1060,22 @@ int main(int argc, char **argv)
 			for (const uint16_t one : { LB, LB, DOWN, A, RIGHT, A })
 				CHECK(!full.update(one).save_theme);
 			CHECK(!full.update(RIGHT).save_theme && full.update(A).save_theme && full.theme().name == "Zorin");
+		}
+		// What's put together in Look can be a theme once A confirms it, and not while it's only shown.
+		{
+			Interface own({}, languages(), "en", {});
+			const auto last = [&](std::initializer_list<uint16_t> buttons) {
+				Request request;
+				for (const uint16_t one : buttons)
+					request = own.update(one);
+				return request;
+			};
+			(void)last({ LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT });
+			CHECK(!last({ BUTTON_X, BUTTON_START }).keep_theme && own.theme().accent == 0x5AA9FF);
+			CHECK(last({ A }).save_theme);
+			// A letter, and that's its name.
+			const auto kept = last({ BUTTON_X, A, BUTTON_START }).keep_theme;
+			CHECK(kept && kept->file.size() == 1 && kept->theme.accent == 0x5AA9FF && own.theme().name == kept->file);
 		}
 		// Twelve in all. Then it's one in place of another, and the files that don't fit aren't touched.
 		std::vector<ThemeFile> many;

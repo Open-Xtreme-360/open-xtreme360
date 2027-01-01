@@ -28,6 +28,9 @@ Theme parse_theme(std::string_view json);
 std::string write_theme(const Theme &theme);
 
 // One of those to choose from: the launcher's own, or a .json that the user put in its themes folder.
+// Whatever their names.
+[[nodiscard]] bool same_look(const Theme &a, const Theme &b);
+
 struct ThemeFile {
 	Theme theme;
 	std::string file = {}; // its path; empty for the launcher's

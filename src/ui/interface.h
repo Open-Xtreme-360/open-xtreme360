@@ -362,6 +362,8 @@ private:
 	void enter_look();
 	void enter_themes();
 	bool has_look(const Theme &theme) const;
+	bool can_save_look() const { return section_ == Look && inside_ && !has_look(look_before_ ? *look_before_ : theme_); }
+	void save_look();
 	void choose_theme(size_t at, Request &request);
 	bool update_themes(uint16_t pressed, Request &request);
 	float draw_themes(Canvas &canvas, float top) const;

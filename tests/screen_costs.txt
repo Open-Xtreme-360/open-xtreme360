@@ -53,8 +53,9 @@ list-bare 1.79 2404 3 6
 list-platforms 1.77 2298 19 5
 list-servers 1.78 2534 21 1
 look 4.48 4394 3 5
-look-shown 4.48 4834 3 5
-look-straight 4.48 2144 3 5
+look-own 4.48 4402 3 6
+look-shown 4.48 4922 3 6
+look-straight 4.49 2232 3 6
 menu 4.81 3894 7 5
 menu-avatar 4.81 3974 9 5
 menu-no-profile 4.81 3904 7 6

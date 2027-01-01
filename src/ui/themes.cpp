@@ -39,11 +39,7 @@ void Interface::enter_themes()
 // Whether there's one that looks like it, whatever its name.
 bool Interface::has_look(const Theme &theme) const
 {
-	return std::any_of(themes_.begin(), themes_.end(), [&](const ThemeFile &one) {
-		Theme same = theme;
-		same.name = one.theme.name;
-		return same == one.theme;
-	});
+	return std::any_of(themes_.begin(), themes_.end(), [&](const ThemeFile &one) { return same_look(one.theme, theme); });
 }
 
 // The look there was, if it's the user's own and in no file yet, gets one while there's room.
@@ -60,6 +56,19 @@ void Interface::choose_theme(size_t at, Request &request)
 	}
 	request.save_theme = theme_ != themes_[at].theme;
 	theme_ = themes_[at].theme;
+}
+
+// Asks for its name.
+void Interface::save_look()
+{
+	if (themes_.size() >= THEMES_MAX)
+		return say("themes_full");
+	ask_name(texts_.get("look_save"), "", [this](Request &r, const std::string &name) {
+		if (const auto keeping = keep_theme(name))
+			r = *keeping;
+		else
+			say("themes_taken");
+	});
 }
 
 // False when the press goes out of them, by the top or the bottom.
@@ -94,12 +103,7 @@ bool Interface::update_themes(uint16_t pressed, Request &request)
 		return true;
 	}
 	if (pressed & BUTTON_A && at == themes_.size()) {
-		ask_name(texts_.get("themes_save"), "", [this](Request &r, const std::string &name) {
-			if (const auto keeping = keep_theme(name))
-				r = *keeping;
-			else
-				say("themes_taken");
-		});
+		save_look();
 	} else if (pressed & BUTTON_A) {
 		undo_look();
 		if (has_look(theme_) || themes_.size() < THEMES_MAX)
