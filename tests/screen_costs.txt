@@ -76,8 +76,8 @@ plugin-install 3.72 2270 5 8
 plugin-turned-on 1.47 1906 7 11
 plugins 1.45 1830 5 10
 plugins-none 1.02 696 1 4
-release 7.35 4208 7 6
-release-all 4.55 2554 3 4
+release 7.35 4220 7 6
+release-all 4.55 2566 3 4
 release-waits 4.88 9182 31 2
 rename 8.64 5108 5 3
 search 1.41 4094 7 1
