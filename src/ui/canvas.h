@@ -2,6 +2,7 @@
 #pragma once
 #include <cstdint>
 #include <initializer_list>
+#include <span>
 #include <string_view>
 
 #include "imgui.h"
@@ -32,6 +33,8 @@ public:
 	void shadow(const Box &box, float radius, int strength);
 	void image(const Box &box, ImTextureRef texture, float radius, ImDrawFlags corners = 0, ImVec2 uv0 = { 0, 0 },
 		ImVec2 uv1 = { 1, 1 }, float alpha = 1);
+	// A line over what it fills, which fades down to y = bottom. The points go from one side to the other.
+	void area(std::span<const ImVec2> points, float bottom, uint32_t color, float thickness);
 	void circle(float x, float y, float radius, uint32_t color, float alpha = 1);
 	void ring(float x, float y, float radius, uint32_t color, float thickness, float alpha = 1);
 	// A part of a ring, from the top and clockwise; 1 is all of it.

@@ -273,6 +273,9 @@ void Interface::draw_search_bar(Canvas &canvas, const Box &box, float end) const
 {
 	const bool typing = name_ && name_->live;
 	canvas.fill(box, theme_.surface, 1, radius());
+	// Instead of the light around it: a thin line says where it's being typed.
+	if (typing)
+		canvas.outline(box, theme_.accent, radius(), 1.5f, 0.6f);
 	const float middle = box.y + box.h / 2;
 	canvas.ring(box.x + 26, middle - 2, 7, DIM, 2.2f);
 	canvas.line({ { box.x + 31, middle + 3 }, { box.x + 37, middle + 9 } }, DIM, 2.4f);

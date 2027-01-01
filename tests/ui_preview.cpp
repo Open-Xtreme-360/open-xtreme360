@@ -645,6 +645,22 @@ int main(int argc, char **argv)
 		CHECK(covers("https://example.com/b/", "https://example.com/{id}.png") == "https://example.com/b/ " && covers("https://example.com/b/", "") == "https://example.com/b/ ");
 	}
 
+	// What opened something closes it too.
+	{
+		Interface some({}, languages(), "en", {});
+		some.set_library(make_library(4, 0));
+		make_downloads();
+		some.set_servers(servers, shelf);
+		some.set_downloads(downloads);
+		for (const uint16_t button : { BUTTON_BACK, BUTTON_START, BUTTON_LEFT_THUMB, BUTTON_RIGHT_THUMB }) {
+			(void)some.update(RB);
+			(void)some.update(button);
+			(void)some.update(button);
+			(void)some.update(LB);
+			CHECK(!some.b_closes()); // in Home, with nothing over it
+		}
+	}
+
 	// RS opens the downloads, A stops the one chosen and X asks before it goes.
 	{
 		Interface some({}, languages(), "en", {});

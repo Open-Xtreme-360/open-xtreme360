@@ -81,7 +81,7 @@ void Interface::update_panel(uint16_t pressed, Request &request)
 		ring_placed_ = false;
 		request.save_settings = true;
 	}
-	if (pressed & BUTTON_B)
+	if (pressed & (BUTTON_B | BUTTON_START))
 		panel_open_ = false;
 }
 
@@ -138,7 +138,7 @@ void Interface::update_name(uint16_t pressed, Request &request)
 	if (name_->live) {
 		if (text != looking_for_)
 			look_for(text);
-		if (pressed & (BUTTON_B | BUTTON_START)) {
+		if (pressed & (BUTTON_B | BUTTON_START | BUTTON_LEFT_THUMB)) {
 			name_.reset();
 			in_bar_ = games_.shown.empty();
 		}

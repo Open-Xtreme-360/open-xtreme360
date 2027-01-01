@@ -458,11 +458,13 @@ void Interface::draw_grid(Canvas &canvas, Grid &grid, const Status &status, floa
 	const Placement &placement = grid.placement;
 	// The bar is above the first row, but for the showcase, whose row goes sideways.
 	const Box bar = layout == Layout::Showcase && !none ? Box{ 360, TOP_BAR, SEARCH_WIDTH - 40, SEARCH_BAR } : Box{ 0, 0, SEARCH_WIDTH, SEARCH_BAR };
+	const bool typing = name_ && name_->live;
 	const float bar_end = layout == Layout::List && !none ? LEFT + placement.view.w : RIGHT;
 	const Box bar_there = layout == Layout::Showcase && !none ? bar : Box{ LEFT, TOP_BAR, bar.w, bar.h };
 	if (none) {
 		ring(bar_there, BAR, seconds);
-		draw_ring(canvas, 0, 0);
+		if (!typing)
+			draw_ring(canvas, 0, 0);
 		draw_search_bar(canvas, bar_there, bar_end);
 		const bool searching = !looking_for_.empty() || games_shown() != GamesShown::All;
 		canvas.text(Font::DisplayBold, 30, 640, 330, INK, texts_.get(searching ? "games_none_found" : "games_empty"), Align::Center);
@@ -501,7 +503,7 @@ void Interface::draw_grid(Canvas &canvas, Grid &grid, const Status &status, floa
 	// The list ends at its last row; the others leave room for the ring and the shadows.
 	const Box shown = layout == Layout::List ? placement.view : Box{ 0, 94, 1280, 546 };
 	canvas.clip(layout == Layout::List ? Box{ shown.x - 8, shown.y - 8, shown.w + 16, shown.h + 8 } : shown);
-	if (layout != Layout::List || in_bar_)
+	if (!typing && (layout != Layout::List || in_bar_))
 		draw_ring(canvas, across, down);
 	if (layout == Layout::Showcase)
 		draw_search_bar(canvas, bar, bar_end);

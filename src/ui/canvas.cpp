@@ -189,6 +189,28 @@ void Canvas::image(const Box &box, ImTextureRef texture, float radius, ImDrawFla
 		radius * scale_, corners);
 }
 
+void Canvas::area(std::span<const ImVec2> points, float bottom, uint32_t color, float thickness)
+{
+	constexpr float OVER = 0.5f, UNDER = 0.04f;
+	if (points.size() < 2)
+		return;
+	const auto count = static_cast<int>(points.size());
+	const ImVec2 white = ImGui::GetFontTexUvWhitePixel();
+	list_->PrimReserve(6 * (count - 1), 2 * count);
+	const unsigned first = list_->_VtxCurrentIdx;
+	for (unsigned i = 0; i + 1 < points.size(); i++) {
+		for (const unsigned corner : { 0u, 1u, 3u, 0u, 3u, 2u })
+			list_->PrimWriteIdx(static_cast<ImDrawIdx>(first + 2 * i + corner));
+	}
+	for (const ImVec2 &point : points) {
+		list_->PrimWriteVtx(at(point.x, point.y), white, rgba(color, OVER));
+		list_->PrimWriteVtx(at(point.x, bottom), white, rgba(color, UNDER));
+	}
+	for (const ImVec2 &point : points)
+		list_->PathLineTo(at(point.x, point.y));
+	list_->PathStroke(rgba(color, 1), thickness * scale_);
+}
+
 void Canvas::circle(float x, float y, float radius, uint32_t color, float alpha)
 {
 	list_->AddCircleFilled(at(x, y), radius * scale_, rgba(color, alpha));

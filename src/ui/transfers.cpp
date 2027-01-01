@@ -3,6 +3,8 @@
 #include "ui/interface.h"
 
 #include <algorithm>
+#include <array>
+#include <span>
 
 #include "core/navigation.h"
 #include "core/shelf.h"
@@ -82,17 +84,18 @@ void Interface::draw_speeds(Canvas &canvas, const Box &box, float seconds)
 		if (i < 2)
 			canvas.text(Font::Text, 15, box.x + box.w - PAD, y, DIM, texts_.get("download_speed", { bytes_text(static_cast<uint64_t>(speed_scale_ * (1 - part))) }), Align::Right, WORDS - 8);
 	}
-	// It slides as the second goes by, so the newest comes in from the edge.
-	const float step = graph.w / static_cast<float>(SpeedHistory::SECONDS - 1);
-	canvas.clip(graph);
-	for (size_t i = 0; i < speeds_.size(); i++) {
-		const float tall = graph.h * std::min(static_cast<float>(speeds_.ago(i)) / speed_scale_, 1.0f);
-		if (tall <= 0)
-			continue;
-		const Box bar = { graph.x + graph.w - step * (static_cast<float>(i) + speeds_.part()), graph.y + graph.h - tall, step - 1.5f, tall };
-		canvas.fill(bar, theme_.accent, 0.45f);
-		canvas.fill({ bar.x, bar.y, bar.w, 2.5f }, theme_.accent);
+	// One line that slides as the seconds go by. The two newest are still past the edge, as each is drawn with a part of those
+	// beside it: so nothing in sight ever jumps.
+	const float step = graph.w / static_cast<float>(SpeedHistory::SECONDS - 3);
+	std::array<ImVec2, SpeedHistory::SECONDS> points;
+	const size_t count = speeds_.size();
+	for (size_t i = 0; i < count; i++) {
+		const auto at = [&](size_t ago) { return static_cast<float>(speeds_.ago(std::min(ago, count - 1))); };
+		const float speed = (at(i ? i - 1 : 0) + 2 * at(i) + at(i + 1)) / 4;
+		points[i] = { graph.x + graph.w - step * (static_cast<float>(i) + speeds_.part() - 2), graph.y + graph.h * (1 - std::min(speed / speed_scale_, 1.0f)) };
 	}
+	canvas.clip({ graph.x, graph.y - 2, graph.w, graph.h + 3 });
+	canvas.area(std::span(points.data(), count), graph.y + graph.h, theme_.accent, 2.5f);
 	canvas.unclip();
 }
 
