@@ -210,7 +210,7 @@ static bool network_start(void)
 	static uint8_t data[400];
 	if (started)
 		return true;
-	// Without the keys that only Microsoft's servers have, and with the most room for what arrives.
+	// For plain connections at home, and with the most room for what arrives.
 	const uint8_t params[13] = { sizeof params, 0x01, 8, 32, 64, 16 };
 	const int32_t network = NetDll_XNetStartup(XNCALLER_SYSAPP, params), sockets = NetDll_WSAStartup(XNCALLER_SYSAPP, WINSOCK_VERSION, data);
 	os_log("network: started, %d and %d", (int)network, (int)sockets);

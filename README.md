@@ -11,7 +11,7 @@ The open source launcher for Xbox 360 consoles with RGH or JTAG. Games, emulator
 ## What it does
 
 - **Games:** extracted, GOD and XBLA, found by themselves, with play time, favorites and covers from [an address of yours](https://open-xtreme-360.github.io/open-xtreme360/server/#covers)
-- **Your own server:** the games on your computer show among the others, to [download or play over the network](https://open-xtreme-360.github.io/open-xtreme360/server/) (experimental, and off until you turn it on in the server)
+- **Your own server:** the games on your computer show among the others, to [download or play over the network](https://open-xtreme-360.github.io/open-xtreme360/server/) (experimental, and off until you turn it on in the server). Only to preserve media you own: it's not an online service or a store
 - **Files:** copies, moves and deletes between the hard drive and USB drives, and by FTP
 - **Plugins**, all off until you want them: [emulators](https://open-xtreme-360.github.io/open-xtreme360/emulators/), a [browser](https://open-xtreme-360.github.io/open-xtreme360/browser/) and [more controllers](https://open-xtreme-360.github.io/open-xtreme360/controllers/)
 - **AI assistants:** [one file on your computer](https://open-xtreme-360.github.io/open-xtreme360/assistants/) lets them see your games and open one, if you allow it
@@ -117,7 +117,7 @@ Does it work on yours? [Tell us](https://github.com/Open-Xtreme-360/open-xtreme3
   tools/build.sh    # the console's .xex files, in build-xbox/
   ```
 
-Commits are in English, as [Conventional Commits](https://www.conventionalcommits.org). Nothing from Microsoft's
+Commits are in English, as [Conventional Commits](https://www.conventionalcommits.org). Nothing from the official
 development kit (XDK) is used or accepted.
 
 ## Support
@@ -129,7 +129,12 @@ the codes for your phone.
 - **Pix** (Brazil), key: `dfc107e6-b3ef-4144-b8f7-2bee7e774e0e`
 - **PayPal**, on a phone with its app: [send](https://www.paypal.com/qrcodes/p2pqrc/KK7WMZJYRRJLG)
 
+## With admiration
+
+Xtreme360 exists out of admiration for the Xbox 360, its brand and the legacy it left in games. It's a pleasure to work,
+even if indirectly, with a platform that marked a generation, and to help the consoles that are still around stay alive.
+
 ## License
 
-GPL-3.0, with [third-party components](THIRD_PARTY_NOTICES.md). Not affiliated with Microsoft; Xbox is its trademark.
+GPL-3.0, with [third-party components](THIRD_PARTY_NOTICES.md). An independent project, not affiliated with the console's maker. Trademarks belong to their owners.
 [Terms and privacy](docs/legal.md): no warranty, no games, and nothing is collected about you.

@@ -93,4 +93,4 @@ turned off: turn it on in the Plug-ins tab. If it isn't there, something in `plu
 Put each file, without a `.zip`, in a GitHub release and [open an issue](https://github.com/Open-Xtreme-360/open-xtreme360/issues)
 with the link. We look at the source, try it and add it to the signed catalog, the only place the launcher installs from.
 
-It must be open source, with no games, BIOS files or material from Microsoft's development kit (XDK).
+It must be open source, with no games, BIOS files or material from the official development kit (XDK).

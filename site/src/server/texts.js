@@ -7,7 +7,7 @@ export const TEXTS = {
     download: 'Get the server',
     guide: 'Step by step guide',
     guideFile: 'install.md',
-    note: 'For copies of games you own. Xtreme360 comes with no server, and neither lists nor suggests any.',
+    note: 'For digital preservation only: copies of media you own, at home. It is not an online service, a store or a subscription, and Xtreme360 neither lists nor suggests any server.',
     stepsTitle: 'Three steps',
     steps: [
       { name: 'Put your games in a folder', text: 'An .iso, .zip, .7z or .rar goes in just as it is. Choose any folder, and the server makes what is missing in it.' },
@@ -22,7 +22,7 @@ export const TEXTS = {
     schema: 'JSON Schema',
     coversTitle: 'Covers',
     coversText: 'Any folder on the web with your own images works. Type its address in Settings, General, or several. One can also say where each image is, such as example.com/{id}.jpg, or {system} and {name} for emulators, or {system_} with _ for spaces. The list shows which addresses work. Each image is asked for once, and kept on the console.',
-    covers: [['45410830.jpg', "the cover, by the game's title ID"], ['45410830-wide.jpg', 'a wide picture, for the home screen'], ['uCity.png', "an emulator's game, by its file's name"]],
+    covers: [['12345678.jpg', "the cover, by the game's title ID"], ['12345678-wide.jpg', 'a wide picture, for the home screen'], ['uCity.png', "an emulator's game, by its file's name"]],
     checkTitle: 'Check yours',
     checkText: "Choose a games.json or a game's list. It's read here, in your browser, and sent nowhere.",
     choose: 'Choose a file',
@@ -45,7 +45,7 @@ export const TEXTS = {
     },
     license: 'Free software under the GPL-3.0.',
     legal: 'Terms and privacy',
-    disclaimer: 'An independent project, not affiliated with Microsoft. Xbox is a registered trademark of Microsoft.',
+    disclaimer: 'An independent project, not affiliated with the console’s maker. Trademarks belong to their owners.',
   },
   'pt-BR': {
     title: 'Um servidor de jogos para o Xtreme360',
@@ -55,7 +55,7 @@ export const TEXTS = {
     download: 'Pegar o servidor',
     guide: 'Guia passo a passo',
     guideFile: 'instalar.md',
-    note: 'Para cópias de jogos que são seus. O Xtreme360 não vem com nenhum servidor, não lista e não sugere nenhum.',
+    note: 'Só para preservação digital: cópias de mídias suas, em casa. Não é serviço online, loja nem assinatura, e o Xtreme360 não lista nem sugere nenhum servidor.',
     stepsTitle: 'Três passos',
     steps: [
       { name: 'Ponha os jogos em uma pasta', text: 'Um .iso, .zip, .7z ou .rar entra do jeito que está. Escolha qualquer pasta, e o servidor cria o que faltar nela.' },
@@ -70,7 +70,7 @@ export const TEXTS = {
     schema: 'JSON Schema',
     coversTitle: 'Capas',
     coversText: 'Qualquer pasta na web com imagens suas serve. Digite o endereço dela em Ajustes, Geral, ou vários. Ele também pode dizer onde está cada imagem, como exemplo.com/{id}.jpg, ou {system} e {name} para emuladores, ou {system_} com _ nos espaços. A lista mostra quais endereços funcionam. Cada imagem é pedida uma vez e fica guardada no console.',
-    covers: [['45410830.jpg', 'a capa, pelo Title ID do jogo'], ['45410830-wide.jpg', 'a imagem larga, para a tela inicial'], ['uCity.png', 'jogo de emulador, pelo nome do arquivo']],
+    covers: [['12345678.jpg', 'a capa, pelo Title ID do jogo'], ['12345678-wide.jpg', 'a imagem larga, para a tela inicial'], ['uCity.png', 'jogo de emulador, pelo nome do arquivo']],
     checkTitle: 'Confira o seu',
     checkText: 'Escolha um games.json ou a lista de um jogo. Ele é lido aqui, no seu navegador, e não é enviado a lugar nenhum.',
     choose: 'Escolher um arquivo',
@@ -93,6 +93,6 @@ export const TEXTS = {
     },
     license: 'Software livre, sob a GPL-3.0.',
     legal: 'Termos e privacidade',
-    disclaimer: 'Projeto independente, sem vínculo com a Microsoft. Xbox é marca registrada da Microsoft.',
+    disclaimer: 'Projeto independente, sem vínculo com a fabricante do console. As marcas são dos seus donos.',
   },
 }

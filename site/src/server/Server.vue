@@ -62,7 +62,7 @@ async function choose(event) {
         <p class="actions"><a class="button" :href="REPO">{{ t.download }}</a> <a class="button quiet" :href="`${REPO}/blob/main/docs/${t.guideFile}`">{{ t.guide }}</a></p>
       </div>
     </section>
-    <p class="note">{{ t.note }}</p>
+    <p class="purpose">{{ t.note }}</p>
 
     <section>
       <h2>{{ t.stepsTitle }}</h2>

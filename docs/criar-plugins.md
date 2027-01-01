@@ -93,4 +93,4 @@ desligado: ligue na aba Plug-ins. Se ele não estiver lá, há algo errado no `p
 Ponha cada arquivo, sem `.zip`, numa release do GitHub e [abra uma issue](https://github.com/Open-Xtreme-360/open-xtreme360/issues)
 com o link. Nós olhamos o código, testamos e o incluímos no catálogo assinado, o único lugar de onde o launcher instala.
 
-Ele precisa ter o código aberto, sem jogos, BIOS nem material do kit da Microsoft (XDK).
+Ele precisa ter o código aberto, sem jogos, BIOS nem material do kit oficial de desenvolvimento (XDK).

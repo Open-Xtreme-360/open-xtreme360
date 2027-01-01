@@ -10,7 +10,8 @@ For Xtreme360: the launcher, its plug-ins, the games server, the AI assistants' 
 - **Your games.** No games, console system files (BIOS) or covers come with it, nor addresses to get them. Use only what you have the right to. You answer for what you copy, share or download, and for the servers you add.
 - **Made by others.** Plug-ins by others, sites, servers and GitHub have their own terms. The project doesn't control them.
 - **Support.** It's voluntary. It buys no product, feature or service.
-- **Independent.** Not affiliated with Microsoft. Xbox is its trademark, and other names belong to their owners.
+- **Preservation only.** The games server is meant exclusively for the digital preservation of media you own, at home. The project has no online service, store, subscription or cloud games, and neither replaces nor competes with the current ones.
+- **Independent.** Not affiliated with, or approved by, the console's maker. Trademarks belong to their owners, and are only named to say what it works with.
 - **Something of yours is here?** Open an issue in the project's repository, and it will be looked at.
 
 ## Privacy

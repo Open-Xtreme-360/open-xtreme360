@@ -36,13 +36,22 @@ MAKERS = {
     0x3537: "GameSir", 0x37D7: "Flydigi", 0x413D: "Black Shark",
 }
 
+# The games and brands some were sold with, which say nothing of the controller.
+SOLD_WITH = re.compile(r"\(SFIV\)|- Chun Li|\b(Microsoft|ELDEN RING EDITION|Super SFIV|Street Fighter IV|SFxT|MVC2|DOA4|Mortal ?Kombat( Klassic)?|Marvel|Battlefield One"
+    r"|Call Of Duty|Guitar Hero|Rock Band|SoulCaliber|SOULCALIBUR V)(?![a-z])", re.IGNORECASE)
+
 ROW = re.compile(r'^\s*\{ (0x[0-9a-fA-F]{4}), (0x[0-9a-fA-F]{4}), "([^"]+)",.*XTYPE_(XBOX360W?|XBOXONE)\b')
+
+
+def plain(name):
+    return " ".join(SOLD_WITH.sub("", name.replace("X-Box", "Xbox")).split())
+
 
 models = {(vendor, 0xFFFF): name for vendor, name in MAKERS.items()}
 with open(sys.argv[1], encoding="utf-8") as source:
     for line in source:
         if row := ROW.match(line):
-            models[int(row[1], 16), int(row[2], 16)] = row[3].replace("X-Box", "Xbox").strip()
+            models[int(row[1], 16), int(row[2], 16)] = plain(row[3])
 models.update(OURS)
 print("// Made by tools/make_models.py from Linux's drivers/input/joystick/xpad.c (GPL-2.0-or-later). In order.")
 for (vendor, product), name in sorted(models.items()):

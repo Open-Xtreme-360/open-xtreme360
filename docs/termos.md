@@ -10,7 +10,8 @@ Valem para o Xtreme360: o launcher, os plug-ins dele, o servidor de jogos, a pon
 - **Seus jogos.** Não vêm jogos, arquivos do sistema de consoles (BIOS) nem capas, e nem endereços para consegui-los. Use só o que você tem direito de usar. Você responde pelo que copia, compartilha ou baixa, e pelos servidores que adiciona.
 - **Feito por outros.** Plug-ins de outras pessoas, sites, servidores e o GitHub têm os próprios termos. O projeto não os controla.
 - **Apoio.** É voluntário. Não compra produto, recurso nem serviço.
-- **Independente.** Sem vínculo com a Microsoft. Xbox é marca dela, e os outros nomes são dos seus donos.
+- **Só para preservação.** O servidor de jogos existe exclusivamente para a preservação digital de mídias suas, em casa. O projeto não tem serviço online, loja, assinatura nem jogos na nuvem, e não substitui os atuais nem concorre com eles.
+- **Independente.** Sem vínculo com a fabricante do console nem aprovação dela. As marcas são dos seus donos, e só são citadas para dizer com o que ele funciona.
 - **Algo seu está aqui?** Abra uma issue no repositório do projeto, e o caso será visto.
 
 ## Privacidade

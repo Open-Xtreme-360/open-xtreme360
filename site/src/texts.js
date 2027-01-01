@@ -79,7 +79,7 @@ export const TEXTS = {
     creditsTitle: 'Built with',
     license: 'Free software under the GPL-3.0.',
     legal: 'Terms and privacy',
-    disclaimer: 'An independent project, not affiliated with Microsoft. Xbox is a registered trademark of Microsoft.',
+    disclaimer: 'An independent project, not affiliated with the console’s maker. Trademarks belong to their owners.',
   },
   'pt-BR': {
     title: 'Xtreme360, um launcher livre para Xbox 360',
@@ -160,6 +160,6 @@ export const TEXTS = {
     creditsTitle: 'Feito com',
     license: 'Software livre, sob a GPL-3.0.',
     legal: 'Termos e privacidade',
-    disclaimer: 'Projeto independente, sem vínculo com a Microsoft. Xbox é marca registrada da Microsoft.',
+    disclaimer: 'Projeto independente, sem vínculo com a fabricante do console. As marcas são dos seus donos.',
   },
 }
