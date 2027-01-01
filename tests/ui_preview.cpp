@@ -287,13 +287,25 @@ int main(int argc, char **argv)
 			}
 			interface.set_downloads(downloads);
 		}
+		// Something always comes, or the graph would fall.
+		std::vector<Download> moving = downloads;
+		const auto come = [&] {
+			if (std::string_view(name).starts_with("transfers")) {
+				moving[0].done += 1000;
+				interface.set_downloads(moving);
+			}
+		};
 		for (const uint16_t press : presses) {
+			come();
 			answer(interface, interface.update(press));
 			frame(interface, status, picture, 0.5f, false);
 		}
 		// Until a screen that's coming in has come.
-		for (int i = 0; i < 12; i++)
+		for (int i = 0; i < 12; i++) {
+			come();
 			frame(interface, status, picture, 0.05f, false);
+		}
+		come();
 		const unsigned long before = allocations_so_far();
 		frame(interface, status, picture, 0.5f, !folder.empty());
 		costs.add(name, cost_of(*ImGui::GetDrawData(), allocations_so_far() - before));

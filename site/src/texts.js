@@ -21,6 +21,8 @@ export const TEXTS = {
         { screen: 'games', name: 'Games', text: 'Extracted, GOD and XBLA games together, found by themselves. Covers come from an address of your own, if you want.' },
         { screen: 'showcase', name: 'Showcase', text: 'One game at a time, with its picture across the screen.' },
         { screen: 'panel', name: 'Options', button: 'START', text: "Every screen keeps its options in the same place, and they apply as you change them." },
+        { screen: 'games-servers', name: 'Your own games', text: 'The games on a server of yours show among the others, dimmed until you download them. One search finds them all.' },
+        { screen: 'transfers', name: 'Downloads', text: 'The speed, the time left and the queue. They carry on by themselves if the network drops.' },
       ] },
       { tab: 'Apps', items: [
         { screen: 'apps', name: 'Homebrew', text: 'Homebrew and emulators have a screen of their own, away from the games.' },
@@ -28,9 +30,6 @@ export const TEXTS = {
       { tab: 'Files', items: [
         { screen: 'files', name: 'USB drive', text: 'Plug in a drive and the games on it show up, ready to copy.' },
         { screen: 'folders', name: 'Two panes', text: 'Prefer folders? Copy, move and rename from one side to the other. System folders are protected.' },
-      ] },
-      { tab: 'Downloads', items: [
-        { screen: 'downloads', name: 'Your own games', text: 'Installs copies of your games from a server of yours, and carries on by itself if the network drops.' },
       ] },
       { tab: 'Plug-ins', items: [
         { screen: 'plugins', name: 'Plug-ins', text: 'Emulators, a browser and more controllers. Install them here, and turn on only what you use.' },
@@ -84,6 +83,8 @@ export const TEXTS = {
         { screen: 'games', name: 'Jogos', text: 'Jogos em pasta, GOD e XBLA juntos, encontrados sozinhos. As capas vêm de um endereço seu, se você quiser.' },
         { screen: 'showcase', name: 'Vitrine', text: 'Um jogo por vez, com a imagem na tela toda.' },
         { screen: 'panel', name: 'Opções', button: 'START', text: 'Toda tela guarda as opções no mesmo lugar, e elas valem na hora.' },
+        { screen: 'games-servers', name: 'Seus próprios jogos', text: 'Os jogos de um servidor seu aparecem entre os outros, escurecidos até você baixar. Uma busca só acha todos.' },
+        { screen: 'transfers', name: 'Downloads', text: 'A velocidade, o tempo que falta e a fila. Eles continuam sozinhos se a rede cair.' },
       ] },
       { tab: 'Apps', items: [
         { screen: 'apps', name: 'Homebrews', text: 'Homebrews e emuladores têm uma tela só deles, separada dos jogos.' },
@@ -91,9 +92,6 @@ export const TEXTS = {
       { tab: 'Arquivos', items: [
         { screen: 'files', name: 'Pendrive', text: 'Conecte um pendrive e os jogos dele aparecem, prontos para copiar.' },
         { screen: 'folders', name: 'Dois painéis', text: 'Prefere pastas? Copie, mova e renomeie de um lado para o outro. As pastas do sistema ficam protegidas.' },
-      ] },
-      { tab: 'Downloads', items: [
-        { screen: 'downloads', name: 'Seus próprios jogos', text: 'Instala cópias dos seus jogos de um servidor seu, e continua sozinho se a rede cair.' },
       ] },
       { tab: 'Plug-ins', items: [
         { screen: 'plugins', name: 'Plug-ins', text: 'Emuladores, navegador e mais controles. Instale por aqui e ligue só o que usar.' },

@@ -535,7 +535,7 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 		constexpr const char *WORDS[] = { "download_wait", "download_short", "download_network", "download_paused", "download_stopped" };
 		const float share = main->total ? static_cast<float>(static_cast<double>(main->done) / static_cast<double>(main->total)) : 0;
 		meter(canvas, { RIGHT - 90, MIDDLE - 4, 90, 8 }, share, main->state == Download::Running ? theme_.accent : DIM);
-		const float words = canvas.text(Font::Text, 16, RIGHT - 102, MIDDLE, main->state == Download::Failed ? STAR : DIM, texts_.get(WORDS[main->state]), Align::Right, 90);
+		const float words = canvas.text(Font::Text, 16, RIGHT - 102, MIDDLE, main->state == Download::Failed ? STAR : DIM, texts_.get(WORDS[main->state]), Align::Right, RIGHT - x - 160);
 		const Box key = { RIGHT - 102 - words - 46, MIDDLE - 12, 36, 24 };
 		canvas.outline(key, KEY_EDGE, 8, 2);
 		canvas.text(Font::TextSemiBold, 13, key.x + key.w / 2, MIDDLE, DIM, "RS", Align::Center);

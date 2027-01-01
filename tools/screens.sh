@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 declare -A PAGES
-SCREENS=(home games showcase panel details apps files folders downloads plugins pad-test look network system search-typed)
+SCREENS=(home games showcase panel details apps files folders games-servers transfers plugins pad-test look network system search-typed)
 # Each on the page of what it shows.
 PAGES=([pad-map]=controllers [assistants]=assistants)
 LOOKS=()
