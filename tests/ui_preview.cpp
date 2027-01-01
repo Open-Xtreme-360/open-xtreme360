@@ -13,6 +13,7 @@
 #include "core/navigation.h"
 #include "demo_art.h"
 #include "ui/assets.h"
+#include "pad/models.h"
 #include "ui/interface.h"
 
 using namespace x360;
@@ -242,6 +243,7 @@ int main(int argc, char **argv)
 			{ servers[0].url, servers[0].index.games[1], Download::Retrying, Download::Network, 410'000'000, 7'104'000'000, 0, 8 },
 			{ servers[0].url, servers[0].index.games[3], Download::Done, Download::None, 40'976, 40'976, 0, 0 } };
 	};
+	ControllersLink *driven = nullptr;
 	const auto shot = [&](const char *name, size_t games, size_t apps, std::initializer_list<uint16_t> presses, int width, Theme theme = {}, Settings settings = {}) {
 		if (wanted_names != argv + argc && std::none_of(wanted_names, argv + argc, [&](const char *wanted) { return std::string_view(wanted) == name; }))
 			return;
@@ -253,6 +255,7 @@ int main(int argc, char **argv)
 		interface.set_plugin_status(plugin_status);
 		interface.set_servers(servers);
 		interface.set_downloads(downloads);
+		interface.set_controllers(driven);
 		Picture picture{ width, width * 9 / 16 };
 		for (const uint16_t press : presses) {
 			answer(interface, interface.update(press));
@@ -320,6 +323,17 @@ int main(int argc, char **argv)
 	shot("rename", 14, 3, { RB, RB, RB, DOWN, DOWN, A, DOWN, BUTTON_Y, DOWN, DOWN, A, A }, 1280, {}, { .files_by_folder = true });
 	shot("controllers", 14, 3, { LB, LB }, 1280);
 	shot("pad-test", 14, 3, { LB, LB, A, RB, DOWN, BUTTON_LEFT }, 1280);
+	// A PlayStation 4 controller, as the plug-in's driver shows it.
+	const auto link = std::make_unique<ControllersLink>();
+	link->pads[0].kind = 1;
+	link->pads[0].model = 0x054C09CC;
+	driven = link.get();
+	status.pads = { { .name = std::string(pad_name(0x054C09CC)), .place = 0 } };
+	shot("pad-sheet", 14, 3, { LB, LB, BUTTON_Y }, 1280);
+	shot("pad-map", 14, 3, { LB, LB, BUTTON_Y, A }, 1280);
+	shot("pad-map-stick", 14, 3, { LB, LB, BUTTON_Y, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, A }, 1280);
+	driven = nullptr;
+	status.pads = { { .name = "Xbox 360", .buttons = BUTTON_A, .left_x = 20000 } };
 	shot("look", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN }, 1280);
 	shot("picker", 14, 3, { LB, LB, DOWN, A, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, A, RB, RB, RB, RB, RB, RB, RB, RB }, 1280);
 	shot("picker-ground", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT, RIGHT, RIGHT, RIGHT, A }, 1280);

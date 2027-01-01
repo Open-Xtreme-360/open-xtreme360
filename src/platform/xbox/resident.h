@@ -2,6 +2,7 @@
 #pragma once
 #include <string>
 
+#include "pad/controllers_link.h"
 #include "pad/link.h"
 
 // The resident plugin (plugin/), which the launcher carries inside, keeps beside itself and loads: it goes on after this
@@ -26,5 +27,7 @@ bool stop_resident_plugin(const std::string &device_path);
 
 // Before another title starts or this one ends: waits for what the plug-in is in the middle of.
 void hold_resident_plugin(const std::string &device_path);
+// The controllers plug-in's driver. Null if it isn't loaded, or is of a version the launcher can't map with.
+x360::ControllersLink *find_controllers(const std::string &device_path);
 // That title didn't start.
 void release_resident_plugin(const std::string &device_path);

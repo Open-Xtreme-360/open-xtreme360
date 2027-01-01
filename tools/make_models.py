@@ -18,6 +18,13 @@ OURS = {
     (0x045E, 0x0B00): "Xbox Elite 2",
     (0x045E, 0x0B0A): "Xbox Adaptive Controller",
     (0x045E, 0x0B12): "Xbox Series X|S",
+    # Those the controllers plug-in drives.
+    (0x054C, 0x0268): "PlayStation 3",
+    (0x054C, 0x05C4): "PlayStation 4",
+    (0x054C, 0x09CC): "PlayStation 4",
+    (0x054C, 0x0CE6): "PlayStation 5",
+    (0x054C, 0x0DF2): "PlayStation 5 Edge",
+    (0x057E, 0x2009): "Switch Pro",
     (0x3537, 0x103E): "GameSir Supernova",
     # One number for both, by reports from their owners.
     (0x3537, 0x1093): "GameSir Tegenaria Lite / T3 Lite",

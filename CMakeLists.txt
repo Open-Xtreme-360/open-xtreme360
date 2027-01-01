@@ -20,7 +20,7 @@ add_subdirectory(third_party/mbedtls-xenon mbedtls EXCLUDE_FROM_ALL)
 
 add_library(core STATIC src/core/clock.cpp src/core/cover.cpp src/core/file.cpp src/core/files.cpp src/core/game_server.cpp src/core/language.cpp src/core/library.cpp src/core/library_worker.cpp
 	src/core/navigation.cpp src/core/package.cpp src/core/playtime.cpp src/core/plugin.cpp src/core/saved_library.cpp src/core/search.cpp src/core/settings.cpp src/core/storage_check.cpp
-	src/core/text.cpp src/core/theme.cpp src/pad/models.cpp
+	src/core/text.cpp src/core/theme.cpp src/pad/mapping.cpp src/pad/models.cpp
 	src/core/xbe.cpp src/core/xex.cpp src/services/downloads.cpp src/services/ftp.cpp src/services/game_servers.cpp src/services/internet_clock.cpp src/services/updater.cpp
 	src/services/plugin_store.cpp)
 target_include_directories(core PUBLIC src)

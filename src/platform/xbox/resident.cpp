@@ -151,6 +151,13 @@ void hold_resident_plugin(const std::string &device_path)
 		xsdk_log_write("resident: %s is still busy", name_of(device_path));
 }
 
+x360::ControllersLink *find_controllers(const std::string &device_path)
+{
+	ResidentLink *const link = find_plugin(name_of(device_path));
+	auto *const controllers = reinterpret_cast<x360::ControllersLink *>(link);
+	return link && link->state == READY && !link->quit && controllers->version == x360::CONTROLLERS_VERSION ? controllers : nullptr;
+}
+
 void release_resident_plugin(const std::string &device_path)
 {
 	if (ResidentLink *const link = find_plugin(name_of(device_path)))

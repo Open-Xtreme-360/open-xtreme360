@@ -412,6 +412,13 @@ void Interface::set_images(const std::vector<std::string> &images)
 Request Interface::update(uint16_t pressed)
 {
 	Request request;
+	request.save_profiles = std::exchange(profiles_changed_, false);
+	if (mapping_) {
+		// Another controller's, as this one's are kept from everything.
+		if (pressed & BUTTON_B)
+			stop_mapping();
+		return request;
+	}
 	if (testing()) {
 		// Every other button only lights up.
 		if (pressed & BUTTON_B)
@@ -616,6 +623,7 @@ void Interface::draw(const Status &status, float width, float seconds)
 {
 	Canvas canvas(width);
 	art_ = status.art;
+	follow_mapping(status, seconds);
 	canvas.gradient({ 0, 0, 1280, 720 }, theme_.background_top, theme_.background_bottom);
 	const Game *const details = find(details_);
 	const int mark = canvas.mark();
@@ -807,12 +815,16 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 		hint("X", BLUE, "plugins_look");
 		break;
 	case Setup:
+		if (mapping_)
+			break;
 		if (section_ == Network && inside_)
 			hint("A", GREEN, network_line_ ? "ftp_change" : settings_.ftp ? "ftp_turn_off" : "ftp_turn_on");
 		else if (section_ == Look || section_ == Tongue || section_ == General || section_ == Network)
 			hint("A", GREEN, "action_choose");
 		else if (section_ == Controllers && !status.pads.empty())
 			hint("A", GREEN, "pad_test");
+		if (section_ == Controllers && !inside_ && can_map())
+			hint("Y", YELLOW, "pad_map");
 		if (section_ == System && update_.state == UpdateStatus::Available)
 			hint("A", GREEN, "update_now");
 		else if (section_ == System && (update_.state <= UpdateStatus::Current || update_.state == UpdateStatus::Failed) && update_.state != UpdateStatus::Checking)
@@ -832,7 +844,8 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 		hint("B", RED, "action_back");
 	if (tab_ <= Files)
 		hint("START", GRAY, "options");
-	hint("BACK", GRAY, "menu");
+	if (!mapping_)
+		hint("BACK", GRAY, "menu");
 	// A copy goes on whatever the screen.
 	if (progress_ && !progress_->finished && progress_->total && tab_ != Files && RIGHT - x > 200) {
 		const float share = static_cast<float>(progress_->done) / static_cast<float>(progress_->total);

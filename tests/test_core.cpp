@@ -19,6 +19,7 @@
 #include "core/clock.h"
 #include "core/xbe.h"
 #include "core/cover.h"
+#include "pad/mapping.h"
 #include "core/file.h"
 #include "core/files.h"
 #include "core/language.h"
@@ -1325,6 +1326,85 @@ static void test_updater()
 	fs::remove_all(root);
 }
 
+static void test_mapping()
+{
+	using namespace x360;
+	PadProfile old;
+	old.model[3] = 7;
+	for (int i = 0; i < PadOutputCount; i++)
+		old.from[i] = { FromButton, static_cast<uint8_t>(40 + i) };
+	const auto button = [](uint32_t index) { return uint32_t{ FromButton } << 24 | index << 16; };
+	const auto axis = [](PadSourceKind kind, uint32_t index) { return uint32_t{ kind } << 8 | index; };
+	constexpr float FRAME = 1.0f / 60;
+	const auto press = [&](PadMapping &mapping, uint32_t moved, float seconds = 0.2f) {
+		mapping.update(0, FRAME);
+		for (float at = 0; at < seconds; at += FRAME)
+			mapping.update(moved, FRAME);
+		if (!mapping.ended())
+			mapping.update(0, FRAME);
+	};
+	PadMapping all(old);
+	// What's held from before doesn't count until it's let go of.
+	all.update(button(3), FRAME);
+	all.update(0, FRAME);
+	CHECK(all.asked() == PadA && all.steps() == PadOutputCount);
+	for (uint32_t i = 0; i < 4; i++)
+		press(all, button(i));
+	CHECK(all.asked() == PadLB && all.profile().from[PadY] == (PadSource{ FromButton, 3 }));
+	press(all, button(0));
+	CHECK(all.asked() == PadLB && all.repeated());
+	press(all, button(4)), press(all, button(5));
+	CHECK(all.asked() == PadLT);
+	// Held, it goes back one, and takes nothing.
+	press(all, button(9), 2.1f);
+	CHECK(all.asked() == PadRB && !all.profile().from[PadRB].kind);
+	press(all, button(5));
+	// A trigger's button, then its axis too.
+	all.update(0, FRAME);
+	all.update(button(6), FRAME);
+	all.update(button(6) | axis(FromAxis, 4), FRAME);
+	all.update(button(6), FRAME);
+	all.update(0, FRAME);
+	CHECK(all.asked() == PadRT && all.profile().from[PadLT] == (PadSource{ FromAxis, 4 }));
+	press(all, axis(FromAxisLower, 2));
+	CHECK(all.profile().from[PadRT] == (PadSource{ FromAxisLower, 2 }));
+	press(all, button(8)), press(all, button(9));
+	for (const uint32_t way : { 1u, 4u, 8u, 2u })
+		press(all, uint32_t{ FromHat } << 24 | way << 16);
+	CHECK(all.asked() == PadLX && all.profile().from[PadLeft] == (PadSource{ FromHat, 8 }));
+	press(all, button(12)); // not a stick
+	CHECK(all.asked() == PadLX);
+	press(all, axis(FromAxisUpper, 0)), press(all, axis(FromAxisLower, 1));
+	CHECK(all.profile().from[PadLX] == (PadSource{ FromAxis, 0 }) && all.profile().from[PadLY] == (PadSource{ FromAxisBack, 1 }));
+	// It has nothing else.
+	for (int i = 0; i < 60 * 60 && !all.ended(); i++)
+		all.update(0, FRAME);
+	CHECK(all.ended() && all.good() && !all.profile().from[PadGuide].kind && all.profile().model[3] == 7);
+
+	PadMapping none(old);
+	for (int i = 0; i < 60 * 41; i++)
+		none.update(0, FRAME);
+	CHECK(none.ended() && !none.good());
+
+	// One alone trades with who had it.
+	PadMapping one(old, PadA);
+	press(one, button(40 + PadB), 3);
+	CHECK(one.ended() && one.good() && one.profile().from[PadA].index == 40 + PadB && one.profile().from[PadB].index == 40 + PadA);
+
+	const auto link = std::make_unique<ControllersLink>();
+	CHECK(keep_profile(*link, all.profile()) && link->count == 1 && link->changes == 1 && own_profile(*link, 7)->from[PadA].kind == FromButton);
+	old.model[3] = 8;
+	CHECK(keep_profile(*link, old) && keep_profile(*link, old) && link->count == 2 && profiles_file(*link).size() == 8 + 2 * sizeof(PadProfile));
+	drop_profile(*link, 7);
+	CHECK(link->count == 1 && !own_profile(*link, 7) && own_profile(*link, 8));
+	for (uint8_t i = 9; link->count < CONTROLLER_PROFILES_MAX; i++) {
+		old.model[3] = i;
+		CHECK(keep_profile(*link, old));
+	}
+	old.model[2] = 1;
+	CHECK(!keep_profile(*link, old) && link->count == CONTROLLER_PROFILES_MAX);
+}
+
 static void test_clock()
 {
 	using namespace x360;
@@ -1410,6 +1490,7 @@ static void test_platforms()
 int main(int argc, char **argv)
 {
 	test_clock();
+	test_mapping();
 	test_platforms();
 	// So that what failed shows even if a later check stops the program.
 	(void)setvbuf(stdout, nullptr, _IOLBF, BUFSIZ);

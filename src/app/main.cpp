@@ -72,6 +72,7 @@ constexpr char PLUGINS_MARK[] = "game:/plugins.starting";
 constexpr int PLUGINS_SURE_SECONDS = 5;
 constexpr char DOWNLOADS_FOLDER[] = "hdd:/Xtreme360/downloads"; // where the games go too, wherever this is
 constexpr char PLUGINS_FOLDER[] = "game:/plugins", PLUGINS_NAME[] = "\\plugins\\";
+constexpr char CONTROLLERS_PLUGIN[] = "controllers"; // whose driver's controllers the launcher maps
 constexpr char CATALOG_URL[] = "https://raw.githubusercontent.com/Open-Xtreme-360/open-xtreme360/main/plugins/catalog.json";
 constexpr char PROGRAM_FILE[] = "game:/default.xex", PREVIOUS_FILE[] = "game:/previous.xex";
 constexpr char RELEASES_URL[] = "https://api.github.com/repos/Open-Xtreme-360/open-xtreme360/releases?per_page=10";
@@ -215,6 +216,7 @@ private:
 	void refresh_profile();
 	void sign_in_last();
 	void name_pad(uint32_t user);
+	int place_of(uint32_t user) const;
 	void start_resident();
 	void watch_resident();
 	void watch_resident_plugins();
@@ -295,6 +297,7 @@ private:
 		bool operator==(const ResidentFile &) const = default;
 	};
 	std::vector<ResidentFile> residents_; // those that are to stay loaded
+	x360::ControllersLink *controllers_ = nullptr; // one of them, in its own memory
 	std::optional<Clock::time_point> residents_started_;
 	std::optional<x360::StorageChecker> checker_;
 	Clock::time_point check_started_, job_started_;
@@ -472,6 +475,16 @@ void Launcher::name_pad(uint32_t user)
 	log(text);
 }
 
+// The controllers plug-in's for this player, or -1.
+int Launcher::place_of(uint32_t user) const
+{
+	for (uint32_t i = 0; controllers_ && i < x360::CONTROLLER_PLACES; i++) {
+		if (controllers_->pads[i].kind && controllers_->pads[i].user == user)
+			return static_cast<int>(i);
+	}
+	return -1;
+}
+
 uint16_t Launcher::read_pads()
 {
 	x360::PadState pad;
@@ -488,7 +501,7 @@ uint16_t Launcher::read_pads()
 			name_pad(i);
 		if (now.buttons)
 			last_pad_ = i;
-		status_.pads.insert(i == last_pad_ ? status_.pads.begin() : status_.pads.end(), { pad_names_[i], now.buttons, now.left_trigger, now.right_trigger, now.thumb_lx, now.thumb_ly, now.thumb_rx, now.thumb_ry });
+		status_.pads.insert(i == last_pad_ ? status_.pads.begin() : status_.pads.end(), { pad_names_[i], now.buttons, now.left_trigger, now.right_trigger, now.thumb_lx, now.thumb_ly, now.thumb_rx, now.thumb_ry, place_of(i) });
 		pad.buttons |= now.buttons;
 		pad.left_x = larger(now.thumb_lx, pad.left_x);
 		pad.left_y = larger(now.thumb_ly, pad.left_y);
@@ -799,6 +812,9 @@ void Launcher::watch_resident_plugins()
 	}
 	if (const auto refused = brought_->residents_refused.take()) {
 		residents_started_ = Clock::now();
+		const auto controllers = std::find_if(residents_.begin(), residents_.end(), [](const ResidentFile &file) { return file.id == CONTROLLERS_PLUGIN; });
+		controllers_ = controllers == residents_.end() ? nullptr : find_controllers(controllers->path);
+		interface_.set_controllers(controllers_);
 		for (const x360::Plugin &plugin : plugins_) {
 			if (std::find(refused->begin(), refused->end(), plugin.id) != refused->end())
 				interface_.say("plugin_not_started", { plugin.name(interface_.language()) });
@@ -815,6 +831,9 @@ void Launcher::watch_resident_plugins()
 	}
 	if (wanted == residents_)
 		return;
+	// It may be unloaded from here on.
+	controllers_ = nullptr;
+	interface_.set_controllers(nullptr);
 	worker_->post([brought = brought_, before = std::exchange(residents_, wanted), wanted] {
 		const auto in = [](const std::vector<ResidentFile> &list, const ResidentFile &file) { return std::find(list.begin(), list.end(), file) != list.end(); };
 		for (const ResidentFile &file : before) {
@@ -825,8 +844,10 @@ void Launcher::watch_resident_plugins()
 		std::string ids;
 		for (const ResidentFile &file : wanted)
 			ids += in(before, file) ? "" : file.id + "\n";
-		if (ids.empty() || brought->closing || !x360::save_file(PLUGINS_MARK, ids))
+		if (brought->closing)
 			return;
+		if (ids.empty() || !x360::save_file(PLUGINS_MARK, ids))
+			return brought->residents_refused.put({});
 		std::vector<std::string> refused;
 		for (const ResidentFile &file : wanted) {
 			if (in(before, file))
@@ -901,6 +922,8 @@ void Launcher::answer(const x360::Request &request)
 		open_plugin(request.open_plugin);
 	if (request.look_at_servers)
 		servers_->look(interface_.settings().servers);
+	if (request.save_profiles && controllers_)
+		worker_->save_text(std::string(PLUGINS_FOLDER) + "/" + CONTROLLERS_PLUGIN + "/user-profiles.bin", x360::profiles_file(*controllers_));
 	if (request.look_for_covers) {
 		cover_loader_->look_in(interface_.settings().covers);
 		// Those with none are asked for again.

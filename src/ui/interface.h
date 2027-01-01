@@ -17,6 +17,7 @@
 #include "core/settings.h"
 #include "core/theme.h"
 #include "services/downloads.h"
+#include "pad/mapping.h"
 #include "services/game_servers.h"
 #include "services/plugin_store.h"
 #include "services/updater.h"
@@ -40,6 +41,8 @@ struct Pad {
 	uint16_t buttons = 0;
 	uint8_t left_trigger = 0, right_trigger = 0;
 	int16_t left_x = 0, left_y = 0, right_x = 0, right_y = 0;
+	int place = -1; // in the controllers plug-in's driver, if it drives it
+	bool guide = false;
 };
 
 struct Heat {
@@ -73,6 +76,7 @@ struct Request {
 	std::string favorite;       // the path of the game to turn it on or off for
 	bool save_settings = false;
 	bool save_theme = false;
+	bool save_profiles = false; // the controllers', which the plug-in's driver has
 	bool new_password = false;
 	bool check_memory = false;
 	bool check_update = false;
@@ -118,6 +122,8 @@ public:
 	void set_plugins(const std::vector<Plugin> &installed, const std::vector<Plugin> &available);
 	void set_plugin_status(const PluginStatus &status);
 	void set_servers(std::vector<GameServer> servers);
+	// The controllers plug-in's driver, or null while it isn't loaded.
+	void set_controllers(ControllersLink *link);
 	void set_downloads(std::vector<Download> downloads);
 	// Shows a text, by its key, for a few seconds.
 	void say(const char *key, std::initializer_list<std::string_view> values = {});
@@ -290,6 +296,12 @@ private:
 	void choose_language(size_t index);
 	void draw_setup(Canvas &canvas, const Status &status);
 	bool testing() const;
+	bool can_map() const { return controllers_ && !mappable_.empty(); }
+	void open_pad_sheet(int place, size_t selected = 0);
+	void map(int place, std::optional<PadOutput> only);
+	void stop_mapping();
+	void follow_mapping(const Status &status, float seconds);
+	void draw_mapping(Canvas &canvas) const;
 	void draw_controllers(Canvas &canvas, const Status &status) const;
 	void draw_look(Canvas &canvas) const;
 	void draw_picker(Canvas &canvas) const;
@@ -366,6 +378,11 @@ private:
 	bool inside_ = false; // the focus is in the section rather than on the list of them
 	size_t look_line_ = 0, look_at_ = 0;
 	size_t general_line_ = 0;
+	ControllersLink *controllers_ = nullptr;
+	std::vector<int> mappable_; // the places of those it drives, as last drawn
+	std::optional<PadMapping> mapping_;
+	int mapping_place_ = 0;
+	bool profiles_changed_ = false;
 	bool plugin_was_there_ = false; // the one being installed
 	// The screen last drawn, and for how long the one that took its place has been coming in.
 	Tab drawn_tab_ = Home;
