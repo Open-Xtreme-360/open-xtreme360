@@ -148,6 +148,7 @@ constexpr GeneralLine GENERAL[] = {
 	{ "option_update_check", "note_update_check", &Settings::check_updates },
 	{ "option_auto_update", "note_auto_update", &Settings::auto_update },
 	{ "option_set_clock", "note_set_clock", &Settings::set_clock },
+	{ "option_hide_private", "note_hide_private", &Settings::hide_private },
 	{ "option_time_zone", "note_time_zone", nullptr },
 	{ "option_covers", "note_covers", nullptr },
 	{ "option_servers", "note_server", nullptr },
@@ -251,7 +252,7 @@ void Interface::draw_state(Canvas &canvas, float x, float y, CoversState state) 
 void Interface::open_covers(size_t at)
 {
 	Sheet sheet;
-	sheet.title = shown_url(settings_.covers[at]);
+	sheet.title = veiled(shown_url(settings_.covers[at]));
 	sheet.items.push_back({ texts_.get("covers_change"), false, [this, at](Request &) { ask_covers(at); } });
 	if (at)
 		sheet.items.push_back({ texts_.get("covers_first"), false, [this, at](Request &r) {
@@ -273,7 +274,7 @@ void Interface::choose_covers(Request &request, size_t selected)
 	Sheet sheet;
 	sheet.title = texts_.get("option_covers");
 	for (size_t i = 0; i < settings_.covers.size(); i++)
-		sheet.items.push_back({ shown_url(settings_.covers[i]), false, [this, i](Request &) { open_covers(i); }, settings_.covers[i] });
+		sheet.items.push_back({ veiled(shown_url(settings_.covers[i])), false, [this, i](Request &) { open_covers(i); }, settings_.covers[i] });
 	if (settings_.covers.size() < COVERS_ADDRESSES_MAX)
 		sheet.items.push_back({ texts_.get("covers_another"), false, [this](Request &) { ask_covers(settings_.covers.size()); } });
 	sheet.items.push_back({ texts_.get("server_look"), false, [this](Request &r) {
@@ -290,11 +291,11 @@ void Interface::choose_covers(Request &request, size_t selected)
 void Interface::draw_general(Canvas &canvas)
 {
 	static_assert(std::size(GENERAL) <= std::extent_v<decltype(general_knobs_)>);
-	constexpr float FIRST = 192, PITCH = 57;
+	constexpr float FIRST = 188, PITCH = 50;
 	canvas.text(Font::DisplayExtraBold, 30, INSIDE, 161, INK, texts_.get("general_title"));
 	for (size_t i = 0; i < std::size(GENERAL); i++) {
 		const GeneralLine &line = GENERAL[i];
-		const Box box = { INSIDE, FIRST + static_cast<float>(i) * PITCH, INSIDE_WIDTH, 50 };
+		const Box box = { INSIDE, FIRST + static_cast<float>(i) * PITCH, INSIDE_WIDTH, 44 };
 		const bool here = inside_ && general_line_ == i, lit = here && !covered();
 		canvas.fill(box, lit ? theme_.accent : raised(), here || lit ? 1.0f : 0.55f, small_radius());
 		const float middle = box.y + box.h / 2;
@@ -313,7 +314,7 @@ void Interface::draw_general(Canvas &canvas)
 						state = its;
 				}
 				draw_state(canvas, box.x + box.w - 36, middle, state);
-				canvas.text(Font::Text, 20, box.x + box.w - 62, middle, lit ? ink : state_color(state), all->size() == 1 ? shown_url(all->front()) : std::to_string(all->size()), Align::Right, 380);
+				canvas.text(Font::Text, 20, box.x + box.w - 62, middle, lit ? ink : state_color(state), all->size() == 1 ? veiled(shown_url(all->front())) : std::to_string(all->size()), Align::Right, 380);
 				continue;
 			}
 			canvas.text(Font::Text, 20, box.x + box.w - 22, middle, ink, all ? texts_.get("covers_none") : zone, Align::Right, 420);
@@ -340,7 +341,7 @@ void Interface::draw_network(Canvas &canvas, const Status &status)
 	toggle(canvas, track, on, false, ftp_knob_);
 	if (!on)
 		return;
-	canvas.text(Font::DisplayExtraBold, 38, INSIDE, 389, INK, status.ftp_address.empty() ? texts_.get("ftp_waiting") : "ftp://" + status.ftp_address);
+	canvas.text(Font::DisplayExtraBold, 38, INSIDE, 389, INK, status.ftp_address.empty() ? texts_.get("ftp_waiting") : "ftp://" + veiled(status.ftp_address));
 	const auto row = [&](float y, const char *key, const std::string &value, bool here) {
 		const Box line = { INSIDE, y - 27, INSIDE_WIDTH, 54 };
 		if (here)
@@ -350,7 +351,7 @@ void Interface::draw_network(Canvas &canvas, const Status &status)
 		canvas.text(Font::TextSemiBold, 20, line.x + line.w - 24, y, ink, value, Align::Right);
 	};
 	row(454, "ftp_user", status.ftp_user, false);
-	row(511, "ftp_password", status.ftp_password, inside_ && network_line_ == 1);
+	row(511, "ftp_password", veiled(status.ftp_password), inside_ && network_line_ == 1);
 	row(568, "assistants", texts_.get(settings_.assistants ? "assistants_on" : "assistants_off"), inside_ && network_line_ == 2);
 }
 

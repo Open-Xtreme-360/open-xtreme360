@@ -272,6 +272,8 @@
 	"note_update_check": "Looks for new versions of the launcher and the plug-ins each time it opens.",
 	"note_auto_update": "Installs them without asking. A new launcher opens the next time.",
 	"note_set_clock": "Sets the Xbox's clock each time the launcher opens. Secure sites need the right date.",
+	"option_hide_private": "Hide private data",
+	"note_hide_private": "Addresses, the FTP password and your profile become dots, to record the screen.",
 	"note_time_zone": "For the time shown here. The Xbox's own menu keeps its setting.",
 	"option_covers": "Covers addresses",
 	"covers_none": "None",

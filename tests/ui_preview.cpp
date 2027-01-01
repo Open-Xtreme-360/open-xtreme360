@@ -477,10 +477,10 @@ int main(int argc, char **argv)
 	shot("language", 14, 3, { LB, LB, DOWN, DOWN, A, BUTTON_UP, A }, 1280);
 	shot("languages", 14, 3, { LB, LB, DOWN, DOWN, A }, 1280);
 	shot("general", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN }, 1280);
-	shot("covers-address", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN }, 1280, {}, { .covers = { "http://192.168.0.5:8360/Covers/" } });
+	shot("covers-address", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280, {}, { .covers = { "http://192.168.0.5:8360/Covers/" } });
 	const Settings two_covers = { .covers = { "http://192.168.0.5:8360/Covers/", "https://example.com/art/{system}/{name}.png" } };
-	shot("covers-list", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, A }, 1280, {}, two_covers);
-	shot("covers-edit", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, A, DOWN, A, A }, 1280, {}, two_covers);
+	shot("covers-list", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN, A }, 1280, {}, two_covers);
+	shot("covers-edit", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN, A, DOWN, A, A }, 1280, {}, two_covers);
 	shot("time-zone", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, A }, 1280, {}, { .time_zone = -180 });
 	shot("network", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A }, 1280, {}, { .ftp = true });
 	shot("assistants", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A, DOWN, DOWN }, 1280, {}, { .ftp = true, .assistants = true });
@@ -546,6 +546,14 @@ int main(int argc, char **argv)
 	others.by_platform = true;
 	shot("servers-platforms", 4, 3, { RB }, 1280, {}, others);
 	shot("server-address", 4, 3, { LB, LB, DOWN, DOWN, DOWN, A, BUTTON_UP, A }, 1280);
+	{
+		Settings hidden = settings_with_servers;
+		hidden.hide_private = hidden.ftp = true;
+		shot("hidden-general", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN }, 1280, {}, hidden);
+		shot("hidden-network", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A }, 1280, {}, hidden);
+		shot("hidden-menu", 14, 3, { BUTTON_BACK }, 1280, {}, hidden);
+		shot("hidden-servers", 4, 3, { LB, LB, DOWN, DOWN, DOWN, A, BUTTON_UP, A, DOWN }, 1280, {}, hidden);
+	}
 	shot("servers-list", 4, 3, { LB, LB, DOWN, DOWN, DOWN, A, BUTTON_UP, A, DOWN }, 1280, {}, settings_with_servers);
 	// As many as a server may have.
 	{
@@ -557,7 +565,7 @@ int main(int argc, char **argv)
 		shot("games-thousands", 4, 3, { RB, BUTTON_LEFT }, 1280, {}, settings_with_servers);
 		shelf = before;
 	}
-	shot("downloads-address", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, A, BUTTON_Y, BUTTON_Y, A }, 1280, {}, settings_with_servers);
+	shot("downloads-address", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, A, BUTTON_Y, BUTTON_Y, A }, 1280, {}, settings_with_servers);
 	servers.clear();
 	shelf = make_shelf({});
 	downloads.clear();
@@ -774,6 +782,40 @@ int main(int argc, char **argv)
 		CHECK(some.update(A).remove_download == downloads[1].game.id);
 		(void)some.update(BUTTON_B);
 		CHECK(!some.b_closes());
+	}
+
+	// With private data hidden, the screens are the same whoever it is, and aren't otherwise.
+	{
+		const auto draw = [&](bool hide, bool other, std::initializer_list<uint16_t> buttons) {
+			const std::string url = other ? "http://10.1.2.3:8361/" : "http://192.168.0.5:8360/";
+			const auto index = std::make_shared<ServerIndex>(ServerIndex{ other ? "Ana's" : "Shelf", { { .id = "z", .name = "Zebra", .system = "Xbox 360", .bytes = 1000, .files = "x.json" } } });
+			Interface some({}, languages(), "en", { .ftp = true, .hide_private = hide, .covers = { url + "Covers/" }, .servers = { url } });
+			some.set_library({});
+			some.set_servers({ { url, GameServer::Ready, index } }, make_shelf({ { index, url } }));
+			Status mine = status;
+			mine.profile = other ? "Ana" : "Player 1";
+			mine.ftp_address = other ? "10.1.2.4" : "192.168.0.10";
+			mine.ftp_password = other ? "87654321" : "12345678";
+			for (const uint16_t button : buttons)
+				(void)some.update(button);
+			Picture picture{ 1280, 720 };
+			for (int i = 0; i < 40; i++)
+				frame(some, mine, picture, 0.1f, i == 39);
+			return picture.rgb;
+		};
+		const std::initializer_list<uint16_t> SCREENS[] = {
+			{ BUTTON_BACK }, // the menu, with the profile
+			{ LB, LB, DOWN, DOWN, DOWN, A }, // General
+			{ LB, LB, DOWN, DOWN, DOWN, A, BUTTON_UP, A }, // the servers
+			{ LB, LB, DOWN, DOWN, DOWN, A, BUTTON_UP, A, A }, // one of them
+			{ LB, LB, DOWN, DOWN, DOWN, A, BUTTON_UP, BUTTON_UP, A }, // the covers
+			{ LB, LB, DOWN, DOWN, DOWN, DOWN, A }, // FTP
+			{ RB, A }, // a server's game
+		};
+		for (const auto &screen : SCREENS) {
+			CHECK(draw(true, false, screen) == draw(true, true, screen));
+			CHECK(draw(false, false, screen) != draw(false, true, screen));
+		}
 	}
 
 	// With a download on its way nothing opens, but it offers to pause them all.

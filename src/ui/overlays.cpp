@@ -265,14 +265,14 @@ void Interface::draw_sheet(Canvas &canvas, const Status &status, float seconds)
 	float y = 102;
 	if (sheet_.shows_status) {
 		constexpr float RADIUS = 36, MIDDLE = 74;
-		const bool someone = !status.profile.empty();
-		canvas.circle(x + RADIUS, MIDDLE, RADIUS, someone && !status.avatar ? theme_.accent : raised());
-		if (status.avatar)
+		const bool someone = !status.profile.empty(), seen = someone && !settings_.hide_private;
+		canvas.circle(x + RADIUS, MIDDLE, RADIUS, someone && !(seen && status.avatar) ? theme_.accent : raised());
+		if (seen && status.avatar)
 			canvas.image({ x, MIDDLE - RADIUS, 2 * RADIUS, 2 * RADIUS }, *status.avatar, RADIUS);
 		else
-			canvas.text(Font::DisplayExtraBold, 34, x + RADIUS, MIDDLE, someone ? text_color_on(theme_.accent) : DIM, someone ? first_letter(status.profile) : "?", Align::Center);
+			canvas.text(Font::DisplayExtraBold, 34, x + RADIUS, MIDDLE, someone ? text_color_on(theme_.accent) : DIM, seen ? first_letter(status.profile) : "?", Align::Center);
 		const float name = x + 2 * RADIUS + 16;
-		canvas.text(Font::DisplayExtraBold, 26, name, MIDDLE - 12, INK, someone ? status.profile : texts_.get("menu_no_profile"), Align::Left, x + width - name);
+		canvas.text(Font::DisplayExtraBold, 26, name, MIDDLE - 12, INK, someone ? veiled(status.profile) : texts_.get("menu_no_profile"), Align::Left, x + width - name);
 		canvas.text(Font::Text, 17, name, MIDDLE + 16, DIM, texts_.get(someone ? "menu_profile_active" : "menu_profile_choose"), Align::Left, x + width - name);
 		y = 140;
 	} else {
@@ -378,7 +378,19 @@ void Interface::draw_name(Canvas &canvas) const
 	const float middle = field.y + field.h / 2;
 	canvas.fill(field, theme_.surface, 1, radius());
 	// Its end, where it's being typed, if all of it doesn't fit.
-	const std::string &text = name_->text;
+	std::string text = name_->text;
+	// As a phone does with a password: only what was typed last.
+	if (name_->address && settings_.hide_private) {
+		size_t last = text.size();
+		while (last && (static_cast<unsigned char>(text[--last]) & 0xC0) == 0x80)
+			;
+		std::string dots;
+		for (size_t i = 0; i < last; i++) {
+			if ((static_cast<unsigned char>(text[i]) & 0xC0) != 0x80)
+				dots += "•";
+		}
+		text = dots + text.substr(last);
+	}
 	size_t from = 0;
 	for (size_t step = 128; step; step /= 2) {
 		const size_t next = from + step - 1;

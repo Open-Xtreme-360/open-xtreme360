@@ -85,7 +85,7 @@ Fotos de um console de verdade, com jogos livres. O que é de terceiros, ou priv
 | **Controles** | Testar cada botão; trocar os botões dos que o plugin comanda |
 | **Aparência** | Destaque, cantos, sombra, transição e velocidade, fundo, ou qualquer cor sua |
 | **Idioma** | English, Português (Brasil) |
-| **Geral** | Procurar atualizações, atualizar sozinho, data e hora pela internet, fuso horário, endereços das capas, servidores de jogos |
+| **Geral** | Procurar atualizações, atualizar sozinho, data e hora pela internet, ocultar dados pessoais para gravar a tela, fuso horário, endereços das capas, servidores de jogos |
 | **Rede e FTP** | FTP e a senha dele, assistentes de IA. Os dois vêm desligados |
 | **Sistema** | Temperaturas, memória e espaço; atualizações; verificação da memória interna |
 

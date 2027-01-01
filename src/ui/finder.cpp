@@ -43,6 +43,7 @@ void Interface::build_index()
 		{ "option_update_check", "atualizacao atualizar update version", General },
 		{ "option_auto_update", "atualizacao atualizar automatico update automatic", General },
 		{ "option_set_clock", "relogio data hora fuso clock date", General },
+		{ "option_hide_private", "privacidade gravar video tutorial endereco senha ip privacy record streamer address password", General },
 		{ "option_time_zone", "relogio data hora clock", General },
 		{ "option_covers", "capa imagem servidor endereco cover art image server address", General },
 		{ "option_servers", "jogos downloads baixar endereco games address", General },

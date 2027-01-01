@@ -86,7 +86,7 @@ Pictures of a real console, with free games. What belongs to others, or is priva
 | **Controllers** | Test every button; change the buttons of those the plugin drives |
 | **Look** | Accent, corners, shadow, transition and its speed, background, or any color of yours |
 | **Language** | English, Português (Brasil) |
-| **General** | Look for updates, update by itself, date and time from the internet, time zone, covers addresses, game servers |
+| **General** | Look for updates, update by itself, date and time from the internet, hide private data to record the screen, time zone, covers addresses, game servers |
 | **Network and FTP** | FTP and its password, AI assistants. Both off at first |
 | **System** | Temperatures, memory and space; updates; a check of the internal memory |
 

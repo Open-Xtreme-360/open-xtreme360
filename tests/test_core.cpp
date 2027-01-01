@@ -589,7 +589,7 @@ static void test_settings()
 	settings.files_by_folder = settings.files_by_name = settings.system_partitions = settings.ftp = true;
 	settings.check_updates = settings.set_clock = false;
 	settings.assistants = true;
-	settings.auto_update = settings.by_platform = true;
+	settings.auto_update = settings.by_platform = settings.hide_private = true;
 	settings.time_zone = -180;
 	settings.plugins_on = { "browser", "emulators" };
 	settings.language = "pt-BR";
@@ -1929,7 +1929,7 @@ static std::map<std::string, std::string> kept_samples()
 	settings.games_shown = GamesShown::Here;
 	settings.sort = settings.apps_sort = SortOrder::PlayTime;
 	settings.reversed = settings.favorites_first = settings.by_platform = settings.apps_list = settings.files_by_folder = true;
-	settings.files_by_name = settings.system_partitions = settings.ftp = settings.auto_update = settings.assistants = true;
+	settings.files_by_name = settings.system_partitions = settings.ftp = settings.auto_update = settings.assistants = settings.hide_private = true;
 	settings.show_names = settings.check_updates = settings.set_clock = false;
 	settings.home_side = HomeSide::MostPlayed;
 	settings.language = "pt-BR";
