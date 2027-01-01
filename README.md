@@ -128,6 +128,14 @@ Does it work on yours? [Tell us](https://github.com/Open-Xtreme-360/open-xtreme3
 Commits are in English, as [Conventional Commits](https://www.conventionalcommits.org). Nothing from Microsoft's
 development kit (XDK) is used or accepted.
 
+## Support
+
+Xtreme360 is free, and stays so. If it's useful to you, you can support it. In the launcher, **Settings > Credits and support** has
+the codes for your phone.
+
+- **Bitcoin:** `BC1QP8ZTY39CFJZ2S42H2WKZ5LS2JX3ARF4KT4VUFN`
+- **Pix** (Brazil), key: `dfc107e6-b3ef-4144-b8f7-2bee7e774e0e`
+
 ## License
 
 GPL-3.0, with [third-party components](THIRD_PARTY_NOTICES.md). Not affiliated with Microsoft; Xbox is its trademark.
