@@ -24,6 +24,10 @@
 #include "xsdk/present.h"
 #include "xsdk/thread.h"
 
+#ifdef XTREME360_DEV
+#include "platform/xbox/memory_map.h"
+#endif
+
 namespace x360 {
 namespace {
 
@@ -372,6 +376,9 @@ bool Launcher::run()
 	volatile uint32_t *const clocks = xsdk_gpu_alloc(CLOCKED * WORDS * sizeof(uint32_t));
 	if (!clocks)
 		return false;
+#ifdef XTREME360_DEV
+	log("memory: screen open: " + describe_memory());
+#endif
 	sign_in_last();
 	start_resident();
 	uint32_t frame = 0;

@@ -1,0 +1,22 @@
+diff --git a/src/gpu.c b/src/gpu.c
+index 6aa272b..007ddae 100644
+--- a/src/gpu.c
++++ b/src/gpu.c
+@@ -29,7 +29,7 @@ enum {
+ 	FILLER_DWORDS = 2,
+ 	// Commands go into a stream, which the ring runs a segment at a time, as libxenon does
+ 	// (libxenon:drivers/xenos/xe.c:21-23, 108-147).
+-	STREAM_BYTES = 0x400000,
++	STREAM_BYTES = 0x40000,
+ 	STREAM_DWORDS = STREAM_BYTES / 4,
+ 	// A kick costs the CPU 1.1 to 1.3 us, about four cubes' draws, so segments grow to a few hundred draws: at
+ 	// libxenon's 1,024 dwords the kicks cost a quarter of what writing the segment's draws did. The first after a fence
+@@ -37,7 +37,7 @@ enum {
+ 	SEGMENT_FIRST_DWORDS = 1024,
+ 	SEGMENT_DWORDS = 8192,
+ 	// The stream is reused a block at a time, once the GPU is past a fence written after the block.
+-	STREAM_BLOCKS = 64,
++	STREAM_BLOCKS = 4,
+ 	BLOCK_DWORDS = STREAM_DWORDS / STREAM_BLOCKS,
+ 	FENCE_DWORDS = 4,
+ 	// A segment's packets in the ring: the vertex cache dropped over it, then the indirect buffer.

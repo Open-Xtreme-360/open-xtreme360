@@ -6,17 +6,28 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_C_STANDARD 17)
 set(warnings -Wall -Wextra -Werror)
+# On the console the whole program stays in memory, so it's built small, without what nothing calls. What runs for each
+# frame, or over whole files, is built fast.
+set(fast)
+if(XSDK)
+	set(CMAKE_C_FLAGS_RELEASE "-Os -DNDEBUG")
+	set(CMAKE_CXX_FLAGS_RELEASE "-Os -DNDEBUG")
+	add_compile_options(-ffunction-sections -fdata-sections)
+	set(fast -O2)
+endif()
 
 add_library(cjson STATIC third_party/cjson/cJSON.c)
 target_include_directories(cjson SYSTEM PUBLIC third_party/cjson)
 
 add_library(stb STATIC third_party/stb/stb_image.c)
 target_include_directories(stb SYSTEM PUBLIC third_party/stb)
+target_compile_options(stb PRIVATE ${fast})
 target_compile_definitions(stb PUBLIC STBI_ONLY_PNG STBI_ONLY_JPEG STBI_NO_STDIO STBI_NO_HDR STBI_NO_LINEAR STBI_NO_THREAD_LOCALS)
 
 set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
 set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
 add_subdirectory(third_party/mbedtls-xenon mbedtls EXCLUDE_FROM_ALL)
+target_compile_options(mbedcrypto PRIVATE ${fast})
 
 add_library(core STATIC src/core/clock.cpp src/core/cover.cpp src/core/file.cpp src/core/files.cpp src/core/game_server.cpp src/core/language.cpp src/core/library.cpp src/core/library_worker.cpp
 	src/core/navigation.cpp src/core/package.cpp src/core/picture.cpp src/core/playtime.cpp src/core/plugin.cpp src/core/saved_library.cpp src/core/search.cpp src/core/settings.cpp src/core/storage_check.cpp
@@ -27,11 +38,14 @@ target_include_directories(core PUBLIC src)
 find_package(Threads REQUIRED)
 target_link_libraries(core PRIVATE cjson stb mbedcrypto PUBLIC Threads::Threads)
 target_compile_options(core PRIVATE ${warnings})
+set_source_files_properties(src/core/cover.cpp src/core/picture.cpp src/ui/canvas.cpp PROPERTIES COMPILE_OPTIONS "${fast}")
 
 set(IMGUI third_party/imgui-xenon)
 add_library(imgui STATIC ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/imgui_tables.cpp ${IMGUI}/imgui_widgets.cpp)
 target_include_directories(imgui SYSTEM PUBLIC ${IMGUI})
-target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS IMGUI_DISABLE_DEMO_WINDOWS)
+target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS IMGUI_DISABLE_DEMO_WINDOWS
+	IMGUI_DISABLE_DEBUG_TOOLS IMGUI_DISABLE_DEFAULT_FONT)
+target_compile_options(imgui PRIVATE ${fast})
 
 file(GLOB assets CONFIGURE_DEPENDS assets/fonts/*.ttf lang/*.json keys/*.pem)
 set_source_files_properties(src/ui/assets.S PROPERTIES OBJECT_DEPENDS "${assets}"
@@ -63,8 +77,14 @@ if(XSDK)
 		src/platform/xbox/avatar_shim.c)
 	target_link_libraries(xtreme360 PRIVATE ui xsdk_avatar CURL::libcurl mbedtls m)
 	target_compile_options(xtreme360 PRIVATE ${warnings})
+	target_link_options(xtreme360 PRIVATE -Wl,--gc-sections)
 	target_compile_definitions(xtreme360 PRIVATE XTREME360_VERSION="${PROJECT_VERSION} beta" $<$<BOOL:${XTREME360_DEV}>:XTREME360_DEV>)
-	xsdk_add_xex(xtreme360 TITLE_ID 0x58333630 NAME "Xtreme360" VERSION ${PROJECT_VERSION}.0)
+	if(XTREME360_DEV)
+		target_sources(xtreme360 PRIVATE src/platform/xbox/memory_map.cpp)
+		target_link_options(xtreme360 PRIVATE -Wl,--wrap=xsdk_gpu_alloc,--wrap=xsdk_gpu_free,--wrap=xsdk_thread_create)
+	endif()
+	# The deepest any thread has gone is 25 KB (SITE MEMORY, in a test build). There are 8 of them or more.
+	xsdk_add_xex(xtreme360 TITLE_ID 0x58333630 NAME "Xtreme360" VERSION ${PROJECT_VERSION}.0 STACK_SIZE 0x20000)
 
 	add_executable(test_game tests/console/game.cpp)
 	target_link_libraries(test_game PRIVATE imgui)

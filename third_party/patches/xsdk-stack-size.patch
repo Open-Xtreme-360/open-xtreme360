@@ -1,0 +1,24 @@
+diff --git a/cmake/xsdk.cmake b/cmake/xsdk.cmake
+index 12fe2ce..0a5cf80 100644
+--- a/cmake/xsdk.cmake
++++ b/cmake/xsdk.cmake
+@@ -74,7 +74,7 @@ endfunction()
+ # xsdk_add_xex(target [TITLE_ID 0x5853444B] [NAME "the name the dashboard shows"] [VERSION 1.2.300.4]). A title ID of
+ # its own keeps its saves apart from other titles'.
+ function(xsdk_add_xex target)
+-	cmake_parse_arguments(PARSE_ARGV 1 XEX "" "TITLE_ID;NAME;VERSION" "")
++	cmake_parse_arguments(PARSE_ARGV 1 XEX "" "TITLE_ID;NAME;VERSION;STACK_SIZE" "")
+ 	set(options)
+ 	if(DEFINED XEX_TITLE_ID)
+ 		list(APPEND options --title-id "${XEX_TITLE_ID}")
+@@ -85,6 +85,10 @@ function(xsdk_add_xex target)
+ 	if(DEFINED XEX_VERSION)
+ 		list(APPEND options --version "${XEX_VERSION}")
+ 	endif()
++	# The first thread's, and that of every thread started with none of its own; 1 MB unless it's given.
++	if(DEFINED XEX_STACK_SIZE)
++		list(APPEND options --stack-size "${XEX_STACK_SIZE}")
++	endif()
+ 	# The link rule names these outside CMake's view, so a rebuilt SDK would otherwise leave the title linked to the old.
+ 	set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS
+ 		"${XSDK_ROOT}/build/libxsdk.a" "${XSDK_ROOT}/src/xsdk.ld")

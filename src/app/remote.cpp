@@ -13,6 +13,9 @@
 #include "xsdk/gpu.h"
 #include "xsdk/net.h"
 #include "xsdk/present.h"
+#ifdef XTREME360_DEV
+#include "platform/xbox/memory_map.h"
+#endif
 #include "xsdk/thread.h"
 
 namespace x360 {
@@ -58,6 +61,8 @@ void Launcher::start_ftp()
 #ifdef XTREME360_DEV
 		else if (command == "SHOT")
 			remote.shot = true;
+		else if (command == "MEMORY")
+			return list_memory();
 		else if (command.starts_with("PRESS ")) {
 			// Buttons in hexadecimal, one press after the other, to go through the screens from a computer.
 			std::vector<uint16_t> presses;

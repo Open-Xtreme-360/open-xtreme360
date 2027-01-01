@@ -7,6 +7,10 @@
 #include "platform/xbox/console.h"
 #include "xsdk/present.h"
 
+#ifdef XTREME360_DEV
+#include "platform/xbox/memory_map.h"
+#endif
+
 namespace x360 {
 namespace {
 
@@ -39,7 +43,7 @@ std::string FrameTimes::add(float cpu_ms, float gpu_ms)
 	reports = count;
 	missed = shown.missed;
 #ifdef XTREME360_DEV
-	return text;
+	return std::string(text) + "; " + describe_memory();
 #else
 	return count <= 3 || late ? text : "";
 #endif
