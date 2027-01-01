@@ -65,6 +65,11 @@ void Launcher::start_ftp()
 			remote.shot = true;
 		else if (command == "MEMORY")
 			return list_memory();
+		else if (command.starts_with("POKE ")) {
+			char *end = nullptr;
+			const unsigned long address = strtoul(command.data() + 5, &end, 16);
+			*reinterpret_cast<volatile uint32_t *>(address) = strtoul(end, nullptr, 16);
+		}
 		else if (command.starts_with("PEEK ")) {
 			// An address and a number of 32-bit words, both in hexadecimal: what's there, to look into a plug-in that's stuck.
 			char *end = nullptr;

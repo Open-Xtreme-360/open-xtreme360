@@ -143,7 +143,7 @@ bool stop_resident_plugin(const std::string &device_path)
 	return false;
 }
 
-bool mount_network(const x360::NetworkPlace &place, uint32_t address, const std::string &list)
+bool mount_network(const x360::NetworkPlace &place, uint32_t address, const std::string &list, const std::string &kept_folder, uint32_t kept_most)
 {
 	const std::string folder = own_folder();
 	const auto find = [] { return reinterpret_cast<XtremenetLink *>(find_plugin(NETWORK_MODULE)); };
@@ -164,6 +164,8 @@ bool mount_network(const x360::NetworkPlace &place, uint32_t address, const std:
 	snprintf(link->headers, sizeof link->headers, "%s", place.headers.c_str());
 	snprintf(link->list_file, sizeof link->list_file, "%s\\network.list", folder.c_str());
 	snprintf(link->log_file, sizeof link->log_file, "%s\\network.log", folder.c_str());
+	snprintf(link->kept_folder, sizeof link->kept_folder, "%s", kept_most ? kept_folder.c_str() : "");
+	link->kept_most = kept_most;
 	(void)remove("game:/network.log");
 	std::atomic_thread_fence(std::memory_order_seq_cst);
 	const uint32_t asked = link->answered + 1;
@@ -178,6 +180,7 @@ void release_network()
 	auto *const link = reinterpret_cast<XtremenetLink *>(find_plugin(NETWORK_MODULE));
 	if (!link || link->result != XTREMENET_MOUNTED)
 		return;
+	xsdk_log_write("network: %u pieces on the drive, %u read from there", static_cast<unsigned>(link->kept), static_cast<unsigned>(link->drive_reads));
 	xsdk_log_write("network: %u reads of %u MB, %u from memory; %u fetches of %u MB in %u ms; longest %u ms, %u slow, %u failed",
 		static_cast<unsigned>(link->reads), static_cast<unsigned>(link->read_kb >> 10), static_cast<unsigned>(link->quick_reads), static_cast<unsigned>(link->fetches),
 		static_cast<unsigned>(link->fetched_kb >> 10), static_cast<unsigned>(link->fetch_ms), static_cast<unsigned>(link->longest_ms),

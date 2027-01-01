@@ -43,19 +43,23 @@ typedef struct {
 	char headers[XTREMENET_HEADERS_BYTES]; // those of every request, each with its line's end
 	char list_file[XTREMENET_PATH_BYTES];  // device paths
 	char log_file[XTREMENET_PATH_BYTES];
+	char kept_folder[XTREMENET_PATH_BYTES]; // where what comes of this game stays, or empty to keep nothing
+	uint32_t kept_most;                     // blocks
 	volatile uint32_t asked;    // the launcher's: one more to mount what's above
 	volatile uint32_t release;  // the launcher's: the game ended, so the memory can go
 	volatile uint32_t answered; // the plug-in's: the number it answered
 	volatile uint32_t result;
 	// How it's going, since it was mounted.
-	volatile uint32_t cache_kb, reads, read_kb, quick_reads, fetches, fetched_kb, fetch_ms, longest_ms, slow_reads, connections, failed_reads;
+	volatile uint32_t cache_kb, reads, read_kb, quick_reads, fetches, fetched_kb, fetch_ms, longest_ms, slow_reads, connections, failed_reads, drive_reads;
+	volatile uint32_t kept; // blocks on the hard drive, of those in the list
 } XtremenetLink;
 
 // The list: this, the entries and then their names. Everything's in the order of the processor that reads it. The first
 // entry is the root, and what's in a folder is together and in order, without regard to capitals.
+#define XTREMENET_BLOCK 65536u
 #define XTREMENET_LIST_MAGIC 0x584E4554u // "XNET"
 typedef struct {
-	uint32_t magic, count, names_bytes, unused;
+	uint32_t magic, count, names_bytes, blocks; // of 64 KB, in all files
 } XtremenetList;
 
 typedef struct {
@@ -63,7 +67,7 @@ typedef struct {
 	uint32_t name;       // where it starts among the names
 	uint32_t name_bytes;
 	uint32_t parent;
-	uint32_t first;      // a folder's first entry
+	uint32_t first;      // a folder's first entry, or how many blocks the files before this one have
 	uint32_t count;      // and how many it has
 	uint32_t folder;     // whether it's one
 } XtremenetEntry;

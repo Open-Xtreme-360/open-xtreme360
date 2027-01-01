@@ -30,7 +30,7 @@ add_subdirectory(third_party/mbedtls-xenon mbedtls EXCLUDE_FROM_ALL)
 target_compile_options(mbedcrypto PRIVATE ${fast})
 
 add_library(core STATIC src/core/aurora_art.cpp src/core/clock.cpp src/core/cover.cpp src/core/cover_address.cpp src/core/file.cpp src/core/files.cpp src/core/game_server.cpp src/core/kept_file.cpp src/core/language.cpp src/core/library.cpp src/core/library_worker.cpp
-	src/core/navigation.cpp src/core/network_list.cpp src/core/package.cpp src/core/picture.cpp src/core/playtime.cpp src/core/plugin.cpp src/core/ready_picture.cpp src/core/saved_library.cpp src/core/search.cpp src/core/settings.cpp src/core/shelf.cpp src/core/storage_check.cpp
+	src/core/navigation.cpp src/core/network_kept.cpp src/core/network_list.cpp src/core/package.cpp src/core/picture.cpp src/core/playtime.cpp src/core/plugin.cpp src/core/ready_picture.cpp src/core/saved_library.cpp src/core/search.cpp src/core/settings.cpp src/core/shelf.cpp src/core/storage_check.cpp
 	src/core/text.cpp src/core/theme.cpp src/pad/mapping.cpp src/pad/models.cpp
 	src/core/speed_history.cpp src/core/xbe.cpp src/core/xex.cpp src/services/downloads.cpp src/services/ftp.cpp src/services/ftp_session.cpp src/services/game_servers.cpp src/services/internet_clock.cpp src/services/updater.cpp
 	src/services/plugin_store.cpp)
@@ -100,7 +100,7 @@ if(XSDK)
 	target_compile_options(xtremepad PRIVATE ${warnings})
 	xsdk_add_plugin(xtremepad BASE 0x91440000)
 	# What plays games from a server, after the controllers plug-in's.
-	add_library(xtremenet OBJECT plugin/network.c plugin/network_reader.c)
+	add_library(xtremenet OBJECT plugin/network.c plugin/network_cache.c plugin/network_reader.c)
 	target_include_directories(xtremenet PRIVATE src third_party/xsdk/plugins/exfat)
 	target_compile_options(xtremenet PRIVATE ${warnings} -O2)
 	xsdk_add_plugin(xtremenet BASE 0x91500000)
@@ -131,7 +131,7 @@ else()
 	target_link_options(ftp_host PRIVATE -fsanitize=address,undefined)
 	find_package(Python3 REQUIRED COMPONENTS Interpreter)
 	add_test(NAME make_god COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_make_god.py")
-	add_executable(test_network tests/test_network.cpp plugin/network_reader.c)
+	add_executable(test_network tests/test_network.cpp plugin/network_cache.c plugin/network_reader.c)
 	target_link_libraries(test_network PRIVATE core)
 	target_compile_options(test_network PRIVATE ${warnings} -fsanitize=address,undefined)
 	target_link_options(test_network PRIVATE -fsanitize=address,undefined)

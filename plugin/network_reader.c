@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "network_cache.h"
 #include "network_reader.h"
 
 enum {
@@ -15,6 +16,8 @@ enum {
 	GIVE_UP_MS = 60000, // a game takes a failed read for a dirty disc, so a router that restarts is waited for
 	PAUSE_MS = 250,
 	SLOW_MS = 200,
+	FILL_BLOCKS = 2,
+	QUIET_MS = 500, // without a read, after which the rest of the game is brought
 };
 
 enum { EMPTY, COMING, HERE };
@@ -24,6 +27,7 @@ typedef struct {
 	uint32_t block;
 	uint32_t used;
 	uint32_t state;
+	bool fresh, held; // from the network and not on the drive yet; being written there
 } Slot;
 
 typedef struct {
@@ -48,6 +52,8 @@ static Slot slots[SLOTS_MAX];
 static Stream streams[STREAMS];
 static Worker workers[NETWORK_WORKERS] = { { .connection = -1 }, { .connection = -1 }, { .connection = -1 } };
 static volatile bool stopping;
+static uint32_t read_at;        // when the game last read
+static uint32_t fill_file, fill_block; // what's brought next while it's quiet
 
 static void copy(void *to, const void *from, uint32_t bytes) { __builtin_memcpy(to, from, bytes); }
 
@@ -73,7 +79,8 @@ bool list_good(const void *list, uint32_t bytes)
 	for (uint32_t i = 0; i < head->count; i++) {
 		const XtremenetEntry *const e = &entries[i];
 		if (e->name > head->names_bytes || e->name_bytes > head->names_bytes - e->name || e->parent >= head->count || (i && e->parent >= i)
-			|| (e->folder && (e->first > head->count || e->count > head->count - e->first)))
+			|| (e->folder ? e->first > head->count || e->count > head->count - e->first
+						  : e->first > head->blocks || (e->bytes + NETWORK_BLOCK - 1) / NETWORK_BLOCK > head->blocks - e->first))
 			return false;
 	}
 	return entries[0].folder != 0;
@@ -357,6 +364,7 @@ static uint32_t bring(Worker *w, const XtremenetEntry *entry, uint64_t offset, u
 		if (!buffer && (done % NETWORK_BLOCK == 0 || done == bytes)) {
 			os_lock();
 			into[block]->state = HERE;
+			into[block]->fresh = !cache_full();
 			os_unlock();
 			os_changed();
 		}
@@ -392,7 +400,9 @@ static Slot *take_slot(const XtremenetEntry *entry, uint32_t block)
 			oldest = &slots[i];
 			break;
 		}
-		if (slots[i].state == HERE && (!oldest || (int32_t)(slots[i].used - oldest->used) < 0))
+		// What's still to be written only if there's nothing else.
+		if (slots[i].state == HERE && !slots[i].held
+			&& (!oldest || (slots[i].fresh == oldest->fresh ? (int32_t)(slots[i].used - oldest->used) < 0 : oldest->fresh)))
 			oldest = &slots[i];
 	}
 	if (oldest)
@@ -402,11 +412,12 @@ static Slot *take_slot(const XtremenetEntry *entry, uint32_t block)
 
 static uint32_t blocks_of(const XtremenetEntry *entry) { return (uint32_t)((entry->bytes + NETWORK_BLOCK - 1) / NETWORK_BLOCK); }
 
-// Takes slots for up to count blocks in a row that aren't there, from one on.
+// Takes slots for up to count blocks in a row that aren't there, from one on: all of them on the drive, or none.
 static uint32_t take_row(const XtremenetEntry *entry, uint32_t block, uint32_t count, Slot **into)
 {
 	uint32_t taken = 0;
-	while (taken < count && block + taken < blocks_of(entry) && !find_slot(entry, block + taken) && (into[taken] = take_slot(entry, block + taken)) != NULL)
+	const bool kept = cache_has(entry->first + block);
+	while (taken < count && block + taken < blocks_of(entry) && cache_has(entry->first + block + taken) == kept && !find_slot(entry, block + taken) && (into[taken] = take_slot(entry, block + taken)) != NULL)
 		taken++;
 	return taken;
 }
@@ -428,10 +439,30 @@ static void settle(Slot *const *into, uint32_t count)
 	os_changed();
 }
 
+// Fills the slots that were taken, from the drive if they're there and it's good. How many bytes came.
+static uint32_t fill(int worker, const XtremenetEntry *entry, uint32_t block, uint32_t count, Slot *const *into)
+{
+	uint32_t done = 0;
+	while (done < count && cache_read(entry->first + block + done, pool + (uint32_t)(into[done] - slots) * NETWORK_BLOCK)) {
+		os_lock();
+		into[done]->state = HERE;
+		link->drive_reads++;
+		os_unlock();
+		os_changed();
+		done++;
+	}
+	uint32_t bytes = row_bytes(entry, block, done);
+	if (done < count)
+		bytes += bring(&workers[worker], entry, (uint64_t)(block + done) * NETWORK_BLOCK, row_bytes(entry, block + done, count - done), NULL, into + done);
+	settle(into, count);
+	return bytes;
+}
+
 // Whether the game reads this file in order, which it's told of with each read.
 static uint32_t follow(const XtremenetEntry *entry, uint64_t offset, uint32_t bytes)
 {
 	const uint32_t now = os_milliseconds();
+	read_at = now;
 	Stream *at = NULL, *oldest = &streams[0];
 	for (int i = 0; i < STREAMS; i++) {
 		Stream *const s = &streams[i];
@@ -464,6 +495,8 @@ void reader_start(XtremenetLink *to, const void *list, uint8_t *memory, uint32_t
 		streams[i] = (Stream){ 0 };
 	for (uint32_t i = 0; i < NETWORK_WORKERS; i++)
 		workers[i].brought_kb = workers[i].busy_ms = 0;
+	read_at = os_milliseconds();
+	fill_file = fill_block = 0;
 	stopping = false;
 }
 
@@ -545,12 +578,17 @@ bool reader_read(int worker, const XtremenetEntry *entry, uint64_t offset, uint8
 		alone = smaller(alone, bytes - done);
 		Slot *into[SPAN_BLOCKS];
 		const uint32_t span = times > 1 ? SPAN_BLOCKS : 1;
-		const uint32_t count = alone >= NETWORK_BLOCK ? 0 : take_row(entry, block, span, into);
+		// Through the slots if it's on the drive or will be.
+		const bool slotted = alone < NETWORK_BLOCK || !cache_full() || cache_has(entry->first + block);
+		const uint32_t count = slotted ? take_row(entry, block, alone > NETWORK_BLOCK ? SPAN_BLOCKS : span, into) : 0;
+		if (!cache_has(entry->first + block)) {
+			fill_file = (uint32_t)(entry - list_entries(files));
+			fill_block = block;
+		}
 		os_unlock();
 		uint32_t came;
 		if (count) {
-			came = bring(&workers[worker], entry, (uint64_t)block * NETWORK_BLOCK, row_bytes(entry, block, count), NULL, into);
-			settle(into, count);
+			came = fill(worker, entry, block, count, into);
 		} else {
 			came = bring(&workers[worker], entry, at, alone, buffer + done, NULL);
 			done += came;
@@ -602,7 +640,58 @@ bool reader_ahead(int worker)
 	os_unlock();
 	if (!count)
 		return false;
-	const uint32_t came = bring(&workers[worker], entry, (uint64_t)block * NETWORK_BLOCK, row_bytes(entry, block, count), NULL, into);
-	settle(into, count);
-	return came != 0;
+	return fill(worker, entry, block, count, into) != 0;
+}
+
+bool reader_fill(int worker)
+{
+	Slot *into[FILL_BLOCKS];
+	uint32_t count = 0, waiting = 0;
+	const XtremenetEntry *entry = NULL;
+	os_lock();
+	for (uint32_t i = 0; i < slot_count; i++)
+		waiting += slots[i].state == COMING || (slots[i].state == HERE && slots[i].fresh);
+	if (!stopping && !cache_full() && os_milliseconds() - read_at > QUIET_MS && waiting < slot_count / 4) {
+		const uint32_t entries = ((const XtremenetList *)files)->count;
+		// From what was read last on, around all files. A little of the look each time, as the lock is held.
+		for (uint32_t steps = 0; steps < 2048 && !count; steps++) {
+			entry = &list_entries(files)[fill_file];
+			if (entry->folder || fill_block >= blocks_of(entry)) {
+				fill_file = (fill_file + 1) % entries;
+				fill_block = 0;
+			} else if (cache_has(entry->first + fill_block) || find_slot(entry, fill_block)) {
+				fill_block++;
+			} else {
+				count = take_row(entry, fill_block, FILL_BLOCKS, into);
+				if (!count)
+					break;
+			}
+		}
+	}
+	const uint32_t block = fill_block;
+	os_unlock();
+	if (!count)
+		return false;
+	return fill(worker, entry, block, count, into) != 0;
+}
+
+bool reader_save(void)
+{
+	Slot *slot = NULL;
+	os_lock();
+	for (uint32_t i = 0; i < slot_count; i++) {
+		if (slots[i].state == HERE && slots[i].fresh && (!slot || (int32_t)(slots[i].used - slot->used) < 0))
+			slot = &slots[i];
+	}
+	if (slot)
+		slot->held = true;
+	os_unlock();
+	if (!slot)
+		return false;
+	(void)cache_write(slot->entry->first + slot->block, pool + (uint32_t)(slot - slots) * NETWORK_BLOCK, row_bytes(slot->entry, slot->block, 1));
+	os_lock();
+	slot->fresh = slot->held = false;
+	link->kept = cache_count();
+	os_unlock();
+	return true;
 }

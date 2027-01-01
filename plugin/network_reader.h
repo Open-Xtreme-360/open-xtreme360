@@ -35,6 +35,10 @@ bool reader_try(const XtremenetEntry *entry, uint64_t offset, uint8_t *buffer, u
 bool reader_read(int worker, const XtremenetEntry *entry, uint64_t offset, uint8_t *buffer, uint32_t bytes, bool (*given_up)(void *), void *context);
 // Brings a little of what the game will want next. False if there's nothing to bring.
 bool reader_ahead(int worker);
+// Writes a piece that came to the hard drive. By one thread alone. False if there's none to write.
+bool reader_save(void);
+// While the game is quiet, brings what it hasn't asked for yet, so that it's all on the hard drive one day.
+bool reader_fill(int worker);
 void reader_close(int worker); // its connection
 
 // What the system under it gives.

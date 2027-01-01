@@ -5,6 +5,7 @@
 #include <stdarg.h>
 
 #include "kernel_io.h"
+#include "network_cache.h"
 #include "network_reader.h"
 #include "xsdk/plugin.h"
 
@@ -18,6 +19,9 @@ enum {
 	PATTERN_BYTES = 64,
 	SECTOR_BYTES = 512,
 	CLUSTER_SECTORS = 32,
+	DISK_FILES = 12, // the index, and 1 GB in each of the others
+	SAVER = NETWORK_WORKERS,
+	THREADS,
 	PRIORITY = 16, // the most the kernel gives a thread of the system's
 	STACK_BYTES = 64 * 1024,
 	CREATE_SYSTEM_THREAD = 0x2,
@@ -25,6 +29,7 @@ enum {
 	XNCALLER_SYSAPP = 2,
 	WINSOCK_VERSION = 0x0202,
 	WSAEWOULDBLOCK = 10035,
+	FILE_NO_INTERMEDIATE_BUFFERING = 0x8,
 	FILE_ATTRIBUTES = FILE_ATTRIBUTE_READONLY,
 	FS_VOLUME_BYTES = 17,
 	FS_SIZE_BYTES = 24,
@@ -50,16 +55,17 @@ typedef struct {
 } Search;
 
 static RTL_CRITICAL_SECTION lock;
-static KEVENT work[NETWORK_WORKERS], change;
+static KEVENT work[THREADS], change;
 static DEVICE_OBJECT *device;
-static void *list, *pool;
+static void *list, *pool, *kept;
+static HANDLE disk[2][DISK_FILES]; // to read and to write, as one that's shared makes one wait for the other
 static Search searches[SEARCHES];
 static IRP *queue[QUEUE]; // the reads that wait for a worker
 static uint32_t queued_first, queued_count;
 static uint32_t opens;
 static volatile bool mounted, leaving;
 static volatile uint32_t workers_running;
-static volatile bool device_gone, ahead[NETWORK_WORKERS];
+static volatile bool device_gone, ahead[THREADS];
 
 // There's no C library here.
 void *memcpy(void *restrict to, const void *restrict from, size_t bytes)
@@ -143,6 +149,15 @@ uint32_t os_milliseconds(void)
 	return (uint32_t)(time / 10000);
 }
 
+static void print(char *to, uint32_t bytes, const char *format, ...)
+{
+	va_list values;
+	va_start(values, format);
+	(void)_vsnprintf(to, bytes - 1, format, values);
+	va_end(values);
+	to[bytes - 1] = 0;
+}
+
 void os_log(const char *format, ...)
 {
 	char line[256];
@@ -173,7 +188,7 @@ int net_open(uint32_t address, uint32_t port)
 	const int32_t connection = NetDll_socket(XNCALLER_SYSAPP, INTERNET, STREAM, TCP);
 	if (connection == -1)
 		return NET_ERROR;
-	const uint32_t on = 1, room = 255 * 1024;
+	const uint32_t on = 1, room = 128 * 1024;
 	(void)NetDll_setsockopt(XNCALLER_SYSAPP, connection, SOCKET, INSECURE, &on, sizeof on);
 	(void)NetDll_setsockopt(XNCALLER_SYSAPP, connection, SOCKET, PLAIN, &on, sizeof on);
 	(void)NetDll_setsockopt(XNCALLER_SYSAPP, connection, SOCKET, RECEIVE_ROOM, &room, sizeof room);
@@ -617,7 +632,7 @@ static uint32_t worker_main(void *context)
 			os_lock();
 			ahead[number] = mounted;
 			os_unlock();
-			const bool brought = ahead[number] && reader_ahead(number);
+			const bool brought = ahead[number] && (reader_ahead(number) || (number == NETWORK_WORKERS - 1 && reader_fill(number)));
 			ahead[number] = false;
 			if (brought)
 				continue;
@@ -634,14 +649,34 @@ static uint32_t worker_main(void *context)
 	return 0;
 }
 
+// At the priority threads begin with, as no one waits for it.
+static uint32_t saver_main(void *unused)
+{
+	(void)unused;
+	while (!leaving) {
+		os_lock();
+		ahead[SAVER] = mounted;
+		os_unlock();
+		const bool saved = ahead[SAVER] && reader_save();
+		ahead[SAVER] = false;
+		if (!saved)
+			event_wait(&work[SAVER], 100);
+	}
+	os_lock();
+	workers_running--;
+	os_unlock();
+	ExTerminateThread(0);
+	return 0;
+}
+
 static bool start_workers(void)
 {
-	static const uint8_t HARDWARE_THREADS[NETWORK_WORKERS] = { 5, 3, 4 }; // one on the first core never ran
-	while (workers_running < NETWORK_WORKERS) {
+	static const uint8_t HARDWARE_THREADS[THREADS] = { 5, 3, 4, 3 }; // one on the first core never ran
+	while (workers_running < THREADS) {
 		HANDLE thread;
 		uint32_t id;
 		const uint32_t flags = CREATE_SYSTEM_THREAD | (1u << HARDWARE_THREADS[workers_running]) << 24;
-		if (!NT_SUCCESS(ExCreateThread(&thread, STACK_BYTES, &id, NULL, (void *)worker_main, (void *)(uintptr_t)workers_running, flags)))
+		if (!NT_SUCCESS(ExCreateThread(&thread, STACK_BYTES, &id, NULL, workers_running == SAVER ? (void *)saver_main : (void *)worker_main, (void *)(uintptr_t)workers_running, flags)))
 			return false;
 		(void)NtClose(thread);
 		os_lock();
@@ -649,6 +684,62 @@ static bool start_workers(void)
 		os_unlock();
 	}
 	return true;
+}
+
+// What's kept on the hard drive.
+
+static HANDLE disk_file(uint32_t file, bool to_write)
+{
+	if (file >= DISK_FILES)
+		return 0;
+	HANDLE *const handle = &disk[to_write][file];
+	if (*handle)
+		return *handle;
+	char path[XTREMENET_PATH_BYTES + 8];
+	print(path, sizeof path, "%s\\%u", link.kept_folder, (unsigned)file);
+	const ANSI_STRING name = ansi(path);
+	const OBJECT_ATTRIBUTES attributes = { .name = &name };
+	IO_STATUS_BLOCK io_status;
+	HANDLE opened;
+	// The pieces go straight to the drive, past the system's own small cache.
+	if (!NT_SUCCESS(NtCreateFile(&opened, (to_write ? GENERIC_WRITE : GENERIC_READ) | SYNCHRONIZE, &attributes, &io_status, NULL, FILE_ATTRIBUTE_NORMAL,
+			FILE_SHARE_READ | FILE_SHARE_WRITE, to_write ? FILE_OPEN_IF : FILE_OPEN,
+			FILE_SYNCHRONOUS_IO_NONALERT | FILE_NON_DIRECTORY_FILE | (file ? FILE_NO_INTERMEDIATE_BUFFERING : 0))))
+		return 0;
+	os_lock();
+	const bool first = !*handle;
+	if (first)
+		*handle = opened;
+	os_unlock();
+	if (!first)
+		(void)NtClose(opened);
+	return *handle;
+}
+
+bool disk_read(uint32_t file, uint32_t offset, void *to, uint32_t bytes)
+{
+	const HANDLE handle = disk_file(file, false);
+	const uint64_t at = offset;
+	IO_STATUS_BLOCK io_status = { 0 };
+	return handle && NT_SUCCESS(NtReadFile(handle, 0, NULL, NULL, &io_status, to, bytes, &at)) && io_status.information == bytes;
+}
+
+bool disk_write(uint32_t file, uint32_t offset, const void *from, uint32_t bytes)
+{
+	const HANDLE handle = disk_file(file, true);
+	const uint64_t at = offset;
+	IO_STATUS_BLOCK io_status = { 0 };
+	return handle && NT_SUCCESS(NtWriteFile(handle, 0, NULL, NULL, &io_status, from, bytes, &at)) && io_status.information == bytes;
+}
+
+static void close_disk(void)
+{
+	for (int i = 0; i < 2 * DISK_FILES; i++) {
+		HANDLE *const handle = &disk[i / DISK_FILES][i % DISK_FILES];
+		if (*handle)
+			(void)NtClose(*handle);
+		*handle = 0;
+	}
 }
 
 // What the launcher asks.
@@ -692,10 +783,16 @@ static bool unmount(void)
 	if (pool) {
 		// Until what was being brought ahead is over.
 		reader_stop();
-		for (int i = 0; i < NETWORK_WORKERS; i++) {
+		for (int i = 0; i < THREADS; i++) {
 			while (ahead[i])
 				os_sleep(10);
 		}
+		// The last that came.
+		while (reader_save())
+			;
+		cache_close();
+		close_disk();
+		os_log("network: %u on the drive of %u pieces, %u read from there", (unsigned)link.kept, (unsigned)((const XtremenetList *)list)->blocks, (unsigned)link.drive_reads);
 		os_log("network: %u reads of %u MB, %u from memory; %u fetches of %u MB in %u ms; longest %u ms, %u slow, %u failed, %u connections", (unsigned)link.reads,
 			(unsigned)(link.read_kb >> 10), (unsigned)link.quick_reads, (unsigned)link.fetches, (unsigned)(link.fetched_kb >> 10), (unsigned)link.fetch_ms,
 			(unsigned)link.longest_ms, (unsigned)link.slow_reads, (unsigned)link.failed_reads, (unsigned)link.connections);
@@ -703,7 +800,9 @@ static bool unmount(void)
 	}
 	if (list)
 		MmFreePhysicalMemory(0, list);
-	pool = list = NULL;
+	if (kept)
+		MmFreePhysicalMemory(0, kept);
+	pool = list = kept = NULL;
 	return true;
 }
 
@@ -736,6 +835,12 @@ static uint32_t mount(void)
 	}
 	link.cache_kb = pool_bytes / 1024;
 	link.reads = link.read_kb = link.quick_reads = link.fetches = link.fetched_kb = link.fetch_ms = link.longest_ms = link.slow_reads = link.connections = link.failed_reads = 0;
+	link.drive_reads = link.kept = 0;
+	const uint32_t blocks = ((const XtremenetList *)list)->blocks;
+	if (link.kept_folder[0] && blocks && (kept = allocate(cache_memory(blocks)))) {
+		cache_open(kept, blocks, link.kept_most);
+		link.kept = cache_count();
+	}
 	reader_start(&link, list, pool, pool_bytes);
 	if (!start_workers())
 		return XTREMENET_NO_MEMORY;
@@ -749,7 +854,7 @@ void plugin_main(HANDLE module)
 	(void)module;
 	RtlInitializeCriticalSection(&lock);
 	event_init(&change);
-	for (int i = 0; i < NETWORK_WORKERS; i++)
+	for (int i = 0; i < THREADS; i++)
 		event_init(&work[i]);
 	link.state = 1;
 	for (uint32_t times = 0; !link.quit; times++) {

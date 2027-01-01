@@ -21,7 +21,9 @@
 #include <thread>
 #include <unistd.h>
 
+#include "../plugin/network_cache.h"
 #include "../plugin/network_reader.h"
+#include "core/network_kept.h"
 #include "core/network_list.h"
 
 namespace {
@@ -30,6 +32,7 @@ std::mutex mutex, changes_mutex;
 std::condition_variable changed;
 
 int failures = 0;
+std::string drive;
 void check(bool good, const std::string &what)
 {
 	if (!good) {
@@ -93,6 +96,22 @@ int net_receive(int connection, void *data, uint32_t bytes)
 	return came >= 0 ? static_cast<int>(came) : errno == EAGAIN ? NET_LATER : NET_ERROR;
 }
 void net_close(int connection) { close(connection); }
+bool disk_read(uint32_t file, uint32_t offset, void *to, uint32_t bytes)
+{
+	const int one = open((drive + "/" + std::to_string(file)).c_str(), O_RDONLY);
+	const bool good = one >= 0 && pread(one, to, bytes, offset) == static_cast<ssize_t>(bytes);
+	if (one >= 0)
+		close(one);
+	return good;
+}
+bool disk_write(uint32_t file, uint32_t offset, const void *from, uint32_t bytes)
+{
+	const int one = open((drive + "/" + std::to_string(file)).c_str(), O_WRONLY | O_CREAT, 0600);
+	const bool good = one >= 0 && pwrite(one, from, bytes, offset) == static_cast<ssize_t>(bytes);
+	if (one >= 0)
+		close(one);
+	return good;
+}
 }
 
 int main(int count, char **values)
@@ -185,18 +204,78 @@ int main(int count, char **values)
 		link.slow_reads, link.longest_ms);
 	// Stopping lets go of a read at once.
 	link.port = 1;
-	reader_close(0);
+	ending = true;
+	for (std::thread &one : ahead)
+		one.join();
+	for (int worker = 0; worker < NETWORK_WORKERS; worker++)
+		reader_close(worker);
 	std::thread stops([] { os_sleep(300); reader_stop(); });
 	std::vector<uint8_t> buffer(1000);
 	size_t largest = 0;
 	for (size_t i = 0; i < files.size(); i++)
 		largest = files[i].bytes > files[largest].bytes ? i : largest;
-	ending = true;
-	for (std::thread &one : ahead)
-		one.join();
 	reader_start(&link, list.data(), pool.data(), static_cast<uint32_t>(pool.size()));
 	check(!reader_read(0, entries[largest], 0, buffer.data(), 1000, nullptr, nullptr), "a read with no server");
 	stops.join();
+	link.port = place->port;
+
+	// With a drive: all of it comes while the game is quiet, and then it's read with the server gone.
+	const std::filesystem::path root = folder.parent_path() / (folder.filename().string() + "-kept");
+	const uint32_t blocks = reinterpret_cast<const XtremenetList *>(list.data())->blocks;
+	uint64_t free = 1ull << 40;
+	const auto room = [&](const char *id, const char *stamp) { return make_network_room(root.string(), id, stamp, blocks, [&] { return free; }); };
+	check(room("../a", "1") == 0 && room("", "1") == 0, "names that aren't a game's");
+	check(room("abc", "1") > blocks, "room for a game");
+	drive = (root / "abc").string();
+	std::vector<uint8_t> memory(cache_memory(blocks));
+	const auto start = [&] {
+		cache_open(memory.data(), blocks, blocks + 16);
+		reader_start(&link, list.data(), pool.data(), static_cast<uint32_t>(pool.size()));
+	};
+	start();
+	check(cache_count() == 0, "a new one is empty");
+	compare(largest, 100000, 300000);
+	for (int i = 0; i < 20000 && cache_count() < blocks; i++) {
+		if (!reader_fill(1) && !reader_save())
+			os_sleep(1);
+	}
+	check(cache_count() == blocks && !reader_fill(1), "all of it comes: " + std::to_string(cache_count()) + " of " + std::to_string(blocks));
+	cache_close();
+	link.port = 1;
+	start();
+	check(cache_count() == blocks, "what was kept is taken up");
+	const uint32_t fetched = link.fetches;
+	for (size_t i = 0; i < files.size(); i++) {
+		for (uint64_t at = 0; at < files[i].bytes; at += 250000)
+			compare(i, at, static_cast<uint32_t>(std::min<uint64_t>(250000, files[i].bytes - at)));
+	}
+	check(wrong == 0 && link.fetches == fetched && link.drive_reads >= blocks, "played with no server");
+	cache_close();
+	// A piece that went bad, and an index cut short, are brought again.
+	link.port = place->port;
+	check(disk_write(1, 5 * NETWORK_BLOCK + 77, "bad", 3), "spoiling a piece");
+	std::filesystem::resize_file(drive + "/0", std::filesystem::file_size(drive + "/0") - 12);
+	start();
+	check(cache_count() == blocks - 2, "an index cut short");
+	for (size_t i = 0; i < files.size(); i++) {
+		for (uint64_t at = 0; at < files[i].bytes; at += 250000)
+			compare(i, at, static_cast<uint32_t>(std::min<uint64_t>(250000, files[i].bytes - at)));
+	}
+	while (reader_save())
+		;
+	check(wrong == 0 && cache_count() == blocks, "and mended: " + std::to_string(cache_count()));
+	cache_close();
+	start();
+	check(cache_count() == blocks, "for good");
+	cache_close();
+	// Another version of the game empties it, and one played long ago makes room.
+	check(room("abc", "1") > blocks && std::filesystem::exists(drive + "/1"), "the same one stays");
+	check(room("abc", "2") > blocks && !std::filesystem::exists(drive + "/1"), "a new one empties it");
+	std::filesystem::last_write_time(root / "abc/stamp", std::filesystem::file_time_type::clock::now() - std::chrono::hours(1));
+	check(room("def", "1") > blocks && std::filesystem::exists(root / "abc"), "two games");
+	free = 1ull << 31;
+	check(room("ghi", "1") == 0 && !std::filesystem::exists(root / "abc") && !std::filesystem::exists(root / "def"), "the others make room");
+	std::filesystem::remove_all(root);
 	for (int worker = 0; worker < NETWORK_WORKERS; worker++)
 		reader_close(worker);
 	return failures ? 1 : 0;

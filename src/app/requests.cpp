@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
+#include <cstring>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <sys/stat.h>
@@ -11,17 +12,20 @@
 
 #include "app/remote.h"
 #include "core/file.h"
+#include "core/network_kept.h"
 #include "core/network_list.h"
 #include "core/theme.h"
 #include "platform/xbox/console.h"
 #include "platform/xbox/https.h"
 #include "platform/xbox/resident.h"
+#include "play/network_link.h"
 #include "xsdk/log.h"
 #include "xsdk/thread.h"
 
 namespace x360 {
 
 constexpr size_t LIST_BYTES_MAX = 16 * 1024 * 1024;
+constexpr char NETWORK_FOLDER[] = "game:/network", NETWORK_NAME[] = "\\network\\"; // what's kept of the games played over it
 
 // Does what the screens ask for, except starting a game.
 void Launcher::answer(const Request &request)
@@ -80,8 +84,11 @@ void Launcher::answer(const Request &request)
 		for (auto &pictures : art_)
 			std::erase_if(pictures, [](const auto &one) { return !one.second.ready; });
 	}
-	if (request.download)
+	if (request.download) {
 		downloads_->add(request.download->first, request.download->second);
+		// It'll be here whole.
+		worker_->post([id = request.download->second.id] { forget_network_game(NETWORK_FOLDER, id); });
+	}
 	if (request.play_there && !std::exchange(preparing_network_, true))
 		prepare_network(request.play_there->first, request.play_there->second);
 	if (!request.pause_download.empty())
@@ -201,7 +208,14 @@ void Launcher::prepare_network(const std::string &server, const ServerGame &game
 			return say("network_failed");
 		address = reinterpret_cast<const sockaddr_in *>(found->ai_addr)->sin_addr;
 		freeaddrinfo(found);
-		if (!mount_network(*place, address.s_addr, network_list(*files)))
+		const std::string list = network_list(*files);
+		XtremenetList head;
+		memcpy(&head, list.data(), sizeof head);
+		const uint32_t most = make_network_room(NETWORK_FOLDER, game.id, sha256(answer.body), head.blocks, [] {
+			const auto space = read_space("\\Device\\Harddisk0\\Partition1\\");
+			return space ? space->free : 0;
+		});
+		if (!mount_network(*place, address.s_addr, list, own_folder() + NETWORK_NAME + game.id, most))
 			return say("network_not_ready");
 		const std::string &path = files->back().path;
 		FILE *const file = fopen(network_path(path).c_str(), "rb");

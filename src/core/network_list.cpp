@@ -75,7 +75,13 @@ std::string network_list(const std::vector<ServerFile> &files)
 	std::vector<const Node *> nodes = { &root };
 	std::vector<XtremenetEntry> entries = { { 0, 0, 0, 0, 0, 0, 1 } };
 	std::string names;
+	uint32_t blocks = 0;
 	for (size_t i = 0; i < nodes.size(); i++) {
+		if (!nodes[i]->folder) {
+			entries[i].first = blocks;
+			blocks += static_cast<uint32_t>((nodes[i]->bytes + XTREMENET_BLOCK - 1) / XTREMENET_BLOCK);
+			continue;
+		}
 		entries[i].first = static_cast<uint32_t>(nodes.size());
 		entries[i].count = static_cast<uint32_t>(nodes[i]->inside.size());
 		for (const auto &[name, node] : nodes[i]->inside) {
@@ -84,7 +90,7 @@ std::string network_list(const std::vector<ServerFile> &files)
 			names += name;
 		}
 	}
-	const XtremenetList head = { XTREMENET_LIST_MAGIC, static_cast<uint32_t>(entries.size()), static_cast<uint32_t>(names.size()), 0 };
+	const XtremenetList head = { XTREMENET_LIST_MAGIC, static_cast<uint32_t>(entries.size()), static_cast<uint32_t>(names.size()), blocks };
 	std::string list(reinterpret_cast<const char *>(&head), sizeof head);
 	list.append(reinterpret_cast<const char *>(entries.data()), entries.size() * sizeof(XtremenetEntry));
 	return list + names;
