@@ -395,6 +395,7 @@ private:
 	void open_offer(const Game &game);
 	void add_download_items(Sheet &sheet, const Download &download) const;
 	std::string server_name(const Game &game) const;
+	std::string speed_text(uint64_t speed) const;
 	std::string download_text(const Download &download) const;
 	void draw_offer(Canvas &canvas, const Box &box, const Game &game, bool to_the_end) const;
 	void ask_search();

@@ -82,7 +82,7 @@ void Interface::draw_speeds(Canvas &canvas, const Box &box, float seconds)
 		const float part = static_cast<float>(i) / 2, y = graph.y + graph.h * part;
 		canvas.fill({ graph.x, y - 0.5f, graph.w, 1 }, EDGE, 0.25f);
 		if (i < 2)
-			canvas.text(Font::Text, 15, box.x + box.w - PAD, y, DIM, texts_.get("download_speed", { bytes_text(static_cast<uint64_t>(speed_scale_ * (1 - part))) }), Align::Right, WORDS - 8);
+			canvas.text(Font::Text, 15, box.x + box.w - PAD, y, DIM, speed_text(static_cast<uint64_t>(speed_scale_ * (1 - part))), Align::Right, WORDS - 8);
 	}
 	// One line that slides as the seconds go by. The two newest are still past the edge, as each is drawn with a part of those
 	// beside it: so nothing in sight ever jumps.
@@ -126,8 +126,8 @@ void Interface::draw_transfers(Canvas &canvas, float seconds)
 		canvas.text(Font::Text, 17, x, top + 132, DIM, texts_.get(name), Align::Left, 232);
 		canvas.text(Font::DisplayBold, 26, x, top + 164, INK, value, Align::Left, 232);
 	};
-	fact(0, "download_now", main->state == Download::Running ? texts_.get("download_speed", { bytes_text(speeds_.now()) }) : download_text(*main));
-	fact(1, "download_peak", texts_.get("download_speed", { bytes_text(speeds_.peak()) }));
+	fact(0, "download_now", main->state == Download::Running ? speed_text(speeds_.now()) : download_text(*main));
+	fact(1, "download_peak", speed_text(speeds_.peak()));
 	fact(2, "download_left", left_text(*main));
 	fact(3, "download_came", texts_.get("download_of", { bytes_text(main->done), bytes_text(main->total ? main->total : main->game.bytes) }));
 	draw_speeds(canvas, { LEFT, top + 236, WIDTH, 154 }, seconds);

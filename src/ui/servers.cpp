@@ -225,12 +225,20 @@ std::string Interface::server_name(const Game &game) const
 	return place.index->name.empty() ? shown_url(place.url) : place.index->name;
 }
 
+// With a tenth while it's low, where it matters.
+std::string Interface::speed_text(uint64_t speed) const
+{
+	constexpr uint64_t MB = 1'000'000;
+	const uint64_t tenths = speed / (MB / 10);
+	return texts_.get("download_speed", { speed < MB || speed >= 10 * MB ? bytes_text(speed) : std::to_string(tenths / 10) + texts_.get("decimal_point") + std::to_string(tenths % 10) + " MB" });
+}
+
 std::string Interface::download_text(const Download &download) const
 {
 	static constexpr const char *ERRORS[] = { "download_wait", "download_network", "download_space", "download_exists", "download_damaged", "download_storage", "download_server" };
 	switch (download.state) {
 	case Download::Waiting: return texts_.get("download_wait");
-	case Download::Running: return download.speed ? texts_.get("download_speed", { bytes_text(download.speed) }) : texts_.get("download_starting");
+	case Download::Running: return download.speed ? speed_text(download.speed) : texts_.get("download_starting");
 	case Download::Retrying: return texts_.get("download_retry", { std::to_string(std::max(1, download.retry_in)) });
 	case Download::Paused: return texts_.get("download_paused");
 	case Download::Failed: return texts_.get(ERRORS[download.error]);
@@ -274,8 +282,8 @@ void Interface::draw_search_bar(Canvas &canvas, const Box &box, float end) const
 {
 	const bool typing = name_ && name_->live;
 	canvas.fill(box, theme_.surface, 1, radius());
-	// Instead of the light around it: a thin line says where it's being typed.
-	if (typing)
+	// A thin line rather than the cards' light.
+	if (typing || in_bar_ || games_.shown.empty())
 		canvas.outline(box, theme_.accent, radius(), 1.5f, 0.6f);
 	const float middle = box.y + box.h / 2;
 	canvas.ring(box.x + 26, middle - 2, 7, DIM, 2.2f);
