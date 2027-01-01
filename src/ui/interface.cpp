@@ -140,6 +140,9 @@ Request Interface::update(uint16_t pressed)
 		default: update_games(pressed, request); break;
 		}
 	}
+	// Left before A confirmed it.
+	if (look_before_ && !(tab_ == Setup && section_ == Look && inside_))
+		undo_look();
 	want_files(request);
 	return request;
 }

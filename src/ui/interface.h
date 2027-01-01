@@ -301,6 +301,7 @@ private:
 	void update_picker(uint16_t pressed, Request &request);
 	void enter_look();
 	void next_look_line();
+	void undo_look();
 	void open_picker(bool background);
 	void apply_picker();
 	void choose_language(size_t index);
@@ -393,6 +394,7 @@ private:
 	Section section_ = Controllers;
 	bool inside_ = false; // the focus is in the section rather than on the list of them
 	size_t look_line_ = 0, look_at_ = 0;
+	std::optional<Theme> look_before_; // the one confirmed, while another is shown
 	size_t general_line_ = 0;
 	ControllersLink *controllers_ = nullptr;
 	std::vector<int> mappable_; // the places of those it drives, as last drawn

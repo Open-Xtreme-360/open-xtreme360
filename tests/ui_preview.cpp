@@ -362,6 +362,7 @@ int main(int argc, char **argv)
 	driven = nullptr;
 	status.pads = { { .name = "Xbox 360", .buttons = BUTTON_A, .left_x = 20000 } };
 	shot("look", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN }, 1280);
+	shot("look-shown", 14, 3, { LB, LB, DOWN, A, RIGHT, RIGHT, A, RIGHT, RIGHT, RIGHT }, 1280);
 	shot("picker", 14, 3, { LB, LB, DOWN, A, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, A, RB, RB, RB, RB, RB, RB, RB, RB }, 1280);
 	shot("picker-ground", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT, RIGHT, RIGHT, RIGHT, A }, 1280);
 	shot("language", 14, 3, { LB, LB, DOWN, DOWN, A, BUTTON_UP, A }, 1280);
@@ -465,7 +466,8 @@ int main(int argc, char **argv)
 		}
 	}
 
-	// In Look, going along only moves; A chooses and goes on to the first of the next line, and never as far as undoing it.
+	// In Look, going along shows each choice; A confirms it and goes on to the first of the next line, never as far as
+	// undoing it all. What isn't confirmed goes as its line is left.
 	{
 		Interface look({}, languages(), "en", {});
 		const auto press = [&](std::initializer_list<uint16_t> presses) {
@@ -474,7 +476,9 @@ int main(int argc, char **argv)
 				saved |= look.update(one).save_theme;
 			return saved;
 		};
-		CHECK(!press({ LB, LB, DOWN, A, RIGHT, RIGHT, BUTTON_LEFT }) && look.theme() == Theme{});
+		CHECK(!press({ LB, LB, DOWN, A, RIGHT, RIGHT }) && look.theme().accent == 0xFF9A4D);
+		CHECK(!press({ DOWN }) && look.theme() == Theme{} && !press({ BUTTON_UP, RIGHT, LB }) && look.theme() == Theme{});
+		CHECK(!press({ RB, A, RIGHT }) && look.theme().accent == 0x5AA9FF);
 		CHECK(press({ A }) && look.theme().accent == 0x5AA9FF);
 		CHECK(press({ A }) && look.theme().corner_radius == 0);
 		press({ A, A, A, A, A, A, A });

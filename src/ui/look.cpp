@@ -94,26 +94,48 @@ void Interface::next_look_line()
 	look_at_ = 0;
 }
 
+// Back to the theme confirmed.
+void Interface::undo_look()
+{
+	if (look_before_)
+		theme_ = *look_before_;
+	look_before_.reset();
+}
+
+// Going along a line shows each choice on all of the screen, and A confirms it.
 void Interface::update_look(uint16_t pressed, Request &request)
 {
 	const Theme before = theme_;
+	const auto show = [&] {
+		undo_look();
+		if (look_line_ == Reset || is_own(look_line_, look_at_))
+			return;
+		look_before_ = theme_;
+		choose(theme_, look_line_, look_at_);
+	};
 	if (pressed & (BUTTON_UP | BUTTON_DOWN)) {
+		undo_look();
 		look_line_ = move_along(look_line_, LOOK_LINES, pressed);
 		look_at_ = chosen(theme_, look_line_);
 	} else if (pressed & BUTTON_LEFT) {
-		if (look_at_ == 0)
+		if (look_at_ == 0) {
 			inside_ = false;
-		else
+		} else {
 			look_at_--;
+			show();
+		}
 	} else if (pressed & BUTTON_RIGHT) {
 		look_at_ = (look_at_ + 1) % LOOK_COUNTS[look_line_];
+		show();
 	} else if (pressed & BUTTON_A) {
 		if (is_own(look_line_, look_at_))
 			return open_picker(look_line_ == Ground);
+		undo_look();
+		const Theme confirmed = theme_;
 		choose(theme_, look_line_, look_at_);
+		request.save_theme = theme_ != confirmed;
 		next_look_line();
 	}
-	request.save_theme = theme_ != before;
 	// Shows the one just chosen.
 	if (theme_.transition != before.transition || theme_.transition_speed != before.transition_speed)
 		entering_ = 0;
@@ -174,11 +196,12 @@ void Interface::draw_look(Canvas &canvas) const
 {
 	constexpr float VALUES = 516;
 	const bool focused = inside_ && !covered();
+	const Theme &kept = look_before_ ? *look_before_ : theme_;
 	canvas.text(Font::DisplayExtraBold, 30, INSIDE, 150, INK, texts_.get("look_title"));
 	const auto label = [&](float y, const char *key) { canvas.text(Font::Text, 20, INSIDE, y, INK, texts_.get(key)); };
-	// What's on has a ring, and the one with the focus the accent's.
+	// The one confirmed has a ring, and the one with the focus the accent's.
 	const auto mark = [&](const Box &box, float corner, size_t line, size_t at) {
-		const bool on = chosen(theme_, line) == at, here = focused && look_line_ == line && look_at_ == at;
+		const bool on = chosen(kept, line) == at, here = focused && look_line_ == line && look_at_ == at;
 		if (!on && !here)
 			return;
 		canvas.outline(box.grown(4), theme_.surface, corner + 4, 4);
@@ -190,8 +213,8 @@ void Interface::draw_look(Canvas &canvas) const
 	label(ACCENT_Y, "look_accent");
 	for (size_t i = 0; i < LOOK_COUNTS[Accent]; i++) {
 		const float x = VALUES + 28 + static_cast<float>(i) * 70;
-		const bool own = is_own(Accent, i), used = own && chosen(theme_, Accent) == i;
-		const uint32_t color = !own ? ACCENTS[i] : used ? theme_.accent : raised();
+		const bool own = is_own(Accent, i), used = own && chosen(kept, Accent) == i;
+		const uint32_t color = !own ? ACCENTS[i] : used ? kept.accent : raised();
 		canvas.circle(x, ACCENT_Y, 22, color);
 		if (own)
 			pen(x, ACCENT_Y, used ? text_color_on(color) : INK);
@@ -205,7 +228,7 @@ void Interface::draw_look(Canvas &canvas) const
 			const float width = Canvas::text_width(Font::Text, 20, text) + 44;
 			const bool here = focused && look_line_ == line && look_at_ == i;
 			const Box box = { x, y - 21, width, 42 };
-			if (here || chosen(theme_, line) == i)
+			if (here || chosen(kept, line) == i)
 				canvas.fill(box, here ? theme_.accent : raised(), 1, small_radius());
 			canvas.text(Font::Text, 20, x + width / 2, y, here ? text_color_on(theme_.accent) : INK, text, Align::Center);
 			x += width + 10;
@@ -218,12 +241,12 @@ void Interface::draw_look(Canvas &canvas) const
 	label(GROUND_Y + 23, "look_background");
 	for (size_t i = 0; i < LOOK_COUNTS[Ground]; i++) {
 		const Box box = { VALUES + static_cast<float>(i) * 136, GROUND_Y, 122, 46 };
-		const bool own = is_own(Ground, i), used = own && chosen(theme_, Ground) == i;
+		const bool own = is_own(Ground, i), used = own && chosen(kept, Ground) == i;
 		const float corner = std::min(radius(), 16.0f);
 		if (!own)
 			canvas.gradient(box, GROUNDS[i].top, GROUNDS[i].bottom, corner);
 		else if (used)
-			canvas.gradient(box, theme_.background_top, theme_.background_bottom, corner);
+			canvas.gradient(box, kept.background_top, kept.background_bottom, corner);
 		else
 			canvas.fill(box, raised(), 1, corner);
 		if (own)
