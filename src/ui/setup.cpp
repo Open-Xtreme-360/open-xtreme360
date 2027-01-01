@@ -154,6 +154,8 @@ constexpr size_t SERVER_LINE = std::size(GENERAL) - 1, COVERS_LINE = SERVER_LINE
 
 void Interface::update_general(uint16_t pressed, Request &request)
 {
+	if (!covers_tried_ && !settings_.covers.empty())
+		covers_tried_ = request.try_covers = true;
 	general_line_ = move_along(general_line_, std::size(GENERAL), pressed);
 	if (pressed & BUTTON_LEFT)
 		inside_ = false;
@@ -170,7 +172,7 @@ void Interface::update_general(uint16_t pressed, Request &request)
 		return;
 	}
 	if (general_line_ == COVERS_LINE)
-		return choose_covers();
+		return choose_covers(request);
 	if (general_line_ == SERVER_LINE)
 		return add_server();
 	Sheet sheet;
@@ -199,8 +201,27 @@ void Interface::ask_covers(size_t at)
 		else
 			settings_.covers[at] = address;
 		request.save_settings = request.look_for_covers = true;
-		say("covers_looking");
-	}, another ? "" : settings_.covers[at], texts_.get("covers_example"));
+		covers_states_.erase(address);
+		choose_covers(request, at);
+	}, another ? "" : settings_.covers[at], texts_.get("covers_example"), "https://");
+}
+
+CoversState Interface::covers_state(const std::string &address) const
+{
+	const auto known = covers_states_.find(address);
+	return known == covers_states_.end() ? CoversState::Trying : known->second;
+}
+
+uint32_t Interface::state_color(CoversState state) { return state == CoversState::Trying ? INK : state == CoversState::Works ? GOOD : BAD; }
+
+// On a dark circle, so that its color is seen over the accent too.
+void Interface::draw_state(Canvas &canvas, float x, float y, CoversState state) const
+{
+	canvas.circle(x, y, 14, DARK);
+	if (state != CoversState::Trying)
+		return canvas.path_outline(state == CoversState::Works ? ICON_CHECK : ICON_CROSS, { x - 9.6f, y - 9.6f, 0.8f, 0.8f }, state_color(state), 2.6f);
+	for (const float side : { -6.0f, 0.0f, 6.0f })
+		canvas.circle(x + side, y, 2, DIM);
 }
 
 void Interface::open_covers(size_t at)
@@ -221,20 +242,24 @@ void Interface::open_covers(size_t at)
 	open_sheet(std::move(sheet));
 }
 
-void Interface::choose_covers()
+void Interface::choose_covers(Request &request, size_t selected)
 {
 	if (settings_.covers.empty())
 		return ask_covers(0);
 	Sheet sheet;
 	sheet.title = texts_.get("option_covers");
 	for (size_t i = 0; i < settings_.covers.size(); i++)
-		sheet.items.push_back({ shown_url(settings_.covers[i]), false, [this, i](Request &) { open_covers(i); } });
+		sheet.items.push_back({ shown_url(settings_.covers[i]), false, [this, i](Request &) { open_covers(i); }, settings_.covers[i] });
 	if (settings_.covers.size() < COVERS_ADDRESSES_MAX)
 		sheet.items.push_back({ texts_.get("covers_another"), false, [this](Request &) { ask_covers(settings_.covers.size()); } });
 	sheet.items.push_back({ texts_.get("server_look"), false, [this](Request &r) {
 		r.look_for_covers = true;
+		covers_states_.clear();
+		choose_covers(r, settings_.covers.size() + (settings_.covers.size() < COVERS_ADDRESSES_MAX));
 		say("covers_looking");
 	} });
+	sheet.selected = selected;
+	request.try_covers = true;
 	open_sheet(std::move(sheet));
 }
 
@@ -256,7 +281,18 @@ void Interface::draw_general(Canvas &canvas)
 			const auto addresses = [&](const std::vector<std::string> &all) {
 				return all.empty() ? texts_.get("covers_none") : all.size() == 1 ? shown_url(all[0]) : std::to_string(all.size());
 			};
-			canvas.text(Font::Text, 20, box.x + box.w - 22, middle, ink, i == SERVER_LINE ? addresses(settings_.servers) : i == COVERS_LINE ? addresses(settings_.covers) : zone, Align::Right, 420);
+			if (i == COVERS_LINE && !settings_.covers.empty()) {
+				// The worst of them.
+				CoversState state = CoversState::Works;
+				for (const std::string &one : settings_.covers) {
+					if (const CoversState its = covers_state(one); state == CoversState::Works || its == CoversState::Trying)
+						state = its;
+				}
+				draw_state(canvas, box.x + box.w - 36, middle, state);
+				canvas.text(Font::Text, 20, box.x + box.w - 62, middle, lit ? ink : state_color(state), addresses(settings_.covers), Align::Right, 380);
+				continue;
+			}
+			canvas.text(Font::Text, 20, box.x + box.w - 22, middle, ink, i == SERVER_LINE ? addresses(settings_.servers) : i == COVERS_LINE ? texts_.get("covers_none") : zone, Align::Right, 420);
 			continue;
 		}
 		const Box track = { box.x + box.w - 78, middle - 16, 56, 32 };

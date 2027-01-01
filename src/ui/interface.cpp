@@ -375,7 +375,7 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 		hint("A", GREEN, "search_type");
 		hint("X", BLUE, "search_erase");
 		if (name_->address)
-			hint("Y", YELLOW, name_->keyboard.symbols ? "keys_letters" : "keys_symbols");
+			hint("Y", YELLOW, name_->keyboard.set == Keyboard::Small ? "keys_capitals" : name_->keyboard.set == Keyboard::Capitals ? "keys_symbols" : "keys_letters");
 		hint("START", GRAY, "action_done");
 		close("action_cancel");
 		return;

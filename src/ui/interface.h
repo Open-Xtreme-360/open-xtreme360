@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/cover_address.h"
 #include "core/cover.h"
 #include "core/files.h"
 #include "core/language.h"
@@ -95,7 +96,8 @@ struct Request {
 	bool look_for_plugins = false;
 	std::string install_plugin, remove_plugin, open_plugin; // by their ids
 	bool look_at_servers = false; // those the settings have
-	bool look_for_covers = false; // in the settings' addresses
+	bool look_for_covers = false; // in the settings' addresses, which are tried too
+	bool try_covers = false; // only sees whether they work
 	std::optional<std::pair<std::string, ServerGame>> download; // from a server
 	std::string pause_download, resume_download, remove_download; // by their ids
 	bool list_images = false; // those to choose a cover from
@@ -127,6 +129,7 @@ public:
 	void set_plugins(const std::vector<Plugin> &installed, const std::vector<Plugin> &available);
 	void set_plugin_status(const PluginStatus &status);
 	void set_servers(std::vector<GameServer> servers);
+	void set_covers_state(const std::string &address, CoversState state) { covers_states_[address] = state; }
 	// The controllers plug-in's driver, or null while it isn't loaded.
 	void set_controllers(ControllersLink *link);
 	void set_downloads(std::vector<Download> downloads);
@@ -176,6 +179,7 @@ private:
 		std::string text;
 		bool warns = false;
 		std::function<void(Request &)> run;
+		std::string covers = {}; // an address, to show how it did
 	};
 	struct Sheet {
 		std::string title;
@@ -195,7 +199,7 @@ private:
 		bool on_yes = false;
 	};
 	struct NameEntry {
-		std::string title, text, example;
+		std::string title, text, example, start; // start is what's left when all is cleared
 		Keyboard keyboard;
 		bool address = false; // rather than a file's name
 		std::function<void(Request &, const std::string &)> run;
@@ -257,8 +261,11 @@ private:
 	const Game *selected_game() const;
 	void ask(std::string title, std::string text, std::string yes, std::function<void(Request &)> run);
 	void ask_name(std::string title, std::string text, std::function<void(Request &, const std::string &)> run);
-	void choose_covers();
-	void ask_address(std::string title, std::function<void(Request &, const std::string &)> run, std::string now = {}, std::string example = {});
+	void choose_covers(Request &request, size_t selected = 0);
+	CoversState covers_state(const std::string &address) const;
+	static uint32_t state_color(CoversState state);
+	void draw_state(Canvas &canvas, float x, float y, CoversState state) const;
+	void ask_address(std::string title, std::function<void(Request &, const std::string &)> run, std::string now = {}, std::string example = {}, std::string start = {});
 	void ask_covers(size_t at);
 	void open_covers(size_t at);
 	void ask_delete(const Game &game);
@@ -401,6 +408,8 @@ private:
 	std::optional<NameEntry> name_;
 	std::string message_;
 	float message_left_ = 0;
+	std::map<std::string, CoversState> covers_states_;
+	bool covers_tried_ = false;
 	Elastic general_knobs_[8], ftp_knob_;
 	Elastic tile_ring_, line_ring_, panel_ring_; // where the focus is on its way to the one selected
 	Box ring_; // the tiles', now

@@ -30,6 +30,10 @@ void Launcher::take_covers()
 {
 	constexpr float ROOM_MS = 4;
 	const Clock::time_point began = Clock::now();
+	while (const auto tried = cover_loader_ ? cover_loader_->take_tried() : std::nullopt) {
+		log("covers: " + shown_url(tried->first) + (tried->second == CoversState::Works ? ": works" : tried->second == CoversState::Empty ? ": answers, with no covers" : ": no answer"));
+		interface_.set_covers_state(tried->first, tried->second);
+	}
 	while (cover_loader_ && milliseconds_since(began) < ROOM_MS) {
 		const auto loaded = cover_loader_->take();
 		if (!loaded)

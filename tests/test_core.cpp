@@ -893,15 +893,53 @@ void test_cover(const std::string &png)
 	there[mine + "He%20Run.jpg"] = { 200, file };
 	CHECK(load_from(rom, { mine }, Art::Cover, 2) == 5);
 
+	// How each address does: with the user's games, or with others if theirs aren't there.
+	{
+		const auto try_with = [&](const std::string &address) {
+			asked.clear();
+			CoverLoader loader("covers", nullptr, fetch, { address });
+			loader.try_addresses({ rally, rom });
+			while (true) {
+				if (const auto tried = loader.take_tried())
+					return tried->first == address ? tried->second : CoversState::Trying;
+				std::this_thread::yield();
+			}
+		};
+		const std::string ids = "https://ids/{id}.png", names = "https://names/{system_}/{name}.png";
+		CHECK(try_with(ids) == CoversState::Empty && asked.size() == 3 && asked[0] == "https://ids/45410830.png");
+		there["https://ids/45410830.png"] = { 200, "<html>Not here" };
+		CHECK(try_with(ids) == CoversState::Empty);
+		there["https://ids/4D5307E6.png"] = { 200, file };
+		CHECK(try_with(ids) == CoversState::Works);
+		there["https://ids/45410830.png"] = { 0, "" };
+		CHECK(try_with(ids) == CoversState::Silent && asked.size() == 1);
+		// A link goes to the image beside it, and only there.
+		const std::string tetris = "https://names/Nintendo_-_Game_Boy/Tetris%20%28World%29%20%28Rev%201%29.png";
+		there[tetris] = { 200, "../Other (World).png" };
+		CHECK(try_with(names) == CoversState::Empty);
+		there[tetris] = { 200, "Other (World).png" };
+		there["https://names/Nintendo_-_Game_Boy/Other%20%28World%29.png"] = { 200, file };
+		CHECK(try_with(names) == CoversState::Works);
+		// A folder may list what it has, or not.
+		CHECK(try_with("https://folder/") == CoversState::Empty);
+		there["https://folder/45410830.png"] = { 200, file };
+		CHECK(try_with("https://folder/") == CoversState::Works);
+		there["https://folder/"] = { 200, "<html>" };
+		CHECK(try_with("https://folder/") == CoversState::Works && asked.size() == 1);
+		there["https://folder/"] = { 0, "" };
+		CHECK(try_with("https://folder/") == CoversState::Silent && asked.size() == 1);
+	}
+
 	// Several, in order, each only for the games it says where to find.
 	const std::string by_id = covers_url("art/{id}/cover.png"), by_name = covers_url("https://names/{system}/{name}.png");
-	CHECK(by_id == "http://art/{id}/cover.png" && covers_url("art/x") == "http://art/x/" && covers_url("art/{id}/") == "http://art/{id}/" && covers_url("").empty());
+	CHECK(by_id == "https://art/{id}/cover.png" && covers_url("http://art/x") == "http://art/x/" && covers_url("art/{id}/") == "https://art/{id}/" && covers_url("").empty() && covers_url("https://").empty());
 	using Urls = std::vector<std::string>;
-	CHECK(cover_urls(by_id, rally, Art::Cover) == Urls{ "http://art/45410830/cover.png" } && cover_urls(by_id, rally, Art::Wide).empty());
+	CHECK(cover_urls(by_id, rally, Art::Cover) == Urls{ "https://art/45410830/cover.png" } && cover_urls(by_id, rally, Art::Wide).empty());
 	CHECK(cover_urls(by_id, rom, Art::Cover).empty() && cover_urls(by_name, rally, Art::Cover).empty());
 	Game other = { .kind = GameKind::Rom, .name = "B", .path = "hdd:/Roms/Game Boy/Tom & B.gbc" };
 	other.system = "Game Boy";
 	CHECK(cover_urls(by_name, other, Art::Cover) == Urls{ "https://names/Nintendo%20-%20Game%20Boy%20Color/Tom%20_%20B.png" });
+	CHECK(cover_urls("https://names/{system_}/{name}.png", other, Art::Cover) == Urls{ "https://names/Nintendo_-_Game_Boy_Color/Tom%20_%20B.png" });
 	other.path = "hdd:/Roms/Other/B.bin";
 	other.system = "New";
 	CHECK(cover_urls(by_name, other, Art::Cover) == Urls{ "https://names/New/B.png" });

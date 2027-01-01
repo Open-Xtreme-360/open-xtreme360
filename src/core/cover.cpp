@@ -13,6 +13,7 @@
 #include "core/cover_address.h"
 #include "core/file.h"
 #include "core/files.h"
+#include "core/game_server.h"
 #include "core/package.h"
 
 namespace x360 {
@@ -244,6 +245,34 @@ void CoverLoader::look_in(std::vector<std::string> addresses)
 	wake_.notify_one();
 }
 
+void CoverLoader::try_addresses(const std::vector<Game> &games)
+{
+	constexpr size_t OF_EACH = 2;
+	std::vector<Game> some;
+	size_t roms = 0, others = 0;
+	for (const Game &game : games) {
+		if (!shared_cover_name(game).empty() && (game.kind == GameKind::Rom ? roms : others)++ < OF_EACH)
+			some.push_back(game);
+	}
+	{
+		const std::lock_guard lock(mutex_);
+		to_try_ = addresses_;
+		try_with_ = std::move(some);
+	}
+	wake_.notify_one();
+}
+
+std::optional<std::pair<std::string, CoversState>> CoverLoader::take_tried()
+{
+	if (!any_tried_.load(std::memory_order_acquire))
+		return std::nullopt;
+	const std::lock_guard lock(mutex_);
+	auto one = std::move(tried_.front());
+	tried_.erase(tried_.begin());
+	any_tried_.store(!tried_.empty(), std::memory_order_relaxed);
+	return one;
+}
+
 void CoverLoader::go_online()
 {
 	{
@@ -279,13 +308,50 @@ constexpr int OK = 200, NOT_FOUND = 404;
 constexpr int TRIES = 3;
 constexpr std::chrono::seconds RETRY(5);
 
+// A repository's may be a link: a text with the name of another image beside it.
+HttpAnswer CoverLoader::fetch_image(const std::string &url) const
+{
+	constexpr size_t LINK_BYTES_MAX = 255;
+	HttpAnswer answer = fetch_({ url, FILE_BYTES_MAX, &stop_ });
+	const std::string &name = answer.body;
+	if (answer.status != OK || name.size() > LINK_BYTES_MAX || !is_image(name) || name.find_first_of("/\n") != std::string::npos)
+		return answer;
+	return fetch_({ url_of(folder_of(url), name), FILE_BYTES_MAX, &stop_ });
+}
+
+CoversState CoverLoader::try_address(const std::string &address, const std::vector<Game> &games) const
+{
+	if (!fetch_)
+		return CoversState::Silent;
+	std::vector<Game> with = games;
+	if (address.contains('{')) {
+		// What an address for everyone has, for when the user's games aren't there.
+		with.push_back({ .title_id = 0x4D5307E6, .name = "", .path = "" });
+		with.push_back({ .title_id = 0x545408A7, .name = "", .path = "" });
+		with.push_back({ .kind = GameKind::Rom, .name = "", .path = "/Tetris (World) (Rev 1).gb", .system = "Game Boy" });
+		with.push_back({ .kind = GameKind::Rom, .name = "", .path = "/Super Mario Bros. (World).nes", .system = "NES" });
+	} else if (const int status = fetch_({ address, FILE_BYTES_MAX, &stop_ }).status; status == 0 || status == OK) {
+		return status ? CoversState::Works : CoversState::Silent;
+	}
+	for (const Game &game : with) {
+		for (const std::string &url : cover_urls(address, game, Art::Cover)) {
+			const HttpAnswer answer = fetch_image(url);
+			if (answer.status == 0)
+				return CoversState::Silent;
+			if (answer.status == OK && make(Art::Cover, answer.body))
+				return CoversState::Works;
+		}
+	}
+	return CoversState::Empty;
+}
+
 // In each address until one has it.
 CoverLoader::Found CoverLoader::look_online(const std::vector<std::string> &addresses, const Game &game, Art art, std::string &image) const
 {
 	Found found = Found::Nowhere;
 	for (const std::string &address : addresses) {
 		for (const std::string &url : cover_urls(address, game, art)) {
-			HttpAnswer answer = fetch_({ url, FILE_BYTES_MAX, &stop_ });
+			HttpAnswer answer = fetch_image(url);
 			if (answer.status == NOT_FOUND)
 				continue;
 			if (answer.status == OK && make(art, answer.body)) {
@@ -391,7 +457,7 @@ void CoverLoader::run(void (*on_start)())
 	std::unique_lock lock(mutex_);
 	while (true) {
 		const auto may_go = [this] { return !wanted_online_.empty() && std::chrono::steady_clock::now() >= online_from_; };
-		while (!stop_ && !forget_ && wanted_.empty() && to_check_.empty() && !may_go()) {
+		while (!stop_ && !forget_ && wanted_.empty() && to_check_.empty() && to_try_.empty() && !may_go()) {
 			if (wanted_online_.empty() || online_from_ == std::chrono::steady_clock::time_point::max())
 				wake_.wait(lock);
 			else
@@ -412,6 +478,19 @@ void CoverLoader::run(void (*on_start)())
 			lock.unlock();
 			finish(shown_one, addresses, false, mark, std::chrono::steady_clock::now());
 			lock.lock();
+			continue;
+		}
+		if (wanted_.empty() && !to_try_.empty()) {
+			const std::string address = to_try_.front();
+			to_try_.erase(to_try_.begin());
+			const std::vector<Game> games = try_with_;
+			lock.unlock();
+			const CoversState state = try_address(address, games);
+			lock.lock();
+			if (!stop_) {
+				tried_.emplace_back(address, state);
+				any_tried_.store(true, std::memory_order_release);
+			}
 			continue;
 		}
 		// Only this thread touches the ones for the network.

@@ -44,7 +44,7 @@ bool put(std::string &url, std::string_view place, const std::string &value)
 
 std::string covers_url(std::string_view typed)
 {
-	std::string url = server_url(typed);
+	std::string url = server_url(typed.empty() || typed.contains("://") ? std::string(typed) : "https://" + std::string(typed));
 	if (url.contains('{') && !typed.ends_with('/'))
 		url.pop_back();
 	return url;
@@ -63,8 +63,11 @@ std::vector<std::string> cover_urls(const std::string &address, const Game &game
 	std::string file = rom ? name : "";
 	// As those who share them by name write it.
 	std::replace(file.begin(), file.end(), '&', '_');
+	const std::string system = rom ? system_name(game) : "";
+	std::string joined = system;
+	std::replace(joined.begin(), joined.end(), ' ', '_');
 	std::string url = address;
-	if (art != Art::Cover || !put(url, "{id}", rom ? "" : name) || !put(url, "{system}", rom ? system_name(game) : "") || !put(url, "{name}", file))
+	if (art != Art::Cover || !put(url, "{id}", rom ? "" : name) || !put(url, "{system}", system) || !put(url, "{system_}", joined) || !put(url, "{name}", file))
 		return {};
 	return { url };
 }

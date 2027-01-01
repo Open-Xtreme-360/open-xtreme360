@@ -18,6 +18,14 @@ char Keyboard::symbol(size_t key)
 	return SYMBOLS[key];
 }
 
+char Keyboard::key(size_t key) const
+{
+	constexpr size_t LETTERS = 26;
+	if (set == Symbols && key < SPACE)
+		return symbol(key);
+	return static_cast<char>(letter(key) - (set == Capitals && key < LETTERS ? 32 : 0));
+}
+
 bool Keyboard::at_right_edge() const { return at == CLEAR || (at < SPACE && at % COLUMNS == COLUMNS - 1); }
 
 void Keyboard::step(uint16_t direction)

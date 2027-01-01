@@ -173,7 +173,8 @@ void Interface::draw_keys(Canvas &canvas, float x, float y, const Keyboard &keyb
 			: key == Keyboard::SPACE			 ? texts_.get("search_space")
 			: key == Keyboard::ERASE			 ? texts_.get("search_erase")
 												 : "×";
-		if (key < 26 && !keyboard.symbols)
+		// An address is typed as it's shown.
+		if (key < 26 && !(name_ && name_->address))
 			name[0] = static_cast<char>(name[0] - 32);
 		canvas.text(Font::DisplayBold, key < Keyboard::SPACE ? 22 : key == Keyboard::CLEAR ? 30 : 18, box.x + box.w / 2, box.y + H / 2,
 			here ? text_color_on(theme_.accent) : strong ? INK : KEY_EDGE, name, Align::Center);

@@ -101,12 +101,14 @@ void Interface::update_dialog(uint16_t pressed, Request &request)
 
 void Interface::ask_name(std::string title, std::string text, std::function<void(Request &, const std::string &)> run)
 {
-	name_ = NameEntry{ std::move(title), std::move(text), {}, {}, false, std::move(run) };
+	name_ = NameEntry{ std::move(title), std::move(text), {}, {}, {}, false, std::move(run) };
 }
 
-void Interface::ask_address(std::string title, std::function<void(Request &, const std::string &)> run, std::string now, std::string example)
+void Interface::ask_address(std::string title, std::function<void(Request &, const std::string &)> run, std::string now, std::string example, std::string start)
 {
-	name_ = NameEntry{ std::move(title), std::move(now), std::move(example), {}, true, std::move(run) };
+	if (now.empty())
+		now = start;
+	name_ = NameEntry{ std::move(title), std::move(now), std::move(example), std::move(start), {}, true, std::move(run) };
 }
 
 void Interface::update_name(uint16_t pressed, Request &request)
@@ -123,13 +125,15 @@ void Interface::update_name(uint16_t pressed, Request &request)
 		const bool starts = !address && (text.empty() || text.back() == ' ');
 		const size_t size = text.size();
 		name_->keyboard.press(text, BYTES_MAX);
+		if (name_->keyboard.at == Keyboard::CLEAR)
+			text = name_->start;
 		if (starts && text.size() > size && text.back() >= 'a' && text.back() <= 'z')
 			text.back() = static_cast<char>(text.back() - 32);
 	}
 	if (pressed & BUTTON_X)
 		Keyboard::erase(text);
 	if (pressed & BUTTON_Y && address)
-		name_->keyboard.symbols = !name_->keyboard.symbols;
+		name_->keyboard.next_set();
 	if (pressed & BUTTON_B) {
 		name_.reset();
 	} else if (pressed & BUTTON_START) {
@@ -286,9 +290,26 @@ void Interface::draw_sheet(Canvas &canvas, const Status &status, float seconds)
 		const Box row = { x, y, width, 58 };
 		const bool here = i == sheet_.selected && sheet_.open;
 		canvas.fill(row, here ? theme_.accent : theme_.surface, 1, small_radius());
-		canvas.text(Font::TextSemiBold, 21, row.x + 22, row.y + row.h / 2, here ? text_color_on(theme_.accent) : item.warns ? WARM : INK, item.text,
-			Align::Left, width - 44);
+		const bool tried = !item.covers.empty();
+		const CoversState state = tried ? covers_state(item.covers) : CoversState::Trying;
+		canvas.text(Font::TextSemiBold, 21, row.x + 22, row.y + row.h / 2, here ? text_color_on(theme_.accent) : item.warns ? WARM : state_color(state), item.text,
+			Align::Left, width - (tried ? 84 : 44));
+		if (tried)
+			draw_state(canvas, row.x + row.w - 30, row.y + row.h / 2, state);
 		y += 68;
+	}
+	if (const SheetItem *const on = sheet_.items.empty() ? nullptr : &sheet_.items[sheet_.selected]; on && !on->covers.empty()) {
+		constexpr const char *STATES[] = { "covers_trying", "covers_works", "covers_empty", "covers_silent" };
+		y += 16 + 26 * static_cast<float>(canvas.paragraph(Font::Text, 19, x, y + 16, INK, texts_.get(STATES[static_cast<size_t>(covers_state(on->covers))]), width, 2));
+		// All of it, as what tells two apart may not fit above.
+		std::string_view rest = on->text;
+		for (int line = 0; line < 5 && !rest.empty(); line++, y += 23) {
+			size_t fits = 1;
+			while (fits < rest.size() && Canvas::text_width(Font::Text, 17, rest.substr(0, fits + 1)) <= width)
+				fits++;
+			canvas.text(Font::Text, 17, x, y, DIM, rest.substr(0, fits));
+			rest.remove_prefix(fits);
+		}
 	}
 	if (!sheet_.shows_status)
 		return;

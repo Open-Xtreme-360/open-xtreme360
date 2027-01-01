@@ -7,9 +7,9 @@ apps-plugin-details 2.25 1548 7 2
 assistants 4.55 1748 1 8
 closing 6.08 4138 7 5
 controllers 4.50 4001 1 4
-covers-address 4.68 2340 1 11
-covers-edit 7.87 5364 1 15
-covers-list 5.20 2582 1 10
+covers-address 4.68 2390 1 11
+covers-edit 7.87 5430 1 15
+covers-list 5.20 2794 1 11
 delete 4.87 2078 3 2
 details 2.59 1340 3 1
 disc-empty 6.08 4074 7 5

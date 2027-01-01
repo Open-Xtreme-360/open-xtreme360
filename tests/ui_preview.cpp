@@ -205,6 +205,11 @@ int main(int argc, char **argv)
 	};
 	// Stands in for the launcher: whatever's asked for arrives.
 	const auto answer = [&](Interface &interface, const Request &request) {
+		if (request.try_covers || request.look_for_covers) {
+			CoversState state = CoversState::Works;
+			for (const std::string &address : interface.settings().covers)
+				interface.set_covers_state(address, std::exchange(state, CoversState::Silent));
+		}
 		for (const auto &[side, path] : request.list)
 			interface.set_folder(side, path, { { "Content", true, 0 }, { "Games", true, 0 }, { "Xtreme360", true, 0 }, { "launch.ini", false, 12728 } });
 		if (!request.find.empty()) {
@@ -413,7 +418,7 @@ int main(int argc, char **argv)
 	settings_with_servers.servers = { servers[0].url, servers[1].url };
 	shot("downloads", 14, 3, { LB, LB, LB, LB, DOWN, DOWN, DOWN, DOWN }, 1280, {}, settings_with_servers);
 	shot("downloads-actions", 14, 3, { LB, LB, LB, LB, A }, 1280, {}, settings_with_servers);
-	shot("downloads-address", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, A, BUTTON_Y, A }, 1280, {}, settings_with_servers);
+	shot("downloads-address", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, A, BUTTON_Y, BUTTON_Y, A }, 1280, {}, settings_with_servers);
 	servers.clear();
 	downloads.clear();
 	covers = false;

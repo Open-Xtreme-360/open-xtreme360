@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/cover_address.h"
 #include "core/library.h"
 #include "core/ready_picture.h"
 #include "services/http.h"
@@ -47,6 +48,10 @@ public:
 	void want(const Game &game, Art art = Art::Cover);
 	// Other addresses. What wasn't found before may be there.
 	void look_in(std::vector<std::string> addresses);
+	// Sees whether each address gives covers, with some of these games and some that most collections have.
+	void try_addresses(const std::vector<Game> &games);
+	// One that was tried, and how it did.
+	std::optional<std::pair<std::string, CoversState>> take_tried();
 	// The network's there. Until then nothing is looked for on it.
 	void go_online();
 	// Makes the covers that were never shown, on another thread that goes once it's done. games is the whole library: what's
@@ -77,6 +82,8 @@ private:
 	void run_ahead();
 	enum class Found { Image, Nowhere, NoAnswer, Unclear };
 	Found look_online(const std::vector<std::string> &addresses, const Game &game, Art art, std::string &image) const;
+	HttpAnswer fetch_image(const std::string &url) const;
+	CoversState try_address(const std::string &address, const std::vector<Game> &games) const;
 	void forget_missing() const;
 
 	const std::string folder_;
@@ -85,11 +92,14 @@ private:
 	std::condition_variable wake_;
 	std::vector<std::string> addresses_;
 	bool forget_ = false;
+	std::vector<std::string> to_try_;
+	std::vector<Game> try_with_;
+	std::vector<std::pair<std::string, CoversState>> tried_;
 	std::vector<Wanted> wanted_, wanted_online_;
 	std::vector<std::pair<Wanted, uint64_t>> to_check_; // only for its thread
 	std::chrono::steady_clock::time_point online_from_ = std::chrono::steady_clock::time_point::max();
 	std::vector<Cover> ready_;
-	std::atomic<bool> any_ready_ = false;
+	std::atomic<bool> any_ready_ = false, any_tried_ = false;
 	std::atomic<bool> stop_ = false;
 	std::mutex keeping_;
 	std::vector<std::pair<std::string, Game>> ahead_; // by their names in the covers folder

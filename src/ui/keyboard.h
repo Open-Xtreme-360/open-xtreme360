@@ -11,11 +11,12 @@ struct Keyboard {
 	static constexpr size_t SPACE = 36, ERASE = 37, CLEAR = 38, COUNT = 39, COLUMNS = 6;
 
 	size_t at = 0;
-	bool symbols = false; // in place of the letters and digits, for an address
+	enum Set : uint8_t { Small, Capitals, Symbols } set = Small; // an address may need them all
 
 	static char letter(size_t key); // in small letters, 0 for the last two
 	static char symbol(size_t key);
-	char key(size_t key) const { return symbols && key < SPACE ? symbol(key) : letter(key); }
+	char key(size_t key) const;
+	void next_set() { set = set == Small ? Capitals : set == Capitals ? Symbols : Small; }
 	bool at_right_edge() const;
 	// Past the last key of a row comes the next row, and past the last of all, the first.
 	void step(uint16_t direction);

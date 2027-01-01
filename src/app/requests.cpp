@@ -61,8 +61,11 @@ void Launcher::answer(const Request &request)
 		servers_->look(interface_.settings().servers);
 	if (request.save_profiles && controllers_)
 		worker_->save_text(std::string(PLUGINS_FOLDER) + "/" + CONTROLLERS_PLUGIN + "/user-profiles.bin", profiles_file(*controllers_));
+	if (request.try_covers && !request.look_for_covers)
+		cover_loader_->try_addresses(library_.games);
 	if (request.look_for_covers) {
 		cover_loader_->look_in(interface_.settings().covers);
+		cover_loader_->try_addresses(library_.games);
 		// Those with none are asked for again.
 		for (auto &pictures : art_)
 			std::erase_if(pictures, [](const auto &one) { return !one.second.ready; });
