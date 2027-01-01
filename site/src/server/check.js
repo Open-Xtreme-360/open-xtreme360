@@ -3,7 +3,7 @@
 export const BLOCK = 4 * 1024 * 1024
 const FILE_MAX = 0xffffffff
 const TEXT_MAX = 200
-const KINDS = ['00004000', '00005000', '00007000', '000D0000']
+const KINDS = ['00000002', '00004000', '00005000', '00007000', '000D0000']
 
 const bytes = (text) => new TextEncoder().encode(text).length
 const isText = (value) => typeof value === 'string' && value !== '' && bytes(value) <= TEXT_MAX

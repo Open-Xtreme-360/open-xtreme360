@@ -20,6 +20,7 @@ struct ServerGame {
 	// may be missing.
 	std::string path = {};
 	uint32_t title_id = 0;
+	bool streaming = true; // where the server allows it: not if the game needs something on the hard drive
 	bool operator==(const ServerGame &) const = default;
 };
 

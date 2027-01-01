@@ -35,7 +35,7 @@ constexpr std::string_view SCHEME = "server:/";
 // The console's plug-in asks for the pieces without encryption.
 bool can_stream(const Shelf::Place &place, const Game &game, const ServerGame &source)
 {
-	return place.index->streaming && game.kind == GameKind::Folder && !source.path.empty() && place.url.starts_with("http://");
+	return place.index->streaming && source.streaming && game.kind == GameKind::Folder && !source.path.empty() && place.url.starts_with("http://");
 }
 
 std::vector<std::string_view> words_of(std::string_view query)

@@ -1102,8 +1102,9 @@ static void test_game_server()
 		{"id":"../x","name":"Bad","size":1,"files":"x.json"},{"id":"b","name":"Bad","size":1,"files":"../x.json"},{"id":"c","name":"Bad","files":"x.json"}]})");
 	CHECK(index && index->name == "Mine" && index->games.size() == 1 && index->games[0].system == "PS1" && index->games[0].bytes == 10);
 	const auto more = parse_server(R"({"format":"xtreme360-games-1","name":"M","games":[
-		{"id":"a","name":"A","size":1,"files":"a","path":"Games/A/default.xex","title":"45410830"},{"id":"b","name":"B","size":1,"files":"b","path":"../x","title":"zz"}]})");
+		{"id":"a","name":"A","size":1,"files":"a","path":"Games/A/default.xex","title":"45410830"},{"id":"b","streaming":false,"name":"B","size":1,"files":"b","path":"../x","title":"zz"}]})");
 	CHECK(more && more->games[0].path == "Games/A/default.xex" && more->games[0].title_id == 0x45410830 && more->games[1].path.empty() && !more->games[1].title_id);
+	CHECK(more && more->games[0].streaming && !more->games[1].streaming);
 	const auto streams = [](const char *said) {
 		const auto one = parse_server(std::string(R"({"format":"xtreme360-games-1","name":"M",)") + said + R"("games":[]})");
 		return one && one->streaming;
@@ -1115,7 +1116,7 @@ static void test_game_server()
 	const auto list = [&](const std::string &path, const std::string &size = "5", const std::string &blocks = "1") {
 		return parse_server_files(R"({"block":4194304,"files":[{"path":")" + path + R"(","size":)" + size + R"(,"blocks":[)" + (blocks == "1" ? "\"" + hash + "\"" : blocks) + "]}]}");
 	};
-	CHECK(list("Games/Mine/default.xex") && list("Roms/PS1/a.cue") && list("Content/0000000000000000/584109FF/000D0000/ABC") && list("Roms/NES/empty.nes", "0", ""));
+	CHECK(list("Games/Mine/default.xex") && list("Roms/PS1/a.cue") && list("Content/0000000000000000/584109FF/000D0000/ABC") && list("Content/0000000000000000/545408A7/00000002/ABC") && list("Roms/NES/empty.nes", "0", ""));
 	for (const char *const path : { "default.xex", "Games/default.xex", "Games/../launch.ini", "Games/a/../../launch.ini", "/Games/a/b", "Games//a/b", "hdd:/Games/a/b",
 			 "Xtreme360/a/default.xex", "Content/E000012345678901/584109FF/00000001/save", "Content/0000000000000000/584109FF/00000001/ABC",
 			 "Content/0000000000000000/FFFE07D1/00010000/ABC", "Games\\a\\b\\c" })

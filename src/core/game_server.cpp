@@ -50,7 +50,8 @@ std::vector<std::string_view> parts_of(std::string_view path)
 // Only where games go, and never another profile's saves or what's the system's.
 bool is_game_path(std::string_view path)
 {
-	constexpr std::string_view KINDS[] = { "00004000", "00005000", "00007000", "000D0000" };
+	// The first is what some discs install for the game's other disc to play.
+	constexpr std::string_view KINDS[] = { "00000002", "00004000", "00005000", "00007000", "000D0000" };
 	const std::vector<std::string_view> parts = parts_of(path);
 	if (parts.size() < 3 || !std::all_of(parts.begin(), parts.end(), is_file_name))
 		return false;
@@ -80,6 +81,7 @@ std::optional<ServerIndex> parse_server(std::string_view text)
 		if (!good)
 			continue;
 		game.bytes = static_cast<uint64_t>(bytes);
+		game.streaming = !cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(item, "streaming"));
 		if (const std::string path = text_of(item, "path"); path.size() <= TEXT_MAX && is_game_path(path))
 			game.path = path;
 		if (const std::string title = text_of(item, "title"); is_hex(title, 8, true))
