@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace x360 {
 
@@ -24,6 +26,18 @@ struct Theme {
 // Never fails: a missing or invalid value keeps the default one, and out of range numbers go to the nearest valid.
 Theme parse_theme(std::string_view json);
 std::string write_theme(const Theme &theme);
+
+// One of those to choose from: the launcher's own, or a .json that the user put in its themes folder.
+struct ThemeFile {
+	Theme theme;
+	std::string file = {}; // its path; empty for the launcher's
+};
+constexpr size_t THEMES_MAX = 12; // with the user's
+const std::vector<ThemeFile> &own_themes();
+// With the background and the surface darkened if light text on them couldn't be read.
+Theme readable(Theme theme);
+// The ones in a folder that are themes, by name.
+std::vector<ThemeFile> read_themes(const std::string &folder);
 
 struct Hsv {
 	float hue = 0;        // 0 to 360

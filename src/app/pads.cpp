@@ -68,12 +68,13 @@ uint16_t Launcher::read_pads()
 #ifdef XTREME360_DEV
 	if (auto more = remote.presses.take())
 		presses_.insert(presses_.end(), more->begin(), more->end());
+#endif
+	constexpr uint32_t FRAMES_EACH = 12;
 	static uint32_t frame = 0;
-	if (++frame % 12 == 0 && !presses_.empty()) {
+	if (++frame % FRAMES_EACH == 0 && !presses_.empty()) {
 		pressed |= presses_.front();
 		presses_.erase(presses_.begin());
 	}
-#endif
 	return pressed;
 }
 

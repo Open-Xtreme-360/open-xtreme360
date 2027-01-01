@@ -7,6 +7,8 @@
 #include <cstdio>
 #include <memory>
 
+#include "core/file.h"
+#include "core/files.h"
 #include "core/kept_file.h"
 
 namespace x360 {
@@ -161,6 +163,50 @@ Theme parse_theme(std::string_view text)
 	read_number(json.get(), "transition", TRANSITION_MAX, theme.transition);
 	read_number(json.get(), "transition_speed", TRANSITION_SPEED_MAX, theme.transition_speed);
 	return theme;
+}
+
+const std::vector<ThemeFile> &own_themes()
+{
+	static const std::vector<ThemeFile> themes = [] {
+		const auto make = [](const char *name, uint32_t accent, uint32_t background, int corner_radius, int shadow, int transition) {
+			Theme theme = { .name = name, .accent = accent, .corner_radius = corner_radius, .shadow = shadow, .transition = transition };
+			set_background(theme, background);
+			return ThemeFile{ theme };
+		};
+		ThemeFile terminal = { { .name = "Terminal", .accent = 0x33FF66, .background_top = 0x000000, .background_bottom = 0x000000, .surface = 0x0A140D, .corner_radius = 0, .shadow = 0, .transition = 0 } };
+		// Ubuntu and Zorin are a nod to two systems that brought many to Linux: only their colors.
+		return std::vector<ThemeFile>{ {}, make("Zorin", 0x15A6F0, 0x17212B, 16, 40, 1), make("Ubuntu", 0xE95420, 0x300A24, 12, 40, 2), make("Lavender", 0xB79CFF, 0x241B3D, 26, 40, 1),
+			make("Amber", 0xFFB000, 0x1C1405, 0, 0, 0), std::move(terminal) };
+	}();
+	return themes;
+}
+
+Theme readable(Theme theme)
+{
+	constexpr double LIGHTEST = 0.08;
+	if (std::max({ luminance(theme.background_top), luminance(theme.background_bottom), luminance(theme.surface) }) > LIGHTEST)
+		set_background(theme, theme.surface);
+	return theme;
+}
+
+std::vector<ThemeFile> read_themes(const std::string &folder)
+{
+	constexpr size_t FILES_MAX = 60;
+	std::vector<ThemeFile> themes;
+	for (const FileEntry &entry : list_entries(folder)) {
+		if (entry.folder || !entry.name.ends_with(".json") || themes.size() == FILES_MAX)
+			continue;
+		const std::string path = join_path(folder, entry.name), text = load_file(path, THEME_BYTES_MAX);
+		const Json json(cJSON_ParseWithLength(text.data(), text.size()));
+		if (!cJSON_IsObject(json.get()))
+			continue;
+		Theme theme = readable(parse_theme(text));
+		if (!cJSON_IsString(cJSON_GetObjectItemCaseSensitive(json.get(), "name")))
+			theme.name = entry.name.substr(0, entry.name.size() - 5);
+		themes.push_back({ theme, path });
+	}
+	std::sort(themes.begin(), themes.end(), [](const ThemeFile &a, const ThemeFile &b) { return a.theme.name < b.theme.name; });
+	return themes;
 }
 
 std::string write_theme(const Theme &theme)

@@ -157,7 +157,7 @@ Request Interface::update(uint16_t pressed)
 		}
 	}
 	// Left before A confirmed it.
-	if (look_before_ && !(tab_ == Setup && section_ == Look && inside_))
+	if (look_before_ && !(tab_ == Setup && (section_ == Look || section_ == Themes) && inside_))
 		undo_look();
 	want_files(request);
 	if (library_changed_ && !to_play_.empty())
@@ -522,7 +522,7 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 			break;
 		if (section_ == Network && inside_)
 			hint("A", GREEN, network_line_ == 2 ? "assistants_change" : network_line_ ? "ftp_change" : settings_.ftp ? "ftp_turn_off" : "ftp_turn_on");
-		else if (section_ == Look || section_ == Tongue || section_ == General || section_ == Network)
+		else if (section_ == Look || section_ == Themes || section_ == Tongue || section_ == General || section_ == Network)
 			hint("A", GREEN, "action_choose");
 		else if (section_ == Controllers && !status.pads.empty())
 			hint("A", GREEN, "pad_test");
@@ -530,6 +530,8 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 			hint("A", GREEN, "news_browse");
 		if (section_ == Controllers && !inside_ && can_map())
 			hint("Y", YELLOW, "pad_map");
+		if (section_ == Themes && inside_ && theme_at_ < themes_.size() && !themes_[theme_at_].file.empty())
+			hint("Y", YELLOW, "action_delete");
 		if (section_ == System && update_.state == UpdateStatus::Available)
 			hint("A", GREEN, "update_now");
 		else if (section_ == System && (update_.state <= UpdateStatus::Current || update_.state == UpdateStatus::Failed) && update_.state != UpdateStatus::Checking)

@@ -39,6 +39,7 @@ void Interface::build_index()
 		{ "look_background", "cor tema color theme wallpaper", Look },
 		{ "look_corners", "tema theme", Look },
 		{ "look_shadow", "tema theme", Look },
+		{ "settings_themes", "tema theme cor color aparencia json", Themes },
 		{ "settings_language", "english portugues idioma language", Tongue },
 		{ "option_update_check", "atualizacao atualizar update version", General },
 		{ "option_auto_update", "atualizacao atualizar automatico update automatic", General },

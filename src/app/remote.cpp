@@ -2,14 +2,17 @@
 #include "app/remote.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
 #include <netinet/in.h>
+#include <thread>
 
 #include "app/launcher.h"
 #include "core/file.h"
 #include "platform/xbox/console.h"
+#include "services/assistants.h"
 #include "xsdk/gpu.h"
 #include "xsdk/net.h"
 #include "xsdk/present.h"
@@ -28,6 +31,27 @@ constexpr uint32_t FTP_THREAD = 2;
 } // namespace
 
 Remote remote;
+
+namespace {
+
+// On FTP's threads: has the screen's do it, and waits for what came of it.
+std::string ask(std::string_view command)
+{
+	constexpr int WAIT_MS = 2000, STEP_MS = 10;
+	static std::mutex one_at_a_time;
+	const std::lock_guard lock(one_at_a_time);
+	(void)remote.answered.take();
+	remote.asked.put(std::string(command));
+	for (int waited = 0; waited < WAIT_MS; waited += STEP_MS) {
+		if (auto answer = remote.answered.take())
+			return *answer;
+		std::this_thread::sleep_for(std::chrono::milliseconds(STEP_MS));
+	}
+	(void)remote.asked.take();
+	return refusal("The launcher is busy. Take a screenshot to see with what.");
+}
+
+} // namespace
 
 void Launcher::start_ftp()
 {
@@ -59,6 +83,8 @@ void Launcher::start_ftp()
 			remote.open.put(std::string(command.substr(5)));
 		} else if (command.starts_with("COVERS ") && remote.assistants) {
 			remote.covers.put(std::string(command.substr(7)));
+		} else if (command.starts_with("ASK ") && remote.assistants) {
+			return ask(command.substr(4));
 		}
 #ifdef XTREME360_DEV
 		else if (command == "SHOT")

@@ -357,6 +357,8 @@ void Launcher::take_results()
 		interface_.set_found(found->first, std::move(found->second));
 	if (const auto images = brought_->images.take())
 		interface_.set_images(*images);
+	if (auto themes = brought_->themes.take())
+		interface_.set_themes(std::move(*themes));
 	if (brought_->recovered.take())
 		interface_.say("kept_recovered");
 	if (const auto saved = brought_->events_saved.take())
@@ -416,7 +418,7 @@ void Launcher::refresh_status()
 	if (remote.assistants) {
 		const Heat heat = status_.heat.value_or(Heat{});
 		char text[256];
-		snprintf(text, sizeof text, R"({"version":"%s","clock":"%s","degrees":{"processor":%d,"graphics":%d,"memory":%d},"memory_mb":{"used":%u,"total":%u},"controllers":%u,"covers":)",
+		snprintf(text, sizeof text, R"({"version":"%s","clock":"%s","degrees":{"processor":%d,"graphics":%d,"memory":%d},"memory_mb":{"used":%u,"total":%u},"controllers":%u,"asks":true,"covers":)",
 			XTREME360_VERSION, status_.clock.c_str(), static_cast<int>(heat.cpu), static_cast<int>(heat.gpu), static_cast<int>(heat.memory),
 			static_cast<unsigned>(status_.memory_used >> 20), static_cast<unsigned>(status_.memory_total >> 20), static_cast<unsigned>(status_.pads.size()));
 		std::vector<std::pair<std::string, CoversState>> covers;
@@ -569,6 +571,7 @@ bool Launcher::run()
 			const size_t space = std::min(wanted->find(' '), wanted->size());
 			answer(interface_.add_covers(wanted->substr(0, space), wanted->substr(std::min(space + 1, wanted->size()))));
 		}
+		watch_assistant();
 		steps.mark("update");
 		if (request.play) {
 			const Game game = *request.play;

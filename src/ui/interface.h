@@ -85,6 +85,8 @@ struct Request {
 	std::string favorite;       // the path of the game to turn it on or off for
 	bool save_settings = false;
 	bool save_theme = false;
+	bool list_themes = false;
+	std::string save_theme_as, remove_theme; // a name, and a file
 	bool save_profiles = false; // the controllers', which the plug-in's driver has
 	bool new_password = false;
 	bool check_memory = false;
@@ -129,6 +131,7 @@ public:
 	void set_library(const std::vector<Game> &games);
 	void set_drives(const std::vector<Drive> &drives);
 	// The answer to list_images.
+	void set_themes(std::vector<ThemeFile> users);
 	void set_images(const std::vector<std::string> &images);
 	// What a Request's list and find brought.
 	void set_folder(int side, const std::string &folder, std::vector<FileEntry> entries);
@@ -150,6 +153,16 @@ public:
 	CoversState covers_state(const std::string &address) const;
 	// From an assistant. instead_of is one that's there, as it's shown, or nothing.
 	Request add_covers(const std::string &address, const std::string &instead_of);
+	// The settings, the theme, the addresses and the plug-ins, in JSON, with no password.
+	std::string told() const;
+	// Nothing if it's refused. The value is in JSON, and its name is such as "games.layout" or "theme.accent".
+	std::optional<Request> change(std::string_view name, const std::string &value);
+	std::optional<Request> change_theme(const std::string &json); // all of it, as in a file, with "background" for all that's behind
+	std::optional<Request> use_theme(std::string_view name);
+	std::optional<Request> keep_theme(const std::string &name);
+	std::optional<Request> remove_theme(std::string_view name); // only one of the user's
+	std::optional<Request> change_address(bool server, bool add, const std::string &address);
+	std::optional<Request> change_plugin(std::string_view action, const std::string &id); // ON, OFF, INSTALL, REMOVE or OPEN
 	void set_covers_state(const std::string &address, CoversState state) { covers_states_[address] = state; }
 	// The controllers plug-in's driver, or null while it isn't loaded.
 	void set_controllers(ControllersLink *link);
@@ -178,7 +191,7 @@ public:
 
 private:
 	static constexpr const char *TAB_NAMES[] = { "tab_home", "tab_games", "tab_apps", "tab_files", "tab_plugins", "tab_settings" };
-	enum Section { Controllers, Look, Tongue, General, Network, System, Credits, News, SECTION_COUNT };
+	enum Section { Controllers, Look, Themes, Tongue, General, Network, System, Credits, News, SECTION_COUNT };
 	struct Grid {
 		std::vector<Game> games;         // on the drives
 		std::vector<const Game *> shown; // those and the servers', as the options and the search have them
@@ -346,6 +359,9 @@ private:
 	void update_look(uint16_t pressed, Request &request);
 	void update_picker(uint16_t pressed, Request &request);
 	void enter_look();
+	void enter_themes();
+	void update_themes(uint16_t pressed, Request &request);
+	void draw_themes(Canvas &canvas, float seconds);
 	void next_look_line();
 	void undo_look();
 	void open_picker(bool background);
@@ -495,6 +511,10 @@ private:
 	Section section_ = Controllers;
 	bool inside_ = false; // the focus is in the section rather than on the list of them
 	size_t look_line_ = 0, look_at_ = 0;
+	std::vector<ThemeFile> themes_ = own_themes(); // and the user's
+	size_t theme_at_ = 0; // the last is to save this one
+	float themes_scroll_ = 0;
+	bool themes_asked_ = false;
 	std::optional<Theme> look_before_; // the one confirmed, while another is shown
 	size_t general_line_ = 0;
 	size_t news_line_ = 0; // the section at the top

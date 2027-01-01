@@ -14,7 +14,7 @@ The open source launcher for Xbox 360 consoles with RGH or JTAG. Games, emulator
 - **Your own server:** the games on your computer show among the others, to [download or play over the network](https://open-xtreme-360.github.io/open-xtreme360/server/) (experimental, and off until you turn it on in the server). Only to preserve media you own: it's not an online service or a store
 - **Files:** copies, moves and deletes between the hard drive and USB drives, and by FTP
 - **Plugins**, all off until you want them: [emulators](https://open-xtreme-360.github.io/open-xtreme360/emulators/), a [browser](https://open-xtreme-360.github.io/open-xtreme360/browser/), a [notepad](https://open-xtreme-360.github.io/open-xtreme360/notepad/) to read texts and logs, and [more controllers](https://open-xtreme-360.github.io/open-xtreme360/controllers/)
-- **AI assistants:** [one file on your computer](https://open-xtreme-360.github.io/open-xtreme360/assistants/) lets them see your games and open one, if you allow it
+- **AI assistants:** [one file on your computer](https://open-xtreme-360.github.io/open-xtreme360/assistants/) lets them see your games, open one, and change the settings and the theme, if you allow it
 - **Updates:** installs its own new versions, only if they're signed by the project, and never loses your settings
 
 ## Install
@@ -120,6 +120,7 @@ launcher did in the last two days, with the names of games, but no addresses, pa
 
 - **Translate:** copy `lang/en.json` to your language's code, such as `lang/es.json`, translate the texts and open a pull request.
 - **Make a plugin:** [docs/plugins.md](docs/plugins.md).
+- **Make a theme:** [docs/themes.md](docs/themes.md).
 - **Build:** on Linux with Git and Podman. The first time takes a while, as it builds the compiler, and about 7 GB.
 
   ```bash

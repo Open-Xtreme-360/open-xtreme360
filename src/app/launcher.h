@@ -123,6 +123,8 @@ private:
 	void leave_residents();
 	void take_play_time(const std::string &kept);
 	void answer(const Request &request);
+	std::string answer_assistant(const std::string &command);
+	void watch_assistant();
 	void scan();
 	void new_password();
 	std::optional<ImTextureRef> art(const Game &game, Art kind);
@@ -153,6 +155,7 @@ private:
 		Mailbox<std::pair<std::string, std::vector<FileEntry>>> folders[2];
 		Mailbox<std::pair<std::string, std::vector<Game>>> found;
 		Mailbox<std::vector<std::string>> images;
+		Mailbox<std::vector<ThemeFile>> themes;
 		Mailbox<std::string> new_cover;
 		Mailbox<std::pair<XtremepadLink *, std::string>> resident; // and the time it left in PLAYED_FILE
 		Mailbox<std::string> plugins_stopped; // those the console stopped on, twice in a row
@@ -192,9 +195,8 @@ private:
 	uint32_t frame_ = 0;
 	bool reading_ = false, reading_disc_ = false;
 	std::vector<std::string> scanned_; // the drives with games, as they were when last looked through
-#ifdef XTREME360_DEV
-	std::vector<uint16_t> presses_;
-#endif
+	std::vector<uint16_t> presses_; // from a computer, to come one after the other
+	std::optional<std::pair<Request, int>> leaving_; // what an assistant asked for that ends this, and the frames left
 	std::string profile_id_;
 	uint64_t avatar_of_ = 0;
 	uint32_t avatar_user_ = 0;

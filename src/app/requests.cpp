@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <netdb.h>
 #include <netinet/in.h>
@@ -19,12 +20,15 @@
 #include "platform/xbox/https.h"
 #include "platform/xbox/resident.h"
 #include "play/network_link.h"
+#include "services/assistants.h"
 #include "xsdk/log.h"
 #include "xsdk/thread.h"
 
 namespace x360 {
 
+constexpr int LEAVING_FRAMES = 30; // for the answer to get to who asked
 constexpr size_t LIST_BYTES_MAX = 16 * 1024 * 1024;
+constexpr char THEMES_FOLDER[] = "game:/themes";
 constexpr char NETWORK_FOLDER[] = "game:/network", NETWORK_NAME[] = "\\network\\"; // what's kept of the games played over it
 
 // Does what the screens ask for, except starting a game.
@@ -46,6 +50,18 @@ void Launcher::answer(const Request &request)
 	}
 	if (request.save_theme)
 		worker_->save_text(THEME_FILE, write_theme(interface_.theme()), [](const std::string &text) { return write_theme(parse_theme(text)); });
+	if (request.list_themes || !request.save_theme_as.empty() || !request.remove_theme.empty()) {
+		worker_->post([brought = brought_, name = request.save_theme_as, old = request.remove_theme, text = write_theme(interface_.theme())] {
+			if (!name.empty()) {
+				(void)mkdir(THEMES_FOLDER, 0777);
+				(void)save_file(std::string(THEMES_FOLDER) + "/" + name + ".json", text);
+			}
+			if (!old.empty())
+				(void)remove(old.c_str());
+			if (!brought->closing)
+				brought->themes.put(read_themes(THEMES_FOLDER));
+		});
+	}
 	if (!request.favorite.empty())
 		change_game(request.favorite, [](Game &game) { game.favorite = !game.favorite; });
 	if (request.new_password) {
@@ -157,6 +173,82 @@ void Launcher::answer(const Request &request)
 			leave_to_firmware(request.power == Power::Restart ? Firmware::Restart : Firmware::PowerOff);
 		// It didn't work.
 		start_threads();
+	}
+}
+
+// What an assistant asks for, in JSON.
+std::string Launcher::answer_assistant(const std::string &command)
+{
+	const auto cut = [](const std::string &text) {
+		const size_t space = std::min(text.find(' '), text.size());
+		return std::pair(text.substr(0, space), text.substr(std::min(space + 1, text.size())));
+	};
+	const auto [what, rest] = cut(command);
+	const auto [action, about] = cut(rest);
+	const bool copying = runner_.has_value();
+	std::optional<Request> request;
+	if (what == "SETTINGS")
+		return interface_.told();
+	if (what == "DOWNLOADS")
+		return downloads_json(downloads_->list());
+	if (what == "FIND")
+		return found_json(shelf_ ? *shelf_ : Shelf(), rest);
+	if (what == "SET") {
+		request = interface_.change(action, about);
+	} else if (what == "THEME") {
+		request = action == "USE" ? interface_.use_theme(about) : action == "KEEP" ? interface_.keep_theme(about) : action == "REMOVE" ? interface_.remove_theme(about) : interface_.change_theme(rest);
+	} else if (what == "SERVER" || what == "COVERS") {
+		request = interface_.change_address(what == "SERVER", action == "ADD", about);
+	} else if (what == "PLUGIN") {
+		request = interface_.change_plugin(action, about);
+	} else if (what == "FAVORITE") {
+		const auto game = std::find_if(library_.games.begin(), library_.games.end(), [&](const Game &one) { return one.path == about; });
+		if (game != library_.games.end())
+			request.emplace().favorite = game->favorite == (action == "ON") ? "" : about;
+	} else if (what == "DOWNLOAD") {
+		const std::vector<Download> all = downloads_->list();
+		const bool known = std::any_of(all.begin(), all.end(), [&](const Download &one) { return one.game.id == about && one.state != Download::Done; });
+		const auto at = shelf_ ? shelf_->find(about) : std::nullopt;
+		if (action == "START" && at && !known)
+			request.emplace().download = { shelf_->url(*at), shelf_->source(*at) };
+		else if (action == "PAUSE" && known)
+			request.emplace().pause_download = about;
+		else if (action == "RESUME" && known)
+			request.emplace().resume_download = about;
+	} else if (what == "PRESS") {
+		// Buttons in hexadecimal, one after the other.
+		constexpr size_t PRESSES_MAX = 50;
+		for (const char *at = rest.c_str();;) {
+			char *end = nullptr;
+			const unsigned long press = strtoul(at, &end, 16);
+			if (end == at || presses_.size() >= PRESSES_MAX)
+				break;
+			presses_.push_back(static_cast<uint16_t>(press));
+			at = end;
+		}
+		request.emplace();
+	} else if (what == "POWER" && copying) {
+		return refusal("Files are being copied. Wait for them, or cancel it on the console.");
+	} else if (what == "POWER" && (action == "RESTART" || action == "OFF")) {
+		request.emplace().power = action == "OFF" ? Power::Off : Power::Restart;
+	}
+	if (!request)
+		return refusal("The launcher didn't accept it.");
+	if (request->power != Power::None || !request->open_plugin.empty())
+		leaving_ = { *request, LEAVING_FRAMES };
+	else
+		answer(*request);
+	return R"({"ok":true})";
+}
+
+void Launcher::watch_assistant()
+{
+	if (const auto command = remote.asked.take())
+		remote.answered.put(answer_assistant(*command));
+	// Ending under the Xbox menu freezes the console.
+	if (leaving_ && --leaving_->second <= 0 && !menu_open_) {
+		const Request request = std::exchange(leaving_, std::nullopt)->first;
+		answer(request);
 	}
 }
 

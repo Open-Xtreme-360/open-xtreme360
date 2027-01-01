@@ -12,6 +12,8 @@
 namespace x360 {
 void Interface::update_setup(uint16_t pressed, Request &request)
 {
+	if (section_ == Themes && !themes_asked_)
+		themes_asked_ = request.list_themes = true;
 	if (!inside_) {
 		if (pressed & BUTTON_B)
 			return go_to(Home);
@@ -19,6 +21,8 @@ void Interface::update_setup(uint16_t pressed, Request &request)
 		if (pressed & (BUTTON_A | BUTTON_RIGHT) && section_ != System && section_ != Credits) {
 			inside_ = true;
 			enter_look();
+			enter_themes();
+			request.list_themes = section_ == Themes;
 			return;
 		}
 	}
@@ -54,6 +58,7 @@ void Interface::update_setup(uint16_t pressed, Request &request)
 	}
 	switch (section_) {
 	case Look: return update_look(pressed, request);
+	case Themes: return update_themes(pressed, request);
 	case Tongue:
 		language_line_ = move_along(language_line_, languages_.size(), pressed);
 		if (pressed & BUTTON_LEFT)
@@ -94,13 +99,13 @@ void Interface::choose_language(size_t index)
 
 void Interface::draw_setup(Canvas &canvas, const Status &status)
 {
-	const char *const NAMES[SECTION_COUNT] = { "settings_controllers", "settings_look", "settings_language", "settings_general", "settings_network", "settings_system", "settings_credits", "settings_news" };
+	const char *const NAMES[SECTION_COUNT] = { "settings_controllers", "settings_look", "settings_themes", "settings_language", "settings_general", "settings_network", "settings_system", "settings_credits", "settings_news" };
 	for (int i = 0; i < SECTION_COUNT; i++) {
-		const Box row = { LEFT, 116 + static_cast<float>(i) * 62.5f, 260, 56 };
+		const Box row = { LEFT, 116 + static_cast<float>(i) * 56.5f, 260, 52 };
 		const bool here = i == section_, lit = here && !inside_ && !covered();
 		if (here)
 			canvas.fill(row, lit ? theme_.accent : raised(), 1, small_radius());
-		canvas.text(Font::TextSemiBold, 22, row.x + 18, row.y + 28, lit ? text_color_on(theme_.accent) : INK, texts_.get(NAMES[i]), Align::Left, 224);
+		canvas.text(Font::TextSemiBold, 22, row.x + 18, row.y + 26, lit ? text_color_on(theme_.accent) : INK, texts_.get(NAMES[i]), Align::Left, 224);
 	}
 	const Box pane = { PANE, 116, PANE_WIDTH, 504 };
 	canvas.shadow(pane, radius(), theme_.shadow);
@@ -111,6 +116,7 @@ void Interface::draw_setup(Canvas &canvas, const Status &status)
 	switch (section_) {
 	case Controllers: draw_controllers(canvas, status); break;
 	case Look: draw_look(canvas); break;
+	case Themes: draw_themes(canvas, seconds_); break;
 	case Tongue: draw_language(canvas); break;
 	case General: draw_general(canvas); break;
 	case Credits: draw_credits(canvas); break;

@@ -47,6 +47,7 @@
 #include "core/support.h"
 #include "core/theme.h"
 #include "core/xex.h"
+#include "services/assistants.h"
 #include "services/ftp.h"
 #include "services/downloads.h"
 #include "services/game_servers.h"
@@ -263,6 +264,21 @@ static void test_theme()
 
 	CHECK(text_color_on(0xFFFFFF) == 0x000000 && text_color_on(0x4CCB6C) == 0x000000);
 	CHECK(text_color_on(0x000000) == 0xFFFFFF && text_color_on(0x264A94) == 0xFFFFFF);
+	// Those to choose from can all be read, have names of their own, and are the same once kept.
+	for (const ThemeFile &one : own_themes()) {
+		CHECK(readable(one.theme) == one.theme && parse_theme(write_theme(one.theme)) == one.theme && one.file.empty());
+		CHECK(contrast(0xF3F5F4, one.theme.surface) > 7 && contrast(one.theme.accent, one.theme.surface) > 3);
+		CHECK(std::count_if(own_themes().begin(), own_themes().end(), [&](const ThemeFile &other) { return other.theme.name == one.theme.name; }) == 1);
+	}
+	CHECK(own_themes()[0].theme == Theme{});
+	const fs::path folder = fs::temp_directory_path() / ("x360-themes-" + std::to_string(getpid()));
+	fs::create_directories(folder / "other.json");
+	CHECK(save_file((folder / "b.json").string(), R"({"accent":"#FF0000","surface":"#FFFFFF"})"));
+	CHECK(save_file((folder / "a.json").string(), R"({"name":"Z"})") && save_file((folder / "c.json").string(), "no"));
+	const std::vector<ThemeFile> read = read_themes(folder.string());
+	CHECK(read.size() == 2 && read[0].theme.name == "Z" && read[1].theme.name == "b" && read[1].theme.accent == 0xFF0000 && contrast(0xFFFFFF, read[1].theme.surface) > 7);
+	CHECK(read_themes((folder / "none").string()).empty());
+	fs::remove_all(folder);
 }
 
 static std::string read_text_file(const fs::path &path)
@@ -1284,6 +1300,11 @@ static void test_shelf()
 	add("f", "Old List", "PS1", 50, "");
 	const auto other = std::make_shared<ServerIndex>(*index);
 	const auto shelf = make_shelf({ { index, "http://one/" }, { other, "http://two/" } });
+	// What an assistant is told, in one line and with no address, as that may have a password.
+	CHECK(found_json(*shelf, "zeb") == R"x({"total":1,"games":[{"id":"b","name":"Zebra (USA)","system":"GBC","bytes":10}]})x");
+	CHECK(found_json(*shelf, "").starts_with(R"({"total":6,)") && found_json(Shelf(), "a") == R"({"total":0,"games":[]})");
+	const Download coming = { "http://me:secret@one/", index->games[1], Download::Retrying, Download::Network, 4, 10, 0, 3 };
+	CHECK(downloads_json({ coming }) == R"x([{"id":"b","name":"Zebra (USA)","state":"trying_again","why":"network","done":4,"total":10,"bytes_a_second":0}])x" && downloads_json({}) == "[]");
 	// Only an Xbox 360 game, and only from a server that says so.
 	const auto allowed = std::make_shared<ServerIndex>(*index);
 	allowed->streaming = true;
