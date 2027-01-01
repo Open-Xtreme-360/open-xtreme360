@@ -183,7 +183,7 @@ int main(int argc, char **argv)
 	status.heat = Heat{ 58.4f, 55.1f, 49 };
 	status.memory_total = 512u << 20;
 	status.memory_used = 214u << 20;
-	status.version = "0.0.2 beta";
+	status.version = "0.0.4 beta";
 	status.ftp_address = "192.168.0.10";
 	status.ftp_user = "xtreme";
 	status.ftp_password = "12345678";
@@ -192,7 +192,7 @@ int main(int argc, char **argv)
 		// One plug-in with pictures, beside those with none.
 		if (game.path.starts_with(PLUGINS_FOLDER))
 			return game.path.contains("controllers") ? std::nullopt : std::optional(drawn_cover(game.path.contains("browser") ? 1 : 3));
-		return covers && art == Art::Cover ? std::optional(drawn_cover(game.title_id / 7919)) : std::nullopt;
+		return covers && art == Art::Cover ? std::optional(drawn_cover(game.title_id || !game.server ? game.title_id / 7919 : static_cast<uint32_t>(game.name.size()))) : std::nullopt;
 	};
 	status.pads = { { .name = "Xbox 360", .buttons = BUTTON_A, .left_x = 20000 } };
 	std::vector<Drive> drives = {
@@ -233,8 +233,12 @@ int main(int argc, char **argv)
 		made.files = { { "default.xex", "", bytes } };
 		if (std::string_view(id) == "browser")
 			made.program = "default.xex";
-		made.steps = { { "en", { "Turn it on, and open it in Apps.", "Write an address or a search.", "Secure sites need the console's date to be right." } },
-			{ "pt-BR", { "Ligue e abra em Apps.", "Escreva um endereço ou uma pesquisa.", "Sites seguros precisam da data certa no console." } } };
+		if (std::string_view(id) == "emulators")
+			made.steps = { { "en", { "Turn it on.", "Put your games in Roms, in a folder for each system.", "Press both sticks in for the menu." } },
+				{ "pt-BR", { "Ligue.", "Ponha seus jogos em Roms, uma pasta por sistema.", "Aperte os dois analógicos para o menu." } } };
+		else
+			made.steps = { { "en", { "Turn it on, and open it in Apps.", "Write an address or a search.", "Secure sites need the console's date to be right." } },
+				{ "pt-BR", { "Ligue e abra em Apps.", "Escreva um endereço ou uma pesquisa.", "Sites seguros precisam da data certa no console." } } };
 		return made;
 	};
 	const std::vector<Plugin> catalog = {
@@ -250,16 +254,22 @@ int main(int argc, char **argv)
 	std::vector<GameServer> servers;
 	std::shared_ptr<const Shelf> shelf = make_shelf({});
 	std::vector<Download> downloads;
-	const auto make_downloads = [&] {
-		const auto game = [](const char *id, const char *name, const char *system, uint64_t bytes) { return ServerGame{ .id = id, .name = name, .system = system, .bytes = bytes, .files = "x.json", .path = std::string(std::string_view(system) == "Xbox 360" ? "Games/" : "Roms/") + name }; };
+	// With a server that doesn't answer and a download that lost the network, or with all well, as the READMEs and the site show them.
+	const auto make_downloads = [&](bool well) {
+		const auto game = [](const char *id, const char *name, const char *system, uint64_t bytes, uint32_t cover) {
+			const char *const folder = std::string_view(system) == "Xbox 360" ? "Games/" : "Roms/";
+			return ServerGame{ .id = id, .name = name, .system = system, .bytes = bytes, .files = "x.json", .path = std::string(folder) + name, .title_id = cover * 7919 };
+		};
 		const auto index = std::make_shared<ServerIndex>(ServerIndex{ english ? "My shelf" : "Minha estante",
-						{ game("a", english ? "Valley of Winds" : "Vale dos Ventos", "Xbox 360", 6'812'000'000), game("b", "Neon Rali", "Xbox 360", 7'104'000'000),
-							game("c", "He Run", "PS1", 41'000'000), game("d", "Nova", "NES", 40'976), game("e", "Miniplanets", "Mega Drive", 524'288) } });
+						{ game("a", "Glacier", "Xbox 360", 6'812'000'000, 9), game("b", "Solaris 4", "Xbox 360", 7'104'000'000, 5),
+							game("c", "He Run", "PS1", 41'000'000, 11), game("d", "Nova", "NES", 40'976, 10), game("e", "Miniplanets", "Mega Drive", 524'288, 12) } });
 		index->streaming = true;
-		servers = { { "http://192.168.0.5:8360/", GameServer::Ready, index }, { "http://me:secret@192.168.0.9/", GameServer::Unreachable } };
+		servers = { { "http://192.168.0.5:8360/", GameServer::Ready, index } };
+		if (!well)
+			servers.push_back({ "http://me:secret@192.168.0.9/", GameServer::Unreachable });
 		shelf = make_shelf({ { index, servers[0].url } });
 		downloads = { { servers[0].url, index->games[0], Download::Running, Download::None, 2'900'000'000, 6'812'000'000, 9'400'000, 0 },
-			{ servers[0].url, index->games[1], Download::Retrying, Download::Network, 410'000'000, 7'104'000'000, 0, 8 },
+			{ servers[0].url, index->games[1], well ? Download::Waiting : Download::Retrying, well ? Download::None : Download::Network, 410'000'000, 7'104'000'000, 0, well ? 0 : 8 },
 			{ servers[0].url, index->games[3], Download::Done, Download::None, 40'976, 40'976, 0, 0 } };
 	};
 	ControllersLink *driven = nullptr;
@@ -401,6 +411,7 @@ int main(int argc, char **argv)
 	shot("picker", 14, 3, { LB, LB, DOWN, A, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, A, RB, RB, RB, RB, RB, RB, RB, RB }, 1280);
 	shot("picker-ground", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT, RIGHT, RIGHT, RIGHT, A }, 1280);
 	shot("language", 14, 3, { LB, LB, DOWN, DOWN, A, BUTTON_UP, A }, 1280);
+	shot("languages", 14, 3, { LB, LB, DOWN, DOWN, A }, 1280);
 	shot("general", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN }, 1280);
 	shot("covers-address", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN }, 1280, {}, { .covers = { "http://192.168.0.5:8360/Covers/" } });
 	const Settings two_covers = { .covers = { "http://192.168.0.5:8360/Covers/", "https://example.com/art/{system}/{name}.png" } };
@@ -418,9 +429,9 @@ int main(int argc, char **argv)
 		shot(name, 14, 3, presses, 1280);
 		shown_update = {};
 	};
-	shot_update("update", { UpdateStatus::Available, UpdateStatus::None, "0.0.3", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, A });
-	shot_update("update-ready", { UpdateStatus::Available, UpdateStatus::None, "0.0.3", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN });
-	shot_update("update-on", { UpdateStatus::Downloading, UpdateStatus::None, "0.0.3", 42 }, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN });
+	shot_update("update", { UpdateStatus::Available, UpdateStatus::None, "0.0.5", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, A });
+	shot_update("update-ready", { UpdateStatus::Available, UpdateStatus::None, "0.0.5", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN });
+	shot_update("update-on", { UpdateStatus::Downloading, UpdateStatus::None, "0.0.5", 42 }, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN });
 	shot_update("update-refused", { UpdateStatus::Failed, UpdateStatus::Untrusted, "", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN });
 	Settings settings_with_servers;
 	shot("plugins-none", 14, 3, { LB, LB, LB }, 1280);
@@ -440,20 +451,22 @@ int main(int argc, char **argv)
 	shot("plugin-coming", 14, 3, { LB, LB, LB, DOWN, DOWN }, 1280);
 	plugin_status = {};
 	plugin_status.state = PluginStatus::Idle;
-	make_downloads();
-	settings_with_servers.servers = { servers[0].url, servers[1].url };
-	shot("games-servers", 4, 3, { RB, RIGHT, RIGHT }, 1280, {}, settings_with_servers);
+	make_downloads(true);
+	settings_with_servers.servers = { servers[0].url };
+	shot("games-servers", 4, 3, { RB, RIGHT }, 1280, {}, settings_with_servers);
 	shot("games-search", 4, 3, { RB, BUTTON_LEFT_THUMB, RIGHT, RIGHT, RIGHT, RIGHT, A }, 1280, {}, settings_with_servers);
-	shot("games-nothing", 4, 3, { RB, BUTTON_LEFT_THUMB, DOWN, DOWN, DOWN, DOWN, RIGHT, A, BUTTON_START }, 1280, {}, settings_with_servers);
-	shot("games-bar", 4, 3, { RB, BUTTON_UP }, 1280, {}, settings_with_servers);
-	shot("games-offer", 4, 3, { RB, RIGHT, RIGHT, RIGHT, RIGHT, BUTTON_Y }, 1280, {}, settings_with_servers);
+	shot("transfers", 4, 3, { RB, BUTTON_RIGHT_THUMB }, 1280, {}, settings_with_servers);
 	{
 		const auto coming = std::exchange(downloads, {});
-		shot("games-offer-there", 4, 3, { RB, RIGHT, RIGHT, RIGHT, A }, 1280, {}, settings_with_servers);
+		shot("games-offer-there", 4, 3, { RB, BUTTON_LEFT, BUTTON_LEFT, A }, 1280, {}, settings_with_servers);
 		downloads = coming;
 	}
+	make_downloads(false);
+	settings_with_servers.servers = { servers[0].url, servers[1].url };
+	shot("games-nothing", 4, 3, { RB, BUTTON_LEFT_THUMB, DOWN, DOWN, DOWN, DOWN, RIGHT, A, BUTTON_START }, 1280, {}, settings_with_servers);
+	shot("games-bar", 4, 3, { RB, BUTTON_UP }, 1280, {}, settings_with_servers);
+	shot("games-offer", 4, 3, { RB, RIGHT, RIGHT, RIGHT, BUTTON_Y }, 1280, {}, settings_with_servers);
 	shot("games-coming", 4, 3, { RB, BUTTON_LEFT, BUTTON_LEFT, A }, 1280, {}, settings_with_servers);
-	shot("transfers", 4, 3, { RB, BUTTON_RIGHT_THUMB }, 1280, {}, settings_with_servers);
 	shot("transfers-cancel", 4, 3, { RB, BUTTON_RIGHT_THUMB, DOWN, BUTTON_X }, 1280, {}, settings_with_servers);
 	shot("games-servers-options", 4, 3, { RB, BUTTON_START }, 1280, {}, settings_with_servers);
 	Settings others = settings_with_servers;
@@ -667,7 +680,7 @@ int main(int argc, char **argv)
 	{
 		Interface some({}, languages(), "en", {});
 		some.set_library(make_library(4, 0));
-		make_downloads();
+		make_downloads(false);
 		some.set_servers(servers, shelf);
 		some.set_downloads(downloads);
 		for (const uint16_t button : { BUTTON_BACK, BUTTON_START, BUTTON_LEFT_THUMB, BUTTON_RIGHT_THUMB }) {
@@ -683,7 +696,7 @@ int main(int argc, char **argv)
 	{
 		Interface some({}, languages(), "en", {});
 		CHECK(some.update(BUTTON_RIGHT_THUMB).pause_download.empty() && !some.b_closes());
-		make_downloads();
+		make_downloads(false);
 		some.set_servers(servers, shelf);
 		some.set_downloads(downloads);
 		(void)some.update(BUTTON_RIGHT_THUMB);
@@ -749,7 +762,7 @@ int main(int argc, char **argv)
 	std::optional<FileProgress> progress;
 	size_t jobs = 0;
 	size_t started = 0, changes = 0, asked = 0;
-	make_downloads();
+	make_downloads(false);
 	for (int i = 0; i < 20000; i++) {
 		if (i % 100 == 0)
 			interface.set_library(make_library(random() % 40, random() % 10));
