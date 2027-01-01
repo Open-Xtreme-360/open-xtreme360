@@ -35,4 +35,13 @@ inline void approach(float &value, float target, float seconds, float close = 0.
 		value = target;
 }
 
+// Whole, however many bytes it takes in UTF-8.
+inline std::string first_letter(const std::string &name)
+{
+	size_t bytes = name.empty() ? 0 : 1;
+	while (bytes < name.size() && (static_cast<unsigned char>(name[bytes]) & 0xC0) == 0x80)
+		bytes++;
+	return name.substr(0, bytes);
+}
+
 } // namespace x360

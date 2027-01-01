@@ -5,13 +5,13 @@ apps-none 1.03 686 1 5
 apps-plugin 3.82 3332 11 7
 apps-plugin-details 2.25 1568 7 3
 assistants 4.55 1756 1 9
-closing 6.08 4002 7 6
+closing 6.08 4086 7 6
 controllers 4.50 4021 1 5
 covers-address 4.65 2166 1 12
 delete 4.87 2098 3 3
 details 2.59 1360 3 2
-disc-empty 6.07 3938 7 6
-disc-open 6.07 3892 7 6
+disc-empty 6.08 4022 7 6
+disc-open 6.08 3976 7 6
 downloads 1.39 1472 3 12
 downloads-actions 1.94 1518 3 11
 downloads-address 4.66 4390 3 11
@@ -36,7 +36,8 @@ list 1.77 2278 19 4
 list-bare 1.77 2310 3 6
 list-platforms 1.77 2260 19 6
 look 4.48 2922 1 4
-menu 6.07 3968 7 6
+menu 6.08 4052 7 6
+menu-no-profile 6.08 4062 7 7
 mosaic 5.48 12892 43 2
 mosaic-bare 5.49 13198 3 2
 names-hidden 4.32 8444 31 2

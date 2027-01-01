@@ -198,6 +198,8 @@
 	"menu_no_profile": "No profile",
 	"menu_off": "Turn off the console",
 	"menu_original": "Original Xbox menu",
+	"menu_profile_active": "Active profile",
+	"menu_profile_choose": "Choose one below",
 	"menu_profile": "Choose profile",
 	"menu_restart": "Restart the console",
 	"name_invalid": "That name can't be used. Try letters, numbers and spaces.",

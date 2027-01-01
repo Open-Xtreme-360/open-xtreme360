@@ -341,7 +341,7 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 	// With the time it takes going round it.
 	const auto close = [&](const char *text) {
 		if (status.holding_b > 0)
-			canvas.arc(x + 14, MIDDLE, 18.5f, INK, 4, status.holding_b);
+			canvas.arc(x + 14, MIDDLE, 18.5f, RED, 4, status.holding_b);
 		hint("B", RED, text);
 	};
 	if (testing()) {

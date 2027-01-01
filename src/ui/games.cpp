@@ -315,11 +315,8 @@ void Interface::draw_apps(Canvas &canvas, float seconds)
 			// The middle of the cover, where its picture is.
 			canvas.image(icon, *own, small_radius() * 1.4f, 0, { 0.1f, 0.2f }, { 0.9f, 0.8f });
 		} else {
-			size_t letter = 1;
-			while (letter < app.name.size() && (static_cast<unsigned char>(app.name[letter]) & 0xC0) == 0x80)
-				letter++;
 			canvas.fill(icon, COLORS[art_seed(app) % std::size(COLORS)], 1, small_radius() * 1.4f);
-			canvas.text(Font::DisplayExtraBold, size * 0.46f, icon.x + size / 2, icon.y + size / 2, 0x0D100F, app.name.substr(0, letter), Align::Center);
+			canvas.text(Font::DisplayExtraBold, size * 0.46f, icon.x + size / 2, icon.y + size / 2, 0x0D100F, first_letter(app.name), Align::Center);
 		}
 		const std::string kind = texts_.get(plugin_of(app) ? "app_plugin" : fold_text(app.path).contains("/emulators/") ? "app_emulator" : "app_program");
 		if (rows) {

@@ -243,8 +243,13 @@ void Interface::draw_sheet(Canvas &canvas, const Status &status, float seconds)
 	const float x = left ? LEFT_PANEL * (sheet_.shown - 1) + MARGIN : 1280 - PANEL * sheet_.shown + 32, width = PANEL - 64;
 	float y = 102;
 	if (sheet_.shows_status) {
-		canvas.text(Font::DisplayExtraBold, 28, x, 58, INK, status.profile.empty() ? texts_.get("menu_no_profile") : status.profile, Align::Left, width);
-		canvas.text(Font::Text, 18, x, 90, DIM, status.clock);
+		constexpr float RADIUS = 30, MIDDLE = 74;
+		const bool someone = !status.profile.empty();
+		canvas.circle(x + RADIUS, MIDDLE, RADIUS, someone ? theme_.accent : raised());
+		canvas.text(Font::DisplayExtraBold, 30, x + RADIUS, MIDDLE, someone ? text_color_on(theme_.accent) : DIM, someone ? first_letter(status.profile) : "?", Align::Center);
+		const float name = x + 2 * RADIUS + 16;
+		canvas.text(Font::DisplayExtraBold, 26, name, MIDDLE - 12, INK, someone ? status.profile : texts_.get("menu_no_profile"), Align::Left, x + width - name);
+		canvas.text(Font::Text, 17, name, MIDDLE + 16, DIM, texts_.get(someone ? "menu_profile_active" : "menu_profile_choose"), Align::Left, x + width - name);
 		y = 140;
 	} else {
 		if (const auto wide = sheet_.face ? own_art(*sheet_.face, Art::Wide) : std::nullopt) {
