@@ -27,14 +27,31 @@ bool is_there(const std::string &path)
 	return stat(path.c_str(), &info) == 0;
 }
 
-// Plug-ins have no folders inside theirs.
+// Plug-ins have no folders inside theirs. What's the user's stays, and the folder with it. Whether nothing else did.
 bool remove_folder(const std::string &folder)
 {
 	if (!is_there(folder))
 		return true;
-	for (const FileEntry &entry : list_entries(folder))
-		(void)::remove(join_path(folder, entry.name).c_str());
-	return rmdir(folder.c_str()) == 0;
+	bool users = false, whole = true;
+	for (const FileEntry &entry : list_entries(folder)) {
+		if (entry.name.starts_with(USERS))
+			users = true;
+		else
+			whole &= ::remove(join_path(folder, entry.name).c_str()) == 0;
+	}
+	return users ? whole : rmdir(folder.c_str()) == 0;
+}
+
+bool move_users(const std::string &from, const std::string &to, bool replace)
+{
+	if (!is_there(from))
+		return true;
+	for (const FileEntry &entry : list_entries(from)) {
+		if (entry.name.starts_with(USERS) && (replace || !is_there(join_path(to, entry.name)))
+			&& rename(join_path(from, entry.name).c_str(), join_path(to, entry.name).c_str()) != 0)
+			return false;
+	}
+	return true;
 }
 
 // Puts a whole new one where the old one was, with what the user has in it. Again from the start if it was cut short.
@@ -42,13 +59,8 @@ bool take_place(const std::string &part, const std::string &folder)
 {
 	// Without its description the old one no longer counts, so from here on the new one does.
 	(void)remove((folder + DESCRIPTION).c_str());
-	if (is_there(folder)) {
-		for (const FileEntry &entry : list_entries(folder)) {
-			if (entry.name.starts_with(USERS) && !is_there(join_path(part, entry.name))
-				&& rename(join_path(folder, entry.name).c_str(), join_path(part, entry.name).c_str()) != 0)
-				return false;
-		}
-	}
+	if (!move_users(folder, part, true))
+		return false;
 	return remove_folder(folder) && rename(part.c_str(), folder.c_str()) == 0;
 }
 
@@ -151,6 +163,7 @@ void PluginStore::read_installed()
 			// One that came whole, its description being the last to be written, when the console was turned off.
 			const std::string whole = name.substr(0, name.size() - (sizeof PART - 1));
 			if (is_there(path(whole) + DESCRIPTION) || !is_there(path(name) + DESCRIPTION)) {
+				(void)move_users(path(name), path(whole), false);
 				(void)remove_folder(path(name));
 				continue;
 			}
@@ -220,7 +233,8 @@ UpdateStatus::Error PluginStore::bring(const std::string &id)
 		received_ = 0;
 	}
 	const std::string folder = path(id), part = folder + PART;
-	if (!remove_folder(part) || mkdir(part.c_str(), 0777) != 0)
+	// One that couldn't take its place may already have what's the user's. It stays there, for the one that comes now.
+	if (!remove_folder(part) || (!is_there(part) && mkdir(part.c_str(), 0777) != 0))
 		return UpdateStatus::Storage;
 	const auto fail = [&](UpdateStatus::Error error) {
 		(void)remove_folder(part);
