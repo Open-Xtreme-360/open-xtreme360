@@ -178,6 +178,8 @@ private:
 	std::vector<std::string> plugins_were_on_; // when the games were last looked for
 	bool looked_for_update_ = false;
 	bool updated_ = false;
+	std::string news_of_; // this version, until its news are shown
+	bool noted_ = false;
 	uint32_t frame_ = 0;
 	bool reading_ = false, reading_disc_ = false;
 	std::vector<std::string> scanned_; // the drives with games, as they were when last looked through

@@ -3,6 +3,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -28,6 +29,8 @@ struct Release {
 };
 // The highest of GitHub's list of releases that can be installed from here, which has a signed description.
 std::optional<Release> newest_release(std::string_view json);
+// What the list says of a version, in Markdown, or nothing.
+std::string notes_of(std::string_view json, const Version &version);
 
 // What update.json says of the new program, once its signature was checked.
 struct UpdateFile {
@@ -76,6 +79,8 @@ public:
 	void check();
 	void install(); // what check found
 	UpdateStatus status() const;
+	// What GitHub says of this version, once check brought it; null until then, or if it says nothing.
+	std::shared_ptr<const std::string> notes() const;
 
 private:
 	void start(void (Updater::*work)());
@@ -87,6 +92,7 @@ private:
 	const UpdateSettings settings_;
 	mutable std::mutex mutex_;
 	UpdateStatus status_;
+	std::shared_ptr<const std::string> notes_;
 	UpdateFile file_;
 	std::string file_url_;
 	std::atomic<uint64_t> received_ = 0;

@@ -42,6 +42,8 @@ struct Settings {
 	std::vector<std::string> servers = {}; // the addresses of the user's own, with games
 	std::vector<std::string> plugins_on = {}; // by their ids; the others are as if they weren't installed
 
+	std::string news_seen = {}; // the version whose news were shown, such as "0.0.4"
+
 	bool operator==(const Settings &) const = default;
 };
 

@@ -2,8 +2,10 @@
 // Settings, What's new: what the launcher does in a few lines, and a code for a phone to open the whole guide on GitHub.
 #include <algorithm>
 #include <iterator>
+#include <utility>
 
 #include "core/navigation.h"
+#include "core/release_notes.h"
 #include "ui/interface.h"
 #include "ui/style.h"
 
@@ -29,6 +31,73 @@ constexpr Topic TOPICS[] = {
 
 } // namespace
 
+void Interface::set_release_notes(std::shared_ptr<const std::string> notes)
+{
+	notes_text_ = std::move(notes);
+	list_notes();
+}
+
+// GitHub's, or what came with this version.
+void Interface::list_notes()
+{
+	notes_ = notes_text_ ? release_notes(*notes_text_, texts_.get("language_name")) : std::vector<std::string>();
+	if (!notes_.empty())
+		return;
+	const std::string own = texts_.get(TOPICS[0].text);
+	for (size_t at = 0; at < own.size();) {
+		const size_t end = std::min(own.find('\n', at), own.size());
+		notes_.push_back(own.substr(at, end - at));
+		at = end + 1;
+	}
+}
+
+// Never under someone's thumb: it waits for Home, with nothing open and no button pressed for a moment.
+void Interface::watch_news(float seconds)
+{
+	constexpr float QUIET = 0.8f;
+	quiet_ += seconds;
+	if (news_waiting_.empty() || tab_ != Home || covered() || !details_.empty() || quiet_ < QUIET)
+		return;
+	list_notes();
+	news_on_all_ = false;
+	news_open_ = std::exchange(news_waiting_, {});
+}
+
+void Interface::update_release(uint16_t pressed, Request &request)
+{
+	if (pressed & (BUTTON_LEFT | BUTTON_RIGHT))
+		news_on_all_ = !news_on_all_;
+	if (!(pressed & (BUTTON_A | BUTTON_B)))
+		return;
+	settings_.news_seen = std::exchange(news_open_, {});
+	request.save_settings = true;
+	if (pressed & BUTTON_A && news_on_all_) {
+		go_to(Setup);
+		section_ = News;
+		news_line_ = 0;
+		inside_ = true;
+	}
+}
+
+void Interface::draw_release(Canvas &canvas) const
+{
+	constexpr float PITCH = 36, WIDE = 760;
+	const float list = static_cast<float>(notes_.size()) * PITCH, high = 92 + list + 96;
+	const Box box = { 640 - WIDE / 2, 350 - high / 2, WIDE, high };
+	canvas.fill({ 0, 0, 1280, 640 }, 0x000000, 0.62f);
+	canvas.shadow(box, radius(), 100);
+	canvas.fill(box, theme_.surface, 1, radius());
+	canvas.text(Font::DisplayExtraBold, 30, box.x + 36, box.y + 48, INK, texts_.get("release_title", { news_open_ }), Align::Left, WIDE - 72);
+	for (size_t i = 0; i < notes_.size(); i++) {
+		const float y = box.y + 104 + static_cast<float>(i) * PITCH;
+		canvas.circle(box.x + 42, y, 3.5f, theme_.accent);
+		canvas.text(Font::Text, 20, box.x + 58, y, DIM, notes_[i], Align::Left, WIDE - 94);
+	}
+	const float y = box.y + high - 82;
+	button(canvas, { box.x + 36, y, 336, 54 }, texts_.get("release_good"), !news_on_all_);
+	button(canvas, { box.x + 388, y, 336, 54 }, texts_.get("release_all"), news_on_all_);
+}
+
 void Interface::update_news(uint16_t pressed)
 {
 	news_line_ = move_along(news_line_, std::size(TOPICS), pressed);
@@ -50,13 +119,23 @@ void Interface::draw_news(Canvas &canvas)
 
 	const Topic &topic = TOPICS[news_line_];
 	canvas.text(Font::DisplayBold, 25, TEXT, 212, INK, texts_.get(topic.name), Align::Left, TEXT_WIDTH);
-	const std::string text = texts_.get(topic.text);
-	float y = 250;
-	for (std::string_view left = text; !left.empty();) {
-		const size_t end = std::min(left.find('\n'), left.size());
+	// A line each, always: it's to be read at a glance.
+	float y = 252;
+	const auto item = [&](std::string_view text) {
 		canvas.circle(TEXT + 4, y, 3, theme_.accent);
-		y += static_cast<float>(canvas.paragraph(Font::Text, 18, TEXT + 18, y, DIM, left.substr(0, end), TEXT_WIDTH - 18, 2)) * 24.3f + 8;
-		left.remove_prefix(std::min(end + 1, left.size()));
+		canvas.text(Font::Text, 18, TEXT + 18, y, DIM, text, Align::Left, TEXT_WIDTH - 18);
+		y += 32;
+	};
+	if (news_line_ == 0) {
+		for (const std::string &note : notes_)
+			item(note);
+	} else {
+		const std::string text = texts_.get(topic.text);
+		for (size_t at = 0; at < text.size();) {
+			const size_t end = std::min(text.find('\n', at), text.size());
+			item(std::string_view(text).substr(at, end - at));
+			at = end + 1;
+		}
 	}
 
 	const std::string link = texts_.get(topic.link);

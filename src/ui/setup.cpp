@@ -85,6 +85,7 @@ void Interface::choose_language(size_t index)
 	settings_.language = languages_[index].code;
 	texts_ = Texts(languages_[0].texts, languages_[index].texts);
 	list_plugin_apps();
+	list_notes();
 }
 
 void Interface::draw_setup(Canvas &canvas, const Status &status)

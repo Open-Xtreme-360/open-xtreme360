@@ -45,6 +45,18 @@ void Launcher::watch_update()
 	const UpdateStatus update = updater_->status();
 	const bool was_ready = interface_.update_ready();
 	interface_.set_update(update);
+	if (!noted_) {
+		if (const auto notes = updater_->notes()) {
+			noted_ = true;
+			interface_.set_release_notes(notes);
+		}
+	}
+	// With GitHub's words, or with its own if they can't come.
+	constexpr uint32_t LONG_ENOUGH = 60 * 12;
+	const Settings &settings = interface_.settings();
+	const bool looking = (settings.check_updates || settings.auto_update) && update.state <= UpdateStatus::Checking && frame_ < LONG_ENOUGH;
+	if (!news_of_.empty() && (noted_ || !looking))
+		interface_.show_news_of(std::exchange(news_of_, {}));
 	if (!was_ready && interface_.update_ready()) {
 		if (interface_.settings().auto_update && !std::exchange(updating_alone_, true))
 			updater_->install();

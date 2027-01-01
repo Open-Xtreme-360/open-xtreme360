@@ -131,6 +131,11 @@ public:
 	// Of the job that's running; nothing when there's none.
 	void set_progress(std::optional<FileProgress> progress);
 	void set_update(const UpdateStatus &update) { update_ = update; }
+	// What GitHub says of this version, in Markdown.
+	void set_release_notes(std::shared_ptr<const std::string> notes);
+	// Over Home, once no one is pressing anything there.
+	void show_news_of(std::string version) { news_waiting_ = std::move(version); }
+	void set_news_seen(std::string version) { settings_.news_seen = std::move(version); }
 	void set_plugins(const std::vector<Plugin> &installed, const std::vector<Plugin> &available);
 	void set_plugin_status(const PluginStatus &status);
 	void set_servers(std::vector<GameServer> servers, std::shared_ptr<const Shelf> shelf);
@@ -350,6 +355,10 @@ private:
 	void draw_language(Canvas &canvas) const;
 	void update_news(uint16_t pressed);
 	void draw_news(Canvas &canvas);
+	void list_notes();
+	void watch_news(float seconds);
+	void update_release(uint16_t pressed, Request &request);
+	void draw_release(Canvas &canvas) const;
 	void draw_credits(Canvas &canvas) const;
 	void update_general(uint16_t pressed, Request &request);
 	void draw_general(Canvas &canvas);
@@ -474,6 +483,11 @@ private:
 	std::optional<Theme> look_before_; // the one confirmed, while another is shown
 	size_t general_line_ = 0;
 	size_t news_line_ = 0;
+	std::shared_ptr<const std::string> notes_text_;
+	std::vector<std::string> notes_; // of this version, in the language that's on
+	std::string news_waiting_, news_open_; // the version whose news are to be shown, and that are
+	bool news_on_all_ = false;
+	float quiet_ = 0; // seconds since a button was pressed
 	std::string news_link_; // what news_code_ opens
 	QrCode news_code_;
 	ControllersLink *controllers_ = nullptr;

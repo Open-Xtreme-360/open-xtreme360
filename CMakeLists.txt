@@ -1,5 +1,6 @@
 # On a PC this builds the core and its tests; with xsdk's toolchain file, as tools/build.sh does, the console's .xex files.
 cmake_minimum_required(VERSION 3.25)
+# With a new version, docs/releases has its notes, a line each, and news_version_text in lang/ the same in three.
 project(xtreme360 VERSION 0.0.3 LANGUAGES C CXX ASM)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -30,7 +31,7 @@ add_subdirectory(third_party/mbedtls-xenon mbedtls EXCLUDE_FROM_ALL)
 target_compile_options(mbedcrypto PRIVATE ${fast})
 
 add_library(core STATIC src/core/aurora_art.cpp src/core/clock.cpp src/core/cover.cpp src/core/cover_address.cpp src/core/file.cpp src/core/files.cpp src/core/game_server.cpp src/core/kept_file.cpp src/core/language.cpp src/core/library.cpp src/core/library_worker.cpp
-	src/core/navigation.cpp src/core/network_kept.cpp src/core/network_list.cpp src/core/package.cpp src/core/picture.cpp src/core/playtime.cpp src/core/plugin.cpp src/core/qr_code.cpp src/core/ready_picture.cpp src/core/saved_library.cpp src/core/search.cpp src/core/settings.cpp src/core/shelf.cpp src/core/storage_check.cpp
+	src/core/navigation.cpp src/core/network_kept.cpp src/core/network_list.cpp src/core/package.cpp src/core/picture.cpp src/core/playtime.cpp src/core/plugin.cpp src/core/qr_code.cpp src/core/ready_picture.cpp src/core/release_notes.cpp src/core/saved_library.cpp src/core/search.cpp src/core/settings.cpp src/core/shelf.cpp src/core/storage_check.cpp
 	src/core/text.cpp src/core/theme.cpp src/pad/mapping.cpp src/pad/models.cpp
 	src/core/speed_history.cpp src/core/xbe.cpp src/core/xex.cpp src/services/downloads.cpp src/services/ftp.cpp src/services/ftp_session.cpp src/services/game_servers.cpp src/services/internet_clock.cpp src/services/updater.cpp
 	src/services/plugin_store.cpp)

@@ -77,6 +77,18 @@ std::optional<Release> newest_release(std::string_view text)
 	return newest;
 }
 
+std::string notes_of(std::string_view text, const Version &version)
+{
+	constexpr size_t NOTES_BYTES_MAX = 16 * 1024;
+	const Json json = parse(text);
+	const cJSON *one;
+	cJSON_ArrayForEach(one, json.get()) {
+		if (parse_version(text_of(one, "tag_name")) == version)
+			return text_of(one, "body").substr(0, NOTES_BYTES_MAX);
+	}
+	return {};
+}
+
 std::optional<UpdateFile> parse_update(std::string_view text)
 {
 	const Json json = parse(text);
@@ -136,6 +148,12 @@ UpdateStatus Updater::status() const
 	return status;
 }
 
+std::shared_ptr<const std::string> Updater::notes() const
+{
+	const std::lock_guard lock(mutex_);
+	return notes_;
+}
+
 void Updater::set(UpdateStatus status)
 {
 	const std::lock_guard lock(mutex_);
@@ -186,6 +204,11 @@ void Updater::look()
 		return fail(network_error());
 	const auto release = newest_release(list.body);
 	const auto running = parse_version(settings_.running);
+	if (std::string notes = running ? notes_of(list.body, *running) : ""; !notes.empty()) {
+		auto kept = std::make_shared<const std::string>(std::move(notes));
+		const std::lock_guard lock(mutex_);
+		notes_ = std::move(kept);
+	}
 	if (!release || !running || release->version <= *running)
 		return set({ UpdateStatus::Current });
 	const HttpAnswer description = get(url_of(*release, DESCRIPTION), DESCRIPTION_BYTES_MAX), signature = get(url_of(*release, SIGNATURE), DESCRIPTION_BYTES_MAX);

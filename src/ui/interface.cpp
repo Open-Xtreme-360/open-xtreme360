@@ -40,7 +40,7 @@ Interface::Interface(Theme theme, std::vector<LanguageFile> languages, std::stri
 	texts_ = Texts(languages_[0].texts, languages_[language_line_].texts);
 }
 
-bool Interface::covered() const { return transfers_open_ || panel_open_ || sheet_.open || dialog_ || name_ || picker_; }
+bool Interface::covered() const { return transfers_open_ || panel_open_ || sheet_.open || dialog_ || name_ || picker_ || !news_open_.empty(); }
 
 void Interface::go_to(Tab tab)
 {
@@ -115,7 +115,11 @@ Request Interface::update(uint16_t pressed)
 			inside_ = false;
 		return request;
 	}
-	if (dialog_) {
+	if (pressed)
+		quiet_ = 0;
+	if (!news_open_.empty()) {
+		update_release(pressed, request);
+	} else if (dialog_) {
 		update_dialog(pressed, request);
 	} else if (name_) {
 		update_name(pressed, request);
@@ -269,6 +273,7 @@ void Interface::draw(const Status &status, float width, float seconds)
 	follow_speed(seconds);
 	approach(transfers_shown_, transfers_open_ ? 1 : 0, seconds, 0.004f);
 	follow_mapping(status, seconds);
+	watch_news(seconds);
 	canvas.gradient({ 0, 0, 1280, 720 }, theme_.background_top, theme_.background_bottom);
 	const Game *const details = find(details_);
 	const int mark = canvas.mark();
@@ -303,6 +308,8 @@ void Interface::draw(const Status &status, float width, float seconds)
 		draw_name(canvas);
 	if (dialog_)
 		draw_dialog(canvas);
+	if (!news_open_.empty())
+		draw_release(canvas);
 	draw_message(canvas, seconds);
 }
 
@@ -376,7 +383,7 @@ void Interface::draw_bar(Canvas &canvas, const Status &status) const
 
 bool Interface::b_closes() const
 {
-	if (transfers_open_ || mapping_ || testing() || dialog_ || name_ || sheet_.open || picker_ || panel_open_ || !details_.empty())
+	if (!news_open_.empty() || transfers_open_ || mapping_ || testing() || dialog_ || name_ || sheet_.open || picker_ || panel_open_ || !details_.empty())
 		return true;
 	return tab_ != Home && !(tab_ == Files && settings_.files_by_folder && !panes_[side_].folder.empty());
 }
@@ -401,6 +408,11 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 		hint("B", RED, text);
 	};
 	if (testing()) {
+		close("action_back");
+		return;
+	}
+	if (!news_open_.empty()) {
+		hint("A", GREEN, "action_choose");
 		close("action_back");
 		return;
 	}

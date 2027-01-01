@@ -94,6 +94,17 @@ Launcher::Launcher(const KeptFile &theme, const KeptFile &settings)
 		brought_->recovered.put(true);
 	}
 	look_after_kept_files();
+	// Not the first time it ever opens: all of it is new then.
+	const auto running = parse_version(XTREME360_VERSION), seen = parse_version(interface_.settings().news_seen);
+	if (running && (!seen || *running > *seen)) {
+		const std::string version = std::to_string((*running)[0]) + "." + std::to_string((*running)[1]) + "." + std::to_string((*running)[2]);
+		if (known) {
+			news_of_ = version;
+		} else {
+			interface_.set_news_seen(version);
+			save_settings();
+		}
+	}
 }
 
 // Puts a lost file back where it was.

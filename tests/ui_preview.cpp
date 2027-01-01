@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "core/file.h"
 #include "core/navigation.h"
 #include "core/picture.h"
 #include "demo_art.h"
@@ -316,6 +317,10 @@ int main(int argc, char **argv)
 		interface.set_servers(servers, shelf);
 		interface.set_downloads(downloads);
 		interface.set_controllers(driven);
+		if (std::string_view(name).starts_with("release")) {
+			interface.set_release_notes(std::make_shared<const std::string>(load_file("docs/releases/0.0.4-beta.md", 16384)));
+			interface.show_news_of("0.0.4");
+		}
 		Picture picture{ width, width * 9 / 16 };
 		// Some time of it, for its graph.
 		if (std::string_view(name).starts_with("transfers") && !downloads.empty()) {
@@ -459,6 +464,9 @@ int main(int argc, char **argv)
 	shot("look-shown", 14, 3, { LB, LB, DOWN, A, RIGHT, RIGHT, A, RIGHT, RIGHT, RIGHT }, 1280);
 	shot("look-straight", 30, 3, { LB, LB, DOWN, A, RIGHT, RIGHT, RIGHT }, 1280, { .corner_radius = 0 });
 	shot("credits", 14, 3, { LB, LB, BUTTON_UP, BUTTON_UP }, 1920);
+	shot("release", 14, 3, { 0, 0 }, 1280);
+	shot("release-all", 14, 3, { 0, 0, RIGHT, A }, 1280);
+	shot("release-waits", 14, 3, { 0, 0, A, RB }, 1280);
 	shot("news", 14, 3, { LB, LB, BUTTON_UP }, 1280);
 	shot("news-server", 14, 3, { LB, LB, BUTTON_UP, A, DOWN, DOWN }, 1280);
 	shot("general-straight", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN }, 1280, { .corner_radius = 0 });

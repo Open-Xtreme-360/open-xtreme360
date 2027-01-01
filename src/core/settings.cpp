@@ -99,6 +99,9 @@ Settings parse_settings(std::string_view text)
 		if (cJSON_IsString(plugin) && settings.plugins_on.size() < PLUGINS_ON_MAX)
 			settings.plugins_on.push_back(plugin->valuestring);
 	}
+	const cJSON *const seen = cJSON_GetObjectItemCaseSensitive(json.get(), "news_seen");
+	if (cJSON_IsString(seen) && strlen(seen->valuestring) <= LANGUAGE_BYTES_MAX)
+		settings.news_seen = seen->valuestring;
 	return settings;
 }
 
@@ -106,6 +109,7 @@ std::string write_settings(const Settings &settings)
 {
 	const Json json(cJSON_CreateObject());
 	cJSON_AddNumberToObject(json.get(), "version", KEPT_VERSION);
+	cJSON_AddStringToObject(json.get(), "news_seen", settings.news_seen.c_str());
 	cJSON *const games = cJSON_AddObjectToObject(json.get(), "games");
 	cJSON_AddStringToObject(games, "layout", LAYOUTS[static_cast<int>(settings.layout)]);
 	cJSON_AddStringToObject(games, "size", SIZES[static_cast<int>(settings.size)]);

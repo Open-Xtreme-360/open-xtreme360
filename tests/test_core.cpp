@@ -36,6 +36,7 @@
 #include "core/plugin.h"
 #include "core/qr_code.h"
 #include "pad/models.h"
+#include "core/release_notes.h"
 #include "core/saved_library.h"
 #include "core/search.h"
 #include "core/settings.h"
@@ -1636,6 +1637,42 @@ static void test_playtime()
 	CHECK(minutes_played(29) == 0 && minutes_played(30) == 1 && minutes_played(3600) == 60 && minutes_played(3629) == 60);
 }
 
+// What's published has to be as short as the launcher shows it, in each language.
+static void test_release_notes(const fs::path &releases)
+{
+	size_t files = 0;
+	for (const auto &file : fs::directory_iterator(releases)) {
+		const std::string text = load_file(file.path().string(), 65536);
+		files++;
+		for (const char *const language : { "English", "Português (Brasil)" }) {
+			const auto notes = release_notes(text, language);
+			bool good = notes.size() >= 2;
+			for (const std::string &note : notes)
+				good = good && note.size() <= 64 && note.find_first_of("*[]`#") == std::string::npos;
+			if (!good)
+				printf("%s: a line for each, of up to 64 bytes, in %s\n", file.path().string().c_str(), language);
+			CHECK(good);
+		}
+		// None is left out for being one too many, nor shown only by what's in bold.
+		size_t lines = 0;
+		for (size_t at = text.find("\n- "); at != std::string::npos; at = text.find("\n- ", at + 1))
+			lines++;
+		CHECK(lines == release_notes(text, "English").size() + release_notes(text, "Português (Brasil)").size());
+	}
+	CHECK(files > 0);
+
+	const std::string text = "**Beta** · [Português](#português)\r\n\r\n### New\r\n\r\n- **Plug-ins**, in [a tab](https://a.b/c) of `their` own\r\n- **Downloads:** installs copies of your games from a server of your own, and carries on\r\n"
+		"\r\n### Changed\r\n- Not this\r\n### Português\r\n\r\nBeta\r\n- Um\r\n* Dois\r\n\r\n- \r\n- Três\r\n- 4\r\n- 5\r\n- 6";
+	using Notes = std::vector<std::string>;
+	CHECK(release_notes(text, "English") == (Notes{ "Plug-ins, in a tab of their own", "Downloads" }));
+	CHECK(release_notes(text, "Português (Brasil)") == (Notes{ "Um", "Dois", "Três", "4", "5" }));
+	CHECK(release_notes("", "English").empty() && release_notes("No list", "English").empty() && release_notes("- [a](b", "English") == Notes{ "a" });
+	const Notes long_one = release_notes("- " + std::string(199, 'a') + "é" + std::string(5000, 'b'), "English");
+	CHECK(long_one.size() == 1 && long_one[0] == std::string(199, 'a'));
+	CHECK(notes_of("[{\"tag_name\":\"v0.0.3-beta\",\"body\":\"c\"},{\"tag_name\":\"v0.0.2-beta\",\"body\":\"b\"},{\"tag_name\":\"v0.0.1\"}]", { 0, 0, 2 }) == "b");
+	CHECK(notes_of("[{\"tag_name\":\"v0.0.1\"}]", { 0, 0, 1 }).empty() && notes_of("{}", { 0, 0, 1 }).empty() && notes_of("", { 0, 0, 1 }).empty());
+}
+
 static void test_updater()
 {
 	CHECK(parse_version("0.0.1 beta") == (Version{ 0, 0, 1 }) && parse_version("v1.12.3-beta") == (Version{ 1, 12, 3 }));
@@ -1900,6 +1937,7 @@ static std::map<std::string, std::string> kept_samples()
 	settings.show_names = settings.check_updates = settings.set_clock = false;
 	settings.home_side = HomeSide::MostPlayed;
 	settings.language = "pt-BR";
+	settings.news_seen = "0.0.4";
 	settings.time_zone = -180;
 	settings.covers = { "http://192.168.0.5/covers/", "https://192.168.0.5/{system}/{name}.png" };
 	settings.servers = { "http://192.168.0.5:8360/" };
@@ -2138,6 +2176,7 @@ int main(int argc, char **argv)
 	test_roms();
 	test_pad_names();
 	test_playtime();
+	test_release_notes(fs::path(argv[3]) / "../../docs/releases");
 	test_updater();
 	test_ftp_account();
 	test_theme();

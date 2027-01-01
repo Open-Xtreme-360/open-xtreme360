@@ -10,7 +10,7 @@ controllers 4.50 4029 1 5
 covers-address 4.68 2418 1 12
 covers-edit 7.88 5458 1 16
 covers-list 5.21 2822 1 12
-credits 4.83 8700 1 8
+credits 4.89 7660 1 8
 delete 4.87 2060 3 2
 details 2.59 1322 3 1
 disc-empty 4.81 3864 7 5
@@ -59,8 +59,8 @@ mosaic-bare 4.71 9456 3 2
 mosaic-servers 4.43 7176 24 4
 names-hidden 4.15 8406 30 2
 network 4.53 2064 1 9
-news 4.47 2664 1 14
-news-server 4.48 2750 1 16
+news 4.46 2284 1 10
+news-server 4.47 2670 1 16
 pad-map 4.49 3875 1 6
 pad-map-stick 4.49 3839 1 6
 pad-sheet 5.06 4355 1 4
@@ -75,6 +75,9 @@ plugin-install 3.72 2270 5 8
 plugin-turned-on 1.47 1906 7 11
 plugins 1.45 1830 5 10
 plugins-none 1.02 696 1 4
+release 7.35 4208 7 6
+release-all 4.47 2592 1 10
+release-waits 4.88 9182 31 2
 rename 8.64 5108 5 3
 search 1.41 4094 7 1
 search-typed 1.38 4084 1 1
