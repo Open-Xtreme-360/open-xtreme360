@@ -99,6 +99,19 @@ async function choose(event) {
       <p>{{ t.schema }}: <a :href="`${HOME}server/games.schema.json`">games.json</a>, <a :href="`${HOME}server/files.schema.json`">{{ 'lists/*.json' }}</a></p>
     </section>
 
+    <section id="covers">
+      <h2>{{ t.coversTitle }}</h2>
+      <p>{{ t.coversText }}</p>
+      <div class="tree">
+        <dl>
+          <template v-for="[file, what] in t.covers" :key="file">
+            <dt>{{ file }}</dt>
+            <dd>{{ what }}</dd>
+          </template>
+        </dl>
+      </div>
+    </section>
+
     <section id="check">
       <h2>{{ t.checkTitle }}</h2>
       <p>{{ t.checkText }}</p>

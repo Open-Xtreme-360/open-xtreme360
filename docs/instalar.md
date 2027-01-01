@@ -44,7 +44,8 @@ Segurar **Y** ao ligar abre o launcher antigo; segurar **RB**, o menu original d
 |---|---|
 | O console liga em outro lugar | Confira o caminho em `Default`: é `Hdd:`, sem o 1 |
 | "Formato não aceito" em um pendrive | Formate em FAT32 no computador. Isso apaga o que está nele |
-| Atualizações ou capas não baixam | Acerte a data e a hora nas configurações do Xbox |
+| Atualizações não baixam | Em Ajustes, Geral, ligue a data e hora pela internet |
+| Os jogos estão sem capa | Ponha um endereço em Ajustes, Geral, ou aperte Y no jogo para escolher uma imagem |
 | Um jogo não aparece | Ele precisa estar em uma pasta própria dentro de `Games` |
 | Imagem pequena ou borrada | Escolha 1080p ou 720p nas configurações do Xbox, e não 1080i |
 

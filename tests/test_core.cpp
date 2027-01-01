@@ -6,8 +6,6 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
-#include <netinet/in.h>
-#include <sys/socket.h>
 #include <unistd.h>
 #include <map>
 #include <vector>
@@ -704,13 +702,11 @@ void test_cover(const std::string &png)
 		(void)make_cover(broken);
 	}
 
-	// A whole box: red back, green spine, blue front. Only the front is left, whether it's new or read back.
+	// A whole box: red back, green spine, blue front. Only the front is left.
 	const std::string box = load_file((fs::path(png).parent_path() / "box.png").string(), 1 << 20);
 	const Bytes box_bytes(reinterpret_cast<const uint8_t *>(box.data()), box.size());
-	for (const float banner : { 0.0f, 0.13f }) {
-		const auto front = make_cover(box_bytes, banner);
-		CHECK(front && std::all_of(front->pixels.begin(), front->pixels.end(), [](uint32_t pixel) { return (pixel & 0xFFFFFF) == 0x2040C0; }));
-	}
+	const auto front = make_cover(box_bytes);
+	CHECK(front && std::all_of(front->pixels.begin(), front->pixels.end(), [](uint32_t pixel) { return (pixel & 0xFFFFFF) == 0x2040C0; }));
 
 	const fs::path root = fs::temp_directory_path() / "xtreme360-covers", before = fs::current_path();
 	fs::remove_all(root);
@@ -719,7 +715,7 @@ void test_cover(const std::string &png)
 	fs::current_path(root);
 	Game rally = { .title_id = 0x45410830, .name = "Rally", .path = "Rally/default.xex" };
 	const auto load = [&] {
-		CoverLoader loader("covers", nullptr, { {}, "" });
+		CoverLoader loader("covers");
 		loader.want(rally);
 		std::optional<Cover> got;
 		while (!(got = loader.take()))
@@ -739,31 +735,21 @@ void test_cover(const std::string &png)
 	CHECK(load() == 5);
 	fs::remove("Rally/cover.png");
 
-	// The network's: found, kept, not found and cut short.
-	const int server = socket(AF_INET, SOCK_STREAM, 0);
-	sockaddr_in address = {};
-	address.sin_family = AF_INET;
-	address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-	socklen_t size = sizeof address;
-	CHECK(bind(server, reinterpret_cast<sockaddr *>(&address), size) == 0 && listen(server, 4) == 0);
-	getsockname(server, reinterpret_cast<sockaddr *>(&address), &size);
+	// From the user's address: out of reach, damaged, not there, found, and never asked for again.
 	std::vector<std::string> asked;
-	std::thread serving([&] {
-		const std::string length = "Content-Length: " + std::to_string(file.size()) + "\r\n\r\n";
-		for (const std::string &answer : { "HTTP/1.1 200 OK\r\n" + length + file, "HTTP/1.1 200 OK\r\n" + length + file.substr(9),
-				 std::string("HTTP/1.1 404 Not Found\r\n\r\nno") }) {
-			const int one = accept(server, nullptr, nullptr);
-			char text[1024];
-			const ssize_t count = recv(one, text, sizeof text, 0);
-			asked.emplace_back(text, count > 0 ? static_cast<size_t>(count) : 0);
-			(void)send(one, answer.data(), answer.size(), MSG_NOSIGNAL);
-			close(one);
-		}
-	});
-	const auto load_online = [&](Art art, size_t answers) {
-		CoverLoader loader("covers", nullptr, { {}, "127.0.0.1", ntohs(address.sin_port) });
+	std::map<std::string, HttpAnswer> there;
+	const auto fetch = [&](const Get &get) {
+		asked.push_back(get.url);
+		const auto at = there.find(get.url);
+		return at == there.end() ? HttpAnswer{ 404, "" } : at->second;
+	};
+	const auto load_from = [&](const Game &game, const std::string &address, Art art, int answers, bool forget = false) {
+		asked.clear();
+		CoverLoader loader("covers", nullptr, fetch, forget ? "" : address);
+		if (forget)
+			loader.look_in(address);
 		loader.go_online();
-		loader.want(rally, art);
+		loader.want(game, art);
 		size_t levels = 0;
 		while (answers) {
 			if (const auto got = loader.take())
@@ -772,38 +758,24 @@ void test_cover(const std::string &png)
 		}
 		return levels;
 	};
-	CHECK(load_online(Art::Cover, 2) == 5 && load_online(Art::Cover, 1) == 5);
-	CHECK(load_online(Art::Wide, 2) == 0 && !fs::exists("covers/45410830.wide"));
-	CHECK(load_online(Art::Wide, 2) == 0 && fs::exists("covers/45410830.wide") && load_online(Art::Wide, 1) == 0);
-	serving.join();
-	close(server);
-	CHECK(asked.size() == 3 && asked[0].starts_with("GET /content/images/66acd000-77fe-1000-9115-d80245410830/1033/boxartlg.jpg HTTP/1.0\r\n"));
-
-	// XboxUnity comes first; while it can't be reached, having none elsewhere isn't the last word.
-	fs::remove_all("covers");
-	bool unity_there = false;
-	std::vector<std::string> urls;
-	const auto load_unity = [&] {
-		CoverLoader loader("covers", nullptr, { [&](const Get &get) {
-			urls.push_back(get.url);
-			return !unity_there ? HttpAnswer{} : HttpAnswer{ 200, get.url.ends_with(".jpg") ? file : "{\"Covers\":[{\"CoverID\":\"7\"}]}" };
-		}, "127.0.0.1", 1 });
-		loader.go_online();
-		loader.want(rally);
-		std::optional<Cover> got;
-		for (int answers = 0; answers < 2; answers += got ? 1 : 0) {
-			got = loader.take();
-			std::this_thread::yield();
-			if (got && answers == 1)
-				return got->levels.size();
-		}
-		return size_t{ 0 };
-	};
-	CHECK(load_unity() == 0 && !fs::exists("covers/45410830.web"));
-	unity_there = true;
-	urls.clear();
-	CHECK(load_unity() == 5 && fs::exists("covers/45410830.web"));
-	CHECK(urls.size() == 2 && urls[1] == "https://assets.xboxunity.net/web/Covers/45410830/7/Cover.jpg");
+	const std::string mine = "http://mine/covers/", cover_url = mine + "45410830.jpg";
+	CHECK(load_from(rally, "", Art::Cover, 1) == 0 && asked.empty());
+	there[cover_url] = { 0, "" };
+	CHECK(load_from(rally, mine, Art::Cover, 2) == 0 && asked.size() == 1 && !fs::exists("covers/45410830.web"));
+	there[cover_url] = { 200, file.substr(9) };
+	CHECK(load_from(rally, mine, Art::Cover, 2) == 0 && !fs::exists("covers/45410830.web"));
+	there.clear();
+	CHECK(load_from(rally, mine, Art::Cover, 2) == 0 && asked == (std::vector<std::string>{ cover_url, mine + "45410830.png" }));
+	there[cover_url] = { 200, file };
+	CHECK(load_from(rally, mine, Art::Cover, 1) == 0 && asked.empty());
+	CHECK(load_from(rally, mine, Art::Cover, 2, true) == 5 && asked.size() == 1);
+	CHECK(load_from(rally, mine, Art::Cover, 1) == 5 && asked.empty());
+	there[mine + "45410830-wide.png"] = { 200, file };
+	CHECK(load_from(rally, mine, Art::Wide, 2) == 3 && fs::exists("covers/45410830.wide"));
+	const Game rom = { .kind = GameKind::Rom, .name = "He Run", .path = "hdd:/Roms/PS1/He Run/He Run.cue" };
+	there[mine + "He%20Run.jpg"] = { 200, file };
+	CHECK(load_from(rom, mine, Art::Cover, 2) == 5);
+	CHECK(shared_cover_name({ .name = "Tool", .path = "hdd:/Apps/Tool/default.xex" }).empty());
 
 	rally.title_id = 0xFFFE07D1;
 	CHECK(cover_name(rally).starts_with("app-"));
@@ -936,6 +908,7 @@ void test_game_servers()
 	(void)settled();
 
 	Settings settings;
+	settings.covers = "http://good/covers/";
 	settings.servers = { "http://good/", "https://me:secret@other.example/games/" };
 	CHECK(parse_settings(write_settings(settings)) == settings);
 	CHECK(parse_settings(R"({"servers":["", 5, "ftp://x/", "good"]})").servers == std::vector<std::string>{ "http://good/" });
@@ -1352,13 +1325,6 @@ static void test_updater()
 	fs::remove_all(root);
 }
 
-static void test_best_cover()
-{
-	CHECK(best_cover("").empty() && best_cover("{\"Covers\":[]}").empty() && best_cover("{\"Covers\":[{\"CoverID\":\"../1\"}]}").empty());
-	CHECK(best_cover("{\"Covers\":[{\"CoverID\":\"1\",\"Rating\":\"5\",\"Official\":\"0\"},{\"CoverID\":\"2\",\"Rating\":\"3\",\"Official\":\"1\"},"
-		"{\"CoverID\":\"3\",\"Rating\":\"4\",\"Official\":\"1\"},{\"CoverID\":\"4\"}]}") == "3");
-}
-
 static void test_clock()
 {
 	using namespace x360;
@@ -1467,7 +1433,6 @@ int main(int argc, char **argv)
 	test_pad_names();
 	test_playtime();
 	test_updater();
-	test_best_cover();
 	test_ftp_account();
 	test_theme();
 	test_language();

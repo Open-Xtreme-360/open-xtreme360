@@ -35,6 +35,7 @@ struct Settings {
 	static constexpr int CONSOLES_ZONE = 9999;
 	int time_zone = CONSOLES_ZONE; // minutes ahead of UTC
 
+	std::string covers = {}; // the address of the user's own, empty to look for none
 	std::vector<std::string> servers = {}; // the addresses of the user's own, with games
 	std::vector<std::string> plugins_on = {}; // by their ids; the others are as if they weren't installed
 

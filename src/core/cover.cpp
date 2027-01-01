@@ -11,12 +11,10 @@
 #include <memory>
 #include <sys/stat.h>
 
-#include <cJSON.h>
-
 #include "core/file.h"
 #include "core/files.h"
+#include "core/game_server.h"
 #include "core/package.h"
-#include "services/http.h"
 #include "stb_image.h"
 
 namespace x360 {
@@ -203,11 +201,11 @@ Image blank(Art art)
 	return { size.width, size.height, std::vector<uint32_t>(static_cast<size_t>(size.width) * static_cast<size_t>(size.height)) };
 }
 
-std::optional<Image> make(Art art, const std::string &file, float banner = 0)
+std::optional<Image> make(Art art, const std::string &file)
 {
 	if (file.empty())
 		return std::nullopt;
-	return art == Art::Cover ? make_cover(bytes_of(file), banner) : make_wide(bytes_of(file));
+	return art == Art::Cover ? make_cover(bytes_of(file)) : make_wide(bytes_of(file));
 }
 
 // The network's, kept as it came. An empty file says that there's none, so it isn't asked for again.
@@ -215,7 +213,6 @@ std::string kept_name(const std::string &covers_folder, const Game &game, Art ar
 {
 	return join_path(covers_folder, cover_name(game)) + (art == Art::Cover ? ".web" : ".wide");
 }
-constexpr float BANNER = 0.13f; // of the store's covers, on all of them
 
 std::optional<Image> find_art(const std::string &covers_folder, const Game &game, Art art)
 {
@@ -230,7 +227,7 @@ std::optional<Image> find_art(const std::string &covers_folder, const Game &game
 				return beside;
 		}
 	}
-	return make(art, load_image(kept_name(covers_folder, game, art)), BANNER);
+	return make(art, load_image(kept_name(covers_folder, game, art)));
 }
 
 // The last resort, as it's 64 pixels wide.
@@ -269,7 +266,7 @@ std::optional<Image> make_wide(Bytes file)
 	return image;
 }
 
-std::optional<Image> make_cover(Bytes file, float banner)
+std::optional<Image> make_cover(Bytes file)
 {
 	const Pixels pixels = decode(file);
 	if (!pixels.data)
@@ -279,11 +276,9 @@ std::optional<Image> make_cover(Bytes file, float banner)
 	Image cover = blank(Art::Cover);
 	const int across = cover.width, down = cover.height;
 	const float form = static_cast<float>(across) / static_cast<float>(down);
-	// By the whole file, as the network's are read back without knowing which site they came from.
 	const float shape = static_cast<float>(width) / static_cast<float>(height);
 	const bool box = shape > 1.4f && shape < 1.56f;
-	const float top = box ? 0 : banner * static_cast<float>(height);
-	float left = 0, wide = static_cast<float>(width), tall = static_cast<float>(height) - top;
+	float left = 0, wide = static_cast<float>(width), tall = static_cast<float>(height);
 	if (box) {
 		// A box's back, spine and front, side by side.
 		constexpr float FRONT = 0.47f;
@@ -292,7 +287,7 @@ std::optional<Image> make_cover(Bytes file, float banner)
 	}
 	if (const float now = wide / tall; now > 0.6f && now < 0.9f) {
 		const float w = std::min(wide, tall * form), h = std::min(tall, wide / form);
-		draw(cover, source, left + (wide - w) / 2, top + (tall - h) / 2, w, h, 0, 0, across, down);
+		draw(cover, source, left + (wide - w) / 2, (tall - h) / 2, w, h, 0, 0, across, down);
 		return cover;
 	}
 	// Dark, so that the icon and any text over it stand out.
@@ -305,7 +300,7 @@ std::optional<Image> make_cover(Bytes file, float banner)
 	constexpr float ROOM = 288, ENLARGED = 3;
 	const float scale = std::min(ENLARGED, ROOM / std::max(wide, tall));
 	const int w = std::max(1, static_cast<int>(wide * scale)), h = std::max(1, static_cast<int>(tall * scale));
-	draw(cover, source, left, top, wide, tall, (across - w) / 2, (down - h) * 45 / 100, w, h);
+	draw(cover, source, left, 0, wide, tall, (across - w) / 2, (down - h) * 45 / 100, w, h);
 	return cover;
 }
 
@@ -363,6 +358,16 @@ std::string cover_name(const Game &game)
 	return name;
 }
 
+std::string shared_cover_name(const Game &game)
+{
+	if (has_own_id(game))
+		return cover_name(game);
+	if (game.kind != GameKind::Rom)
+		return {};
+	const std::string file = game.path.substr(game.path.rfind('/') + 1);
+	return file.substr(0, file.rfind('.'));
+}
+
 std::vector<std::string> list_images(const std::vector<std::string> &folders)
 {
 	std::vector<std::string> images;
@@ -397,8 +402,8 @@ bool set_cover(const std::string &covers_folder, const Game &game, const std::st
 	return image.empty() || save_file(own + ".png", file).saved;
 }
 
-CoverLoader::CoverLoader(std::string covers_folder, void (*on_start)(), ArtSource source)
-	: folder_(std::move(covers_folder)), source_(std::move(source)), thread_([this, on_start] { run(on_start); })
+CoverLoader::CoverLoader(std::string covers_folder, void (*on_start)(), Fetch fetch, std::string address)
+	: folder_(std::move(covers_folder)), fetch_(std::move(fetch)), address_(std::move(address)), thread_([this, on_start] { run(on_start); })
 {
 }
 
@@ -410,6 +415,16 @@ CoverLoader::~CoverLoader()
 	}
 	wake_.notify_one();
 	thread_.join();
+}
+
+void CoverLoader::look_in(std::string address)
+{
+	{
+		const std::lock_guard lock(mutex_);
+		address_ = std::move(address);
+		forget_ = true;
+	}
+	wake_.notify_one();
 }
 
 void CoverLoader::go_online()
@@ -447,74 +462,47 @@ constexpr int OK = 200, NOT_FOUND = 404;
 constexpr int TRIES = 3;
 constexpr std::chrono::seconds RETRY(5);
 
-std::string best_cover(std::string_view text)
+HttpAnswer CoverLoader::fetch_art(const std::string &address, const Game &game, Art art) const
 {
-	const std::unique_ptr<cJSON, decltype(&cJSON_Delete)> json(cJSON_ParseWithLength(text.data(), text.size()), cJSON_Delete);
-	std::string best;
-	std::pair<int, int> best_rank = { -1, -1 };
-	const cJSON *one;
-	cJSON_ArrayForEach(one, cJSON_GetObjectItemCaseSensitive(json.get(), "Covers")) {
-		const auto get = [&](const char *name) {
-			const cJSON *const value = cJSON_GetObjectItemCaseSensitive(one, name);
-			return std::string(cJSON_IsString(value) ? value->valuestring : "");
-		};
-		const std::string id = get("CoverID");
-		const std::pair<int, int> rank = { get("Official") == "1", atoi(get("Rating").c_str()) };
-		if (!id.empty() && id.find_first_not_of("0123456789") == std::string::npos && rank > best_rank) {
-			best = id;
-			best_rank = rank;
-		}
+	HttpAnswer answer;
+	for (const char *const extension : { ".jpg", ".png" }) {
+		const std::string name = shared_cover_name(game) + (art == Art::Cover ? "" : "-wide") + extension;
+		answer = fetch_({ url_of(address, name), FILE_BYTES_MAX, &stop_ });
+		if (answer.status != NOT_FOUND)
+			break;
 	}
-	return best;
+	return answer;
 }
 
-HttpAnswer CoverLoader::unity_cover(const std::string &id) const
+// The marks of what the last address didn't have.
+void CoverLoader::forget_missing() const
 {
-	constexpr size_t LIST_BYTES_MAX = 512 * 1024;
-	const HttpAnswer list = source_.fetch({ "https://xboxunity.net/Resources/Lib/CoverInfo.php?titleid=" + id, LIST_BYTES_MAX, &stop_ });
-	if (list.status != OK)
-		return { list.status, "" };
-	const std::string best = best_cover(list.body);
-	if (best.empty())
-		return { NOT_FOUND, "" };
-	std::string folder = id;
-	std::transform(folder.begin(), folder.end(), folder.begin(), [](unsigned char c) { return static_cast<char>(toupper(c)); });
-	return source_.fetch({ "https://assets.xboxunity.net/web/Covers/" + folder + "/" + best + "/Cover.jpg", FILE_BYTES_MAX, &stop_ });
+	for (const FileEntry &entry : list_entries(folder_)) {
+		if (!entry.folder && !entry.bytes && (entry.name.ends_with(".web") || entry.name.ends_with(".wide")))
+			(void)remove(join_path(folder_, entry.name).c_str());
+	}
 }
 
-Cover CoverLoader::prepare(const Wanted &wanted, bool online)
+Cover CoverLoader::prepare(const Wanted &wanted, const std::string &address, bool online)
 {
-	constexpr const char *STORE = "/content/images/66acd000-77fe-1000-9115-d802";
 	const auto &[game, art, tries] = wanted;
 	std::optional<Image> image;
-	if (online) {
-		char id[9];
-		snprintf(id, sizeof id, "%08x", static_cast<unsigned>(game.title_id));
-		HttpAnswer answer;
-		if (art == Art::Cover && source_.fetch) {
-			answer = unity_cover(id);
-			if (answer.status == OK)
-				image = make(art, answer.body);
-		}
-		const bool unreachable = !image && art == Art::Cover && source_.fetch && answer.status == 0;
-		if (!image) {
-			answer = http_get(source_.host, source_.port, std::string(STORE) + id + (art == Art::Cover ? "/1033/boxartlg.jpg" : "/background.jpg"),
-				FILE_BYTES_MAX, &stop_);
-			if (answer.status == OK)
-				image = make(art, answer.body, BANNER);
-		}
-		if (image || (answer.status == NOT_FOUND && !unreachable)) {
+	if (online && !address.empty()) {
+		const HttpAnswer answer = fetch_art(address, game, art);
+		if (answer.status == OK)
+			image = make(art, answer.body);
+		if (image || answer.status == NOT_FOUND) {
 			(void)mkdir(folder_.c_str(), 0777);
 			(void)save_file(kept_name(folder_, game, art), image ? answer.body : "");
-		} else if ((answer.status == 0 || unreachable) && tries + 1 < TRIES) {
+		} else if (answer.status == 0 && tries + 1 < TRIES) {
 			wanted_online_.insert(wanted_online_.begin(), { game, art, tries + 1 });
 			const std::lock_guard lock(mutex_);
 			online_from_ = std::chrono::steady_clock::now() + RETRY;
 		}
-	} else {
+	} else if (!online) {
 		image = find_art(folder_, game, art);
 	}
-	const bool look_online = !online && !image && !source_.host.empty() && has_own_id(game) && !is_there(kept_name(folder_, game, art));
+	const bool look_online = !online && !image && fetch_ && !address.empty() && !shared_cover_name(game).empty() && !is_there(kept_name(folder_, game, art));
 	if (!image && !look_online && art == Art::Cover)
 		image = package_icon(game);
 	Cover cover = { game.path, art, {}, 0 };
@@ -532,7 +520,7 @@ void CoverLoader::run(void (*on_start)())
 	std::unique_lock lock(mutex_);
 	while (true) {
 		const auto may_go = [this] { return !wanted_online_.empty() && std::chrono::steady_clock::now() >= online_from_; };
-		while (!stop_ && wanted_.empty() && !may_go()) {
+		while (!stop_ && !forget_ && wanted_.empty() && !may_go()) {
 			if (wanted_online_.empty() || online_from_ == std::chrono::steady_clock::time_point::max())
 				wake_.wait(lock);
 			else
@@ -540,6 +528,13 @@ void CoverLoader::run(void (*on_start)())
 		}
 		if (stop_)
 			return;
+		if (std::exchange(forget_, false)) {
+			lock.unlock();
+			forget_missing();
+			lock.lock();
+			continue;
+		}
+		const std::string address = address_;
 		// Only this thread touches the ones for the network.
 		const bool online = wanted_.empty();
 		std::vector<Wanted> &from = online ? wanted_online_ : wanted_;
@@ -547,7 +542,7 @@ void CoverLoader::run(void (*on_start)())
 		from.pop_back();
 		lock.unlock();
 		const auto began = std::chrono::steady_clock::now();
-		Cover cover = prepare(wanted, online);
+		Cover cover = prepare(wanted, address, online);
 		cover.milliseconds = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began).count());
 		lock.lock();
 		ready_.push_back(std::move(cover));

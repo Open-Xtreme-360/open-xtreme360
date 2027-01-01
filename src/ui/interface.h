@@ -86,6 +86,7 @@ struct Request {
 	bool look_for_plugins = false;
 	std::string install_plugin, remove_plugin, open_plugin; // by their ids
 	bool look_at_servers = false; // those the settings have
+	bool look_for_covers = false; // in the settings' address
 	std::optional<std::pair<std::string, ServerGame>> download; // from a server
 	std::string pause_download, resume_download, remove_download; // by their ids
 	bool list_images = false; // those to choose a cover from
@@ -236,6 +237,7 @@ private:
 	const Game *selected_game() const;
 	void ask(std::string title, std::string text, std::string yes, std::function<void(Request &)> run);
 	void ask_name(std::string title, std::string text, std::function<void(Request &, const std::string &)> run);
+	void choose_covers();
 	void ask_address(std::string title, std::function<void(Request &, const std::string &)> run);
 	void ask_delete(const Game &game);
 	void open_menu();

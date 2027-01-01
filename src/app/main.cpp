@@ -370,9 +370,7 @@ void Launcher::start_threads()
 	brought_ = std::make_shared<Brought>();
 	reading_ = false;
 	scanned_.clear();
-	x360::ArtSource source;
-	source.fetch = https_get;
-	cover_loader_.emplace(COVERS_FOLDER, [] { (void)xsdk_thread_move(DISK_THREAD); }, std::move(source));
+	cover_loader_.emplace(COVERS_FOLDER, [] { (void)xsdk_thread_move(DISK_THREAD); }, web_get, interface_.settings().covers);
 	// Started from another file, such as the previous version, that one isn't what's replaced.
 	const bool usual = std::string_view(ExLoadedImageName ? ExLoadedImageName : "").ends_with("\\default.xex");
 	updater_.emplace(x360::UpdateSettings{ XTREME360_VERSION, RELEASES_URL, std::string(x360::assets::update_key()), PROGRAM_FILE,
@@ -903,6 +901,12 @@ void Launcher::answer(const x360::Request &request)
 		open_plugin(request.open_plugin);
 	if (request.look_at_servers)
 		servers_->look(interface_.settings().servers);
+	if (request.look_for_covers) {
+		cover_loader_->look_in(interface_.settings().covers);
+		// Those with none are asked for again.
+		for (auto &pictures : art_)
+			std::erase_if(pictures, [](const auto &one) { return !one.second.ready; });
+	}
 	if (request.download)
 		downloads_->add(request.download->first, request.download->second);
 	if (!request.pause_download.empty())

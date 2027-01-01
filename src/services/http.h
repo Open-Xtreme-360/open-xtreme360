@@ -19,7 +19,7 @@ struct Get {
 	const std::atomic<bool> *stop = nullptr;     // set from another thread to end it
 	std::atomic<uint64_t> *received = nullptr; // how much has come so far
 };
-// Over HTTPS, which only the console has; a test answers in its place.
+// Only the console has one; a test answers in its place.
 using Fetch = std::function<HttpAnswer(const Get &)>;
 
 // A file, or the rest of it, given in pieces as they come.
@@ -34,8 +34,5 @@ struct StreamEnd {
 	bool whole = false; // it came to its end
 };
 using Pull = std::function<StreamEnd(const Stream &)>;
-
-// Gets a file over plain HTTP, for what's public and checked before it's used. Setting stop from another thread ends it.
-HttpAnswer http_get(const std::string &host, uint16_t port, const std::string &path, size_t bytes_max, const std::atomic<bool> *stop = nullptr);
 
 } // namespace x360

@@ -73,6 +73,8 @@ Settings parse_settings(std::string_view text)
 	const cJSON *const zone = cJSON_GetObjectItemCaseSensitive(json.get(), "time_zone");
 	if (cJSON_IsNumber(zone) && is_time_zone(zone->valueint))
 		settings.time_zone = zone->valueint;
+	if (const cJSON *const covers = cJSON_GetObjectItemCaseSensitive(json.get(), "covers"); cJSON_IsString(covers) && *covers->valuestring)
+		settings.covers = server_url(covers->valuestring);
 	const cJSON *server;
 	cJSON_ArrayForEach(server, cJSON_GetObjectItemCaseSensitive(json.get(), "servers")) {
 		const std::string url = cJSON_IsString(server) ? server_url(server->valuestring) : "";
@@ -106,6 +108,8 @@ std::string write_settings(const Settings &settings)
 	cJSON_AddBoolToObject(files, "by_folder", settings.files_by_folder);
 	cJSON_AddBoolToObject(files, "by_name", settings.files_by_name);
 	cJSON_AddBoolToObject(files, "system_partitions", settings.system_partitions);
+	if (!settings.covers.empty())
+		cJSON_AddStringToObject(json.get(), "covers", settings.covers.c_str());
 	cJSON *const servers = cJSON_AddArrayToObject(json.get(), "servers");
 	for (const std::string &server : settings.servers)
 		cJSON_AddItemToArray(servers, cJSON_CreateString(server.c_str()));

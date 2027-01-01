@@ -18,7 +18,7 @@ export const TEXTS = {
     next: 'Next screen',
     tour: [
       { tab: 'Games', items: [
-        { screen: 'games', name: 'Covers', text: 'Extracted, GOD and XBLA games together. The launcher finds them and downloads each cover once.' },
+        { screen: 'games', name: 'Games', text: 'Extracted, GOD and XBLA games together, found by themselves. Covers come from an address of your own, if you want.' },
         { screen: 'showcase', name: 'Showcase', text: 'One game at a time, with its picture across the screen.' },
         { screen: 'panel', name: 'Options', button: 'START', text: "Every screen keeps its options in the same place, and they apply as you change them." },
       ] },
@@ -73,7 +73,7 @@ export const TEXTS = {
     next: 'Próxima tela',
     tour: [
       { tab: 'Jogos', items: [
-        { screen: 'games', name: 'Capas', text: 'Jogos em pasta, GOD e XBLA juntos. O launcher encontra os jogos e baixa cada capa uma vez.' },
+        { screen: 'games', name: 'Jogos', text: 'Jogos em pasta, GOD e XBLA juntos, encontrados sozinhos. As capas vêm de um endereço seu, se você quiser.' },
         { screen: 'showcase', name: 'Vitrine', text: 'Um jogo por vez, com a imagem na tela toda.' },
         { screen: 'panel', name: 'Opções', button: 'START', text: 'Toda tela guarda as opções no mesmo lugar, e elas valem na hora.' },
       ] },

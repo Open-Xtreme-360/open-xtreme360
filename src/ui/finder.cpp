@@ -44,6 +44,7 @@ void Interface::build_index()
 		{ "option_auto_update", "atualizacao atualizar automatico update automatic", General },
 		{ "option_set_clock", "relogio data hora fuso clock date", General },
 		{ "option_time_zone", "relogio data hora clock", General },
+		{ "option_covers", "capa imagem servidor endereco cover art image server address", General },
 		{ "ftp_server", "rede wifi network computador computer pc", Network },
 		{ "ftp_password", "ftp", Network },
 		{ "system_heat", "cpu gpu", System },

@@ -44,7 +44,8 @@ Holding **Y** as the console turns on opens your old launcher; holding **RB**, t
 |---|---|
 | The console starts somewhere else | Check the path in `Default`: it's `Hdd:`, without the 1 |
 | "Format not supported" on a USB drive | Format it in FAT32 on the computer. That erases it |
-| Updates or covers don't download | Set the date and time in the Xbox settings |
+| Updates don't download | In Settings, General, turn on the date and time from the internet |
+| Games have no cover | Add an address in Settings, General, or press Y on the game to choose an image |
 | A game doesn't show | It must be in a folder of its own inside `Games` |
 | Small or blurry picture | Choose 1080p or 720p in the Xbox settings, not 1080i |
 

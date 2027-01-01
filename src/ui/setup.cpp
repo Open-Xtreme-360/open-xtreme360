@@ -539,7 +539,9 @@ constexpr GeneralLine GENERAL[] = {
 	{ "option_auto_update", "note_auto_update", &Settings::auto_update },
 	{ "option_set_clock", "note_set_clock", &Settings::set_clock },
 	{ "option_time_zone", "note_time_zone", nullptr },
+	{ "option_covers", "note_covers", nullptr },
 };
+constexpr size_t COVERS_LINE = std::size(GENERAL) - 1;
 
 } // namespace
 
@@ -558,6 +560,8 @@ void Interface::update_general(uint16_t pressed, Request &request)
 		request.save_settings = true;
 		return;
 	}
+	if (general_line_ == COVERS_LINE)
+		return choose_covers();
 	Sheet sheet;
 	sheet.title = texts_.get("option_time_zone");
 	const auto add = [&](std::string name, int zone) {
@@ -574,21 +578,47 @@ void Interface::update_general(uint16_t pressed, Request &request)
 	open_sheet(std::move(sheet));
 }
 
+void Interface::choose_covers()
+{
+	const auto type = [this] {
+		ask_address(texts_.get("covers_add"), [this](Request &request, const std::string &address) {
+			settings_.covers = address;
+			request.save_settings = request.look_for_covers = true;
+			say("covers_looking");
+		});
+	};
+	if (settings_.covers.empty())
+		return type();
+	Sheet sheet;
+	sheet.title = shown_url(settings_.covers);
+	sheet.items.push_back({ texts_.get("server_look"), false, [this](Request &r) {
+		r.look_for_covers = true;
+		say("covers_looking");
+	} });
+	sheet.items.push_back({ texts_.get("covers_change"), false, [type](Request &) { type(); } });
+	sheet.items.push_back({ texts_.get("covers_remove"), true, [this](Request &r) {
+		settings_.covers.clear();
+		r.save_settings = r.look_for_covers = true;
+	} });
+	open_sheet(std::move(sheet));
+}
+
 void Interface::draw_general(Canvas &canvas) const
 {
-	constexpr float FIRST = 204, PITCH = 72;
+	constexpr float FIRST = 196, PITCH = 64;
 	canvas.text(Font::DisplayExtraBold, 30, INSIDE, 161, INK, texts_.get("general_title"));
 	for (size_t i = 0; i < std::size(GENERAL); i++) {
 		const GeneralLine &line = GENERAL[i];
-		const Box box = { INSIDE, FIRST + static_cast<float>(i) * PITCH, INSIDE_WIDTH, 62 };
+		const Box box = { INSIDE, FIRST + static_cast<float>(i) * PITCH, INSIDE_WIDTH, 56 };
 		const bool here = inside_ && general_line_ == i, lit = here && !covered();
 		canvas.fill(box, lit ? theme_.accent : raised(), here || lit ? 1.0f : 0.55f, small_radius());
 		const float middle = box.y + box.h / 2;
 		const uint32_t ink = lit ? text_color_on(theme_.accent) : INK;
 		canvas.text(Font::TextSemiBold, 21, box.x + 22, middle, ink, texts_.get(line.name), Align::Left, 520);
 		if (!line.on) {
-			canvas.text(Font::Text, 20, box.x + box.w - 22, middle, ink,
-				settings_.time_zone == Settings::CONSOLES_ZONE ? texts_.get("zone_console") : time_zone_name(settings_.time_zone), Align::Right);
+			const std::string zone = settings_.time_zone == Settings::CONSOLES_ZONE ? texts_.get("zone_console") : time_zone_name(settings_.time_zone);
+			const std::string covers = settings_.covers.empty() ? texts_.get("covers_none") : shown_url(settings_.covers);
+			canvas.text(Font::Text, 20, box.x + box.w - 22, middle, ink, i == COVERS_LINE ? covers : zone, Align::Right, 420);
 			continue;
 		}
 		const Box track = { box.x + box.w - 78, middle - 16, 56, 32 };
@@ -598,7 +628,7 @@ void Interface::draw_general(Canvas &canvas) const
 			canvas.outline(track, lit ? ink : EDGE, 16, 2.5f);
 		canvas.circle(settings_.*line.on ? track.x + 40 : track.x + 16, middle, 10, settings_.*line.on ? (lit ? theme_.accent : text_color_on(theme_.accent)) : lit ? ink : EDGE);
 	}
-	canvas.paragraph(Font::Text, 19, INSIDE, 520, DIM, texts_.get(GENERAL[general_line_].note), INSIDE_WIDTH, 2);
+	canvas.paragraph(Font::Text, 19, INSIDE, 536, DIM, texts_.get(GENERAL[general_line_].note), INSIDE_WIDTH, 2);
 }
 
 void Interface::draw_network(Canvas &canvas, const Status &status) const
