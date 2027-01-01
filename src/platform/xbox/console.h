@@ -60,6 +60,10 @@ bool sign_in(uint64_t profile, uint32_t user = 0);
 // The first one signed in; nothing if no one is.
 std::optional<Profile> signed_in();
 
+// Gives a controller the first player's place, and its own to the one that was there, if any. False if the console isn't the one
+// this was written for.
+bool put_pad_first(uint32_t user);
+
 enum class Firmware { Restart, PowerOff };
 // Doesn't return unless it failed.
 void leave_to_firmware(Firmware action);

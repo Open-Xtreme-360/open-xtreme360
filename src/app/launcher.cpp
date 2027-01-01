@@ -491,12 +491,17 @@ void Launcher::sign_in_last()
 	});
 }
 
-// Many games listen only to the controller the profile is on, and ask for it to be connected if it isn't there. So it goes to
-// the one in use, whatever its number.
+// Many games listen only to the first player, or to the one with the profile. So the controller in use becomes the first, and
+// the profile goes to it.
 void Launcher::follow_pad()
 {
 	if (!(pads_were_ & 1u << last_pad_))
 		return;
+	if (last_pad_ != 0 && put_pad_first(last_pad_)) {
+		events().add("Controller " + std::to_string(last_pad_ + 1) + " is now the first");
+		last_pad_ = 0;
+		pads_were_ = 0; // all are named again
+	}
 	if (const auto profile = signed_in(); profile && profile->user != last_pad_)
 		(void)sign_in(profile->id, last_pad_);
 }

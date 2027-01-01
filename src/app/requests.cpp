@@ -260,7 +260,7 @@ void Launcher::leave_for(const std::string &what, const std::function<std::strin
 	follow_pad();
 	stop_threads();
 	leave_residents();
-	events().end("Opening " + what + ", with controller " + std::to_string(last_pad_ + 1)); // games may listen only to the first
+	events().end("Opening " + what + ", with controller " + std::to_string(last_pad_ + 1));
 	const std::string why = launch();
 	xsdk_log_write("start: %s", why.c_str());
 	events().add("It didn't open: " + why);
