@@ -38,6 +38,7 @@ Interface::Interface(Theme theme, std::vector<LanguageFile> languages, std::stri
 			language_line_ = i;
 	}
 	texts_ = Texts(languages_[0].texts, languages_[language_line_].texts);
+	list_notes();
 }
 
 bool Interface::covered() const { return transfers_open_ || panel_open_ || sheet_.open || dialog_ || name_ || picker_ || !news_open_.empty(); }

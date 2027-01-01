@@ -110,7 +110,7 @@ void Interface::draw_setup(Canvas &canvas, const Status &status)
 	case Tongue: draw_language(canvas); break;
 	case General: draw_general(canvas); break;
 	case Credits: draw_credits(canvas); break;
-	case News: draw_news(canvas); break;
+	case News: draw_news(canvas, seconds_); break;
 	case Network: draw_network(canvas, status); break;
 	default: draw_system(canvas, status); break;
 	}

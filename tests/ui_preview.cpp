@@ -468,7 +468,8 @@ int main(int argc, char **argv)
 	shot("release-all", 14, 3, { 0, 0, RIGHT, A }, 1280);
 	shot("release-waits", 14, 3, { 0, 0, A, RB }, 1280);
 	shot("news", 14, 3, { LB, LB, BUTTON_UP }, 1280);
-	shot("news-server", 14, 3, { LB, LB, BUTTON_UP, A, DOWN, DOWN }, 1280);
+	shot("news-down", 14, 3, { LB, LB, BUTTON_UP, A, DOWN, DOWN }, 1280);
+	shot("news-end", 14, 3, { LB, LB, BUTTON_UP, A, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280);
 	shot("general-straight", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN }, 1280, { .corner_radius = 0 });
 	shot("games-straight", 30, 3, { RB, RIGHT, RIGHT }, 1280, { .corner_radius = 0 });
 	shot("picker", 14, 3, { LB, LB, DOWN, A, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, A, RB, RB, RB, RB, RB, RB, RB, RB }, 1280);

@@ -354,7 +354,7 @@ private:
 	void draw_picker(Canvas &canvas) const;
 	void draw_language(Canvas &canvas) const;
 	void update_news(uint16_t pressed);
-	void draw_news(Canvas &canvas);
+	void draw_news(Canvas &canvas, float seconds);
 	void list_notes();
 	void watch_news(float seconds);
 	void update_release(uint16_t pressed, Request &request);
@@ -482,14 +482,18 @@ private:
 	size_t look_line_ = 0, look_at_ = 0;
 	std::optional<Theme> look_before_; // the one confirmed, while another is shown
 	size_t general_line_ = 0;
-	size_t news_line_ = 0;
+	size_t news_line_ = 0; // the section at the top
+	float news_scroll_ = 0;
 	std::shared_ptr<const std::string> notes_text_;
 	std::vector<std::string> notes_; // of this version, in the language that's on
+	struct NewsLine {
+		std::string text;
+		bool heading;
+	};
+	std::vector<NewsLine> news_page_;
 	std::string news_waiting_, news_open_; // the version whose news are to be shown, and that are
 	bool news_on_all_ = false;
 	float quiet_ = 0; // seconds since a button was pressed
-	std::string news_link_; // what news_code_ opens
-	QrCode news_code_;
 	ControllersLink *controllers_ = nullptr;
 	std::vector<int> mappable_; // the places of those it drives, as last drawn
 	std::optional<PadMapping> mapping_;

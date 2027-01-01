@@ -296,11 +296,6 @@ static void test_language_files(const fs::path &folder)
 		for (const std::string &problem : problems)
 			printf("%s: %s\n", entry.path().filename().c_str(), problem.c_str());
 		CHECK(problems.empty());
-		// What a phone is sent to open is the project's, and fits in a code.
-		for (const auto &[key, text] : language) {
-			if (key.ends_with("_link"))
-				CHECK(text.starts_with("https://github.com/Open-Xtreme-360/") && make_qr_code(text).size);
-		}
 		printf("%s: %zu of %zu texts\n", entry.path().filename().c_str(), language.size(), english.size());
 	}
 }

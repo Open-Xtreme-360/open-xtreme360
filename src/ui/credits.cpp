@@ -32,7 +32,9 @@ void Interface::draw_credits(Canvas &canvas) const
 		canvas.fill(card, raised(), 1, radius());
 		const float middle = card.x + card.w / 2;
 		const float square = way.code.size + 8 <= 41 ? 6 : 4, side = static_cast<float>(way.code.size + 8) * square;
-		canvas.qr_code(way.code, std::round((middle - side / 2) / 2) * 2, card.y + 26 + (SIDE - side) / 2, square, std::min(small_radius(), 8.0f));
+		// The same white for all, whatever each code's size.
+		canvas.fill({ middle - SIDE / 2, card.y + 26, SIDE, SIDE }, 0xFFFFFF, 1, std::min(small_radius(), 8.0f));
+		canvas.qr_code(way.code, std::round((middle - side / 2) / 2) * 2, std::round((card.y + 26 + (SIDE - side) / 2) / 2) * 2, square, std::min(small_radius(), 8.0f));
 		canvas.text(Font::DisplayBold, 21, middle, card.y + 282, INK, way.name, Align::Center, WIDE - 32);
 		canvas.text(Font::Text, 16, middle, card.y + 309, DIM, way.first, Align::Center, WIDE - 16);
 		canvas.text(Font::Text, 16, middle, card.y + 330, DIM, way.second, Align::Center, WIDE - 16);

@@ -1,33 +1,37 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Settings, What's new: what the launcher does in a few lines, and a code for a phone to open the whole guide on GitHub.
+// Settings, What's new: what the launcher does in a few lines, and a code for a phone to open the guides on GitHub.
 #include <algorithm>
+#include <array>
 #include <iterator>
 #include <utility>
 
 #include "core/navigation.h"
 #include "core/release_notes.h"
+#include "core/support.h"
 #include "ui/interface.h"
 #include "ui/style.h"
 
 namespace x360 {
 namespace {
 
-// Each one's name, its lines, and its guide in the language that's on.
+// Each one's name and its lines.
 struct Topic {
-	const char *name, *text, *link;
+	const char *name, *text;
 };
 constexpr Topic TOPICS[] = {
-	{ "news_version", "news_version_text", "news_version_link" },
-	{ "news_games", "news_games_text", "news_games_link" },
-	{ "news_server", "news_server_text", "news_server_link" },
-	{ "news_covers", "news_covers_text", "news_covers_link" },
-	{ "news_files", "news_files_text", "news_files_link" },
-	{ "news_plugins", "news_plugins_text", "news_plugins_link" },
-	{ "news_controllers", "news_controllers_text", "news_controllers_link" },
-	{ "news_look", "news_look_text", "news_look_link" },
-	{ "news_assistants", "news_assistants_text", "news_assistants_link" },
-	{ "news_safety", "news_safety_text", "news_safety_link" },
+	{ "news_version", "news_version_text" },
+	{ "news_games", "news_games_text" },
+	{ "news_server", "news_server_text" },
+	{ "news_covers", "news_covers_text" },
+	{ "news_files", "news_files_text" },
+	{ "news_plugins", "news_plugins_text" },
+	{ "news_controllers", "news_controllers_text" },
+	{ "news_look", "news_look_text" },
+	{ "news_assistants", "news_assistants_text" },
+	{ "news_safety", "news_safety_text" },
 };
+
+constexpr float HEADING = 38, LINE = 33, GAP = 22;
 
 } // namespace
 
@@ -37,17 +41,30 @@ void Interface::set_release_notes(std::shared_ptr<const std::string> notes)
 	list_notes();
 }
 
-// GitHub's, or what came with this version.
+// The page, once for each language and when GitHub answers: drawing it takes nothing but what's in sight.
 void Interface::list_notes()
 {
 	notes_ = notes_text_ ? release_notes(*notes_text_, texts_.get("language_name")) : std::vector<std::string>();
-	if (!notes_.empty())
-		return;
-	const std::string own = texts_.get(TOPICS[0].text);
-	for (size_t at = 0; at < own.size();) {
-		const size_t end = std::min(own.find('\n', at), own.size());
-		notes_.push_back(own.substr(at, end - at));
-		at = end + 1;
+	news_page_.clear();
+	for (const Topic &topic : TOPICS) {
+		news_page_.push_back({ texts_.get(topic.name), true });
+		const size_t first = news_page_.size();
+		if (&topic == TOPICS && !notes_.empty()) {
+			for (const std::string &note : notes_)
+				news_page_.push_back({ note, false });
+			continue;
+		}
+		const std::string text = texts_.get(topic.text);
+		for (size_t at = 0; at < text.size();) {
+			const size_t end = std::min(text.find('\n', at), text.size());
+			news_page_.push_back({ text.substr(at, end - at), false });
+			at = end + 1;
+		}
+		// What came with this version, without GitHub's.
+		if (&topic == TOPICS) {
+			for (size_t i = first; i < news_page_.size(); i++)
+				notes_.push_back(news_page_[i].text);
+		}
 	}
 }
 
@@ -100,70 +117,65 @@ void Interface::draw_release(Canvas &canvas) const
 
 void Interface::update_news(uint16_t pressed)
 {
-	news_line_ = move_along(news_line_, std::size(TOPICS), pressed);
+	// It's a page, so it doesn't go round.
+	if (pressed & BUTTON_UP && news_line_)
+		news_line_--;
+	if (pressed & BUTTON_DOWN)
+		news_line_++; // as far as there's more, when drawn
 	if (pressed & BUTTON_LEFT)
 		inside_ = false;
 }
 
-void Interface::draw_news(Canvas &canvas)
+// One page that slides, a section at a time, and beside it the code for a phone to open the project.
+void Interface::draw_news(Canvas &canvas, float seconds)
 {
-	constexpr float FIRST = 192, PITCH = 40.5f, LIST = 250, TEXT = INSIDE + LIST + 32, TEXT_WIDTH = INSIDE + INSIDE_WIDTH - TEXT;
+	static const QrCode CODE = make_qr_code(PROJECT);
+	constexpr float SQUARE = 8, TOP = 192, HEIGHT = 428, CODE_TOP = 204; // to the card's edge
+	const float side = static_cast<float>(CODE.size + 8) * SQUARE, beside = INSIDE + INSIDE_WIDTH - side, width = beside - 32 - INSIDE;
 	canvas.text(Font::DisplayExtraBold, 30, INSIDE, 161, INK, texts_.get("news_title"), Align::Left, INSIDE_WIDTH);
-	for (size_t i = 0; i < std::size(TOPICS); i++) {
-		const Box row = { INSIDE, FIRST + static_cast<float>(i) * PITCH, LIST, 36 };
-		const bool here = news_line_ == i, lit = here && inside_ && !covered();
-		if (here)
-			canvas.fill(row, lit ? theme_.accent : raised(), 1, small_radius());
-		canvas.text(Font::TextSemiBold, 18, row.x + 14, row.y + row.h / 2, lit ? text_color_on(theme_.accent) : INK, texts_.get(TOPICS[i].name), Align::Left, LIST - 28);
-	}
 
-	const Topic &topic = TOPICS[news_line_];
-	canvas.text(Font::DisplayBold, 25, TEXT, 212, INK, texts_.get(topic.name), Align::Left, TEXT_WIDTH);
-	// A line each, always: it's to be read at a glance.
-	float y = 252;
-	const auto item = [&](std::string_view text) {
-		canvas.circle(TEXT + 4, y, 3, theme_.accent);
-		canvas.text(Font::Text, 18, TEXT + 18, y, DIM, text, Align::Left, TEXT_WIDTH - 18);
-		y += 32;
-	};
-	if (news_line_ == 0) {
-		for (const std::string &note : notes_)
-			item(note);
-	} else {
-		const std::string text = texts_.get(topic.text);
-		for (size_t at = 0; at < text.size();) {
-			const size_t end = std::min(text.find('\n', at), text.size());
-			item(std::string_view(text).substr(at, end - at));
-			at = end + 1;
+	canvas.clip({ INSIDE, TOP, width, HEIGHT });
+	float y = TOP - news_scroll_, all = 0;
+	std::array<float, std::size(TOPICS)> starts = {};
+	size_t topic = 0;
+	for (const NewsLine &line : news_page_) {
+		if (line.heading) {
+			y += topic ? GAP : 0;
+			starts[topic++] = y + news_scroll_ - TOP;
 		}
+		const float high = line.heading ? HEADING : LINE, middle = y + high / 2;
+		if (y > TOP - high && y < TOP + HEIGHT) {
+			if (line.heading) {
+				canvas.text(Font::DisplayBold, 25, INSIDE, middle, INK, line.text, Align::Left, width);
+			} else {
+				canvas.circle(INSIDE + 4, middle, 3, theme_.accent);
+				canvas.text(Font::Text, 20, INSIDE + 18, middle, DIM, line.text, Align::Left, width - 18);
+			}
+		}
+		y += high;
+	}
+	all = y + GAP + news_scroll_ - TOP;
+	canvas.unclip();
+
+	// Past the last one that can be at the top, a press up would seem to do nothing.
+	const float last = std::max(0.0f, all - HEIGHT);
+	size_t end = 0;
+	while (end + 1 < std::size(TOPICS) && starts[end] < last)
+		end++;
+	news_line_ = std::min(news_line_, end);
+	approach(news_scroll_, std::min(starts[news_line_], last), seconds);
+	if (last > 0) {
+		const Box track = { beside - 20, TOP + 12, 4, HEIGHT - 32 };
+		const float part = track.h * HEIGHT / all;
+		canvas.fill(track, raised(), 1, 2);
+		canvas.fill({ track.x, track.y + (track.h - part) * news_scroll_ / last, track.w, part }, inside_ && !covered() ? theme_.accent : HINT, 1, 2);
 	}
 
-	const std::string link = texts_.get(topic.link);
-	if (link != news_link_) {
-		news_link_ = link;
-		news_code_ = make_qr_code(link);
-	}
-	if (!news_code_.size)
-		return;
-	constexpr float SQUARE = 4;
-	const float side = static_cast<float>(news_code_.size + 8) * SQUARE;
-	canvas.qr_code(news_code_, TEXT, 596 - side, SQUARE, std::min(small_radius(), 8.0f));
-	const float beside = TEXT + side + 22, width = TEXT + TEXT_WIDTH - beside;
-	canvas.text(Font::TextSemiBold, 18, beside, 452, INK, texts_.get("news_more"), Align::Left, width);
-	const int lines = canvas.paragraph(Font::Text, 16, beside, 480, DIM, texts_.get("news_scan"), width, 2);
-	// For who would rather type it: the site, the project and the page, a line each.
-	constexpr std::string_view SITE = "https://github.com/", PAGE = "/blob/main/";
-	std::string_view rest = link;
-	if (!rest.starts_with(SITE))
-		return;
-	rest.remove_prefix(8);
-	const size_t project = rest.find('/', rest.find('/') + 1), page = rest.find(PAGE);
-	float line = 480 + static_cast<float>(lines) * 21.6f + 8;
-	for (const std::string_view part : { rest.substr(0, project), project == rest.npos ? std::string_view() : rest.substr(project + 1, page == rest.npos ? page : page - project - 1), page == rest.npos ? std::string_view() : rest.substr(page + PAGE.size()) }) {
-		if (!part.empty())
-			canvas.text(Font::Text, 15, beside, line, DIM, part, Align::Left, width);
-		line += 20;
-	}
+	canvas.qr_code(CODE, beside, CODE_TOP, SQUARE, std::min(small_radius(), 8.0f));
+	const float middle = beside + side / 2, under = CODE_TOP + side;
+	canvas.text(Font::DisplayBold, 21, middle, under + 30, INK, texts_.get("news_more"), Align::Center, side);
+	canvas.text(Font::Text, 16, middle, under + 58, DIM, texts_.get("news_scan"), Align::Center, side);
+	canvas.text(Font::Text, 16, middle, under + 82, DIM, PROJECT.substr(PROJECT.find("github")), Align::Center, side);
 }
 
 } // namespace x360
