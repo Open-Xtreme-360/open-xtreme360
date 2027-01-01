@@ -27,20 +27,41 @@ std::optional<ImTextureRef> Launcher::art(const Game &game, Art kind)
 	return picture.ready ? std::optional(ImTextureRef(static_cast<ImTextureID>(reinterpret_cast<intptr_t>(&picture.texture)))) : std::nullopt;
 }
 
-// One a frame at most, which takes the place of the one drawn longest ago.
-void Launcher::take_cover()
+// As many as fit in a part of the frame.
+void Launcher::take_covers()
+{
+	constexpr float ROOM_MS = 4;
+	const Clock::time_point began = Clock::now();
+	while (cover_loader_ && milliseconds_since(began) < ROOM_MS) {
+		const auto loaded = cover_loader_->take();
+		if (!loaded)
+			return;
+		take_cover(*loaded);
+	}
+}
+
+// Takes the place of the one drawn longest ago.
+void Launcher::take_cover(const Cover &loaded)
 {
 	// Past this many frames the GPU is done with a picture.
 	constexpr uint32_t IDLE_FRAMES = 4;
-	const auto loaded = cover_loader_ ? cover_loader_->take() : std::nullopt;
-	if (!loaded)
-		return;
-	const bool wide = loaded->art == Art::Wide;
-	log((wide ? "wide picture: " : "cover: ") + loaded->path + (loaded->levels.empty() ? ": none, " : ": ") + std::to_string(loaded->milliseconds) + " ms");
+	const bool wide = loaded.art == Art::Wide;
+	log((wide ? "wide picture: " : "cover: ") + loaded.path + (loaded.levels.empty() ? ": none, " : ": ") + std::to_string(loaded.milliseconds) + " ms, at frame "
+		+ std::to_string(frame_));
 	std::map<std::string, CoverPicture> &pictures = art_[wide];
-	const auto at = pictures.find(loaded->path);
-	if (at == pictures.end() || at->second.ready || loaded->levels.empty())
+	const auto at = pictures.find(loaded.path);
+	if (at == pictures.end() || loaded.levels.empty())
 		return;
+	const ArtSize size = size_of(loaded.art);
+	const uint32_t width = static_cast<uint32_t>(size.width), levels = static_cast<uint32_t>(size.levels);
+	XsdkTexture &texture = at->second.texture;
+	const auto fill = [&] {
+		for (uint32_t level = 0; level < levels; level++)
+			xsdk_texture_upload(&texture, level, loaded.levels[level].data(), (width >> level) / 4 * 8);
+	};
+	// Its image changed since it was made ready.
+	if (at->second.ready)
+		return fill();
 	if (static_cast<size_t>(std::count_if(pictures.begin(), pictures.end(), [](const auto &one) { return one.second.ready; })) >= (wide ? WIDE_MAX : COVERS_MAX)) {
 		auto oldest = pictures.end();
 		for (auto one = pictures.begin(); one != pictures.end(); ++one) {
@@ -52,13 +73,9 @@ void Launcher::take_cover()
 		xsdk_texture_free(&oldest->second.texture);
 		pictures.erase(oldest);
 	}
-	const ArtSize size = size_of(loaded->art);
-	const uint32_t width = static_cast<uint32_t>(size.width), levels = static_cast<uint32_t>(size.levels);
-	XsdkTexture &texture = at->second.texture;
 	if (!NT_SUCCESS(xsdk_texture_create(&texture, XSDK_FORMAT_DXT1, width, static_cast<uint32_t>(size.height), levels, true)))
 		return;
-	for (uint32_t level = 0; level < levels; level++)
-		xsdk_texture_upload(&texture, level, loaded->levels[level].data(), (width >> level) / 4 * 8);
+	fill();
 	at->second.ready = true;
 }
 

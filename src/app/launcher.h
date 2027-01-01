@@ -63,6 +63,7 @@ public:
 
 private:
 	Launcher(const KeptFile &theme, const KeptFile &settings);
+	void start_covers();
 	void start_threads();
 	void stop_threads();
 	void start_ftp();
@@ -97,7 +98,8 @@ private:
 	void scan();
 	void new_password();
 	std::optional<ImTextureRef> art(const Game &game, Art kind);
-	void take_cover();
+	void take_covers();
+	void take_cover(const Cover &loaded);
 	void watch_update();
 	void forget_cover(const std::string &path);
 	void load_avatar();

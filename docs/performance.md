@@ -20,7 +20,8 @@ Xtreme360 has to feel instant on a console from 2005. A change that breaks a lim
 - **The screen's thread only draws and reads the controller.** Disk, network, unpacking and waiting go on other threads.
 - **Each processor has its work:** the screen on 0, FTP on 2, the internet on 3, the disk on 4, the avatar on 5.
 - **Everything has a limit:** lists, caches, queues and what comes from the network, with the limit in the code.
-- **Nothing is made again each frame** that could be kept from the last one.
+- **Nothing is made again each frame** that could be kept from the last one, nor at each opening: pictures wait on the disk as
+  the console draws them, and Home's are there by the first frame.
 - **Free it all before a game opens.** What stays resident is only what a game needs.
 - **Numbers from a console,** not from a PC, and not from a guess.
 

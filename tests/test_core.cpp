@@ -718,15 +718,16 @@ void test_cover(const std::string &png)
 	fs::create_directories(root / "Rally");
 	fs::current_path(root);
 	Game rally = { .title_id = 0x45410830, .name = "Rally", .path = "Rally/default.xex" };
-	const auto load = [&] {
+	const auto load_levels = [&] {
 		CoverLoader loader("covers");
 		loader.want(rally);
 		std::optional<Cover> got;
 		while (!(got = loader.take()))
 			std::this_thread::yield();
 		CHECK(got->path == rally.path);
-		return got->levels.size();
+		return got->levels;
 	};
+	const auto load = [&] { return load_levels().size(); };
 	CHECK(cover_name(rally) == "45410830" && load() == 0);
 	std::ofstream("Rally/Shot.PNG", std::ios::binary) << file;
 	std::ofstream("Rally/bad.png") << "no";
@@ -737,6 +738,50 @@ void test_cover(const std::string &png)
 	CHECK(set_cover("covers", rally, "") && load() == 0);
 	std::ofstream("Rally/cover.png", std::ios::binary) << file;
 	CHECK(load() == 5);
+
+	// Made once: the second time it's the ready one that comes, until the image changes or something's wrong with it.
+	const std::string ready = "covers/ready/45410830.cover";
+	const uint64_t mark = image_mark("Rally/cover.png");
+	uint64_t kept = 0;
+	const Levels made = load_ready(ready, Art::Cover, kept);
+	CHECK(made.size() == 5 && made == compress(*cover, 5) && kept == mark && mark);
+	Levels marked = made;
+	marked[0][0] = static_cast<uint16_t>(~marked[0][0]);
+	CHECK(save_ready(ready, Art::Cover, mark, marked) && load_levels() == marked);
+	std::string damaged = load_file(ready, 1 << 20);
+	damaged[damaged.size() / 2] = static_cast<char>(~damaged[damaged.size() / 2]);
+	for (const std::string &bad : { damaged, damaged.substr(0, 1000), std::string() }) {
+		std::ofstream(ready, std::ios::binary) << bad;
+		CHECK(load_levels() == made && load_ready(ready, Art::Cover, kept) == made);
+	}
+	CHECK(save_ready(ready, Art::Cover, mark, marked));
+	std::ofstream("Rally/cover.png", std::ios::binary) << box;
+	{
+		// The one that was ready comes at once, and then the right one.
+		CoverLoader loader("covers");
+		loader.want(rally);
+		std::vector<Levels> got;
+		while (got.size() < 2) {
+			if (auto cover = loader.take())
+				got.push_back(std::move(cover->levels));
+			std::this_thread::yield();
+		}
+		CHECK(got[0] == marked && got[1] == compress(*front, 5));
+	}
+	CHECK(load_levels() == compress(*front, 5));
+
+	// Ahead of being asked for, and without what's left of games that are gone.
+	fs::remove(ready);
+	std::ofstream("covers/ready/00000001.cover") << "gone";
+	{
+		CoverLoader loader("covers");
+		loader.prepare_ahead({ rally, { .title_id = 2, .name = "None", .path = "None/default.xex" } });
+		for (int i = 0; i < 2000 && !fs::exists(ready); i++)
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		CHECK(!loader.take());
+	}
+	CHECK(load_ready(ready, Art::Cover, kept) == compress(*front, 5) && kept == image_mark("Rally/cover.png"));
+	CHECK(std::distance(fs::directory_iterator("covers/ready"), {}) == 1);
 	fs::remove("Rally/cover.png");
 
 	// From the user's address: out of reach, damaged, not there, found, and never asked for again.
@@ -763,6 +808,8 @@ void test_cover(const std::string &png)
 		return levels;
 	};
 	const std::string mine = "http://mine/covers/", cover_url = mine + "45410830.jpg";
+	// Its image is gone: the ready one goes too, for the next time.
+	CHECK(load_from(rally, "", Art::Cover, 2) == 0 && !fs::exists(ready));
 	CHECK(load_from(rally, "", Art::Cover, 1) == 0 && asked.empty());
 	there[cover_url] = { 0, "" };
 	CHECK(load_from(rally, mine, Art::Cover, 2) == 0 && asked.size() == 1 && !fs::exists("covers/45410830.web"));

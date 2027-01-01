@@ -70,6 +70,11 @@ Launcher::Launcher(const KeptFile &theme, const KeptFile &settings)
 	const KeptFile library = load_kept(LIBRARY_FILE, LIBRARY_BYTES_MAX), account = load_kept(ACCOUNT_FILE, KEPT_BYTES_MAX);
 	library_ = parse_library(library.text);
 	interface_.set_library(library_.games);
+	// Home's, before anything else asks the disk for something, so that they're there by the first frame.
+	start_covers();
+	const std::vector<Game> &recent = interface_.recent();
+	for (size_t i = 0; i < recent.size(); i++)
+		(void)art(recent[i], i ? Art::Cover : Art::Wide);
 	internal_memory_ = mount_internal_memory();
 	bad_memory_ = internal_memory_ && has_bad_storage(INTERNAL_CHECK);
 	status_.version = XTREME360_VERSION;
@@ -166,12 +171,18 @@ void Launcher::scan()
 	worker_->scan({ std::move(folders), std::move(packages), std::move(roms), std::move(systems) });
 }
 
+void Launcher::start_covers()
+{
+	if (!cover_loader_)
+		cover_loader_.emplace(COVERS_FOLDER, [] { (void)xsdk_thread_move(DISK_THREAD); }, web_get, interface_.settings().covers);
+}
+
 void Launcher::start_threads()
 {
 	brought_ = std::make_shared<Brought>();
 	reading_ = false;
 	scanned_.clear();
-	cover_loader_.emplace(COVERS_FOLDER, [] { (void)xsdk_thread_move(DISK_THREAD); }, web_get, interface_.settings().covers);
+	start_covers();
 	// Started from another file, such as the previous version, that one isn't what's replaced.
 	const bool usual = std::string_view(ExLoadedImageName ? ExLoadedImageName : "").ends_with("\\default.xex");
 	updater_.emplace(UpdateSettings{ XTREME360_VERSION, RELEASES_URL, std::string(assets::update_key()), PROGRAM_FILE,
@@ -289,6 +300,9 @@ void Launcher::take_results()
 		}
 		if (!to_measure_.empty())
 			measure_next();
+		std::vector<Game> all = library_.games;
+		all.insert(all.end(), library_.away.begin(), library_.away.end());
+		cover_loader_->prepare_ahead(all, [] { (void)xsdk_thread_move(AVATAR_THREAD); });
 		log("library: " + std::to_string(library_.games.size()) + " games");
 	}
 	if (const auto measured = worker_->take_measure()) {
@@ -524,7 +538,7 @@ bool Launcher::run()
 			take_avatar();
 		steps.mark("avatar");
 		frame_ = frame;
-		take_cover();
+		take_covers();
 		steps.mark("cover");
 		if (status_.has_avatar)
 			draw_avatar();

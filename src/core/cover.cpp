@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <set>
 #include <sys/stat.h>
 
 #include "core/file.h"
@@ -18,7 +19,7 @@ namespace x360 {
 namespace {
 
 constexpr size_t FILE_BYTES_MAX = 8 << 20;
-constexpr size_t IMAGES_MAX = 200;
+constexpr size_t IMAGES_MAX = 200, AHEAD_MAX = 300; // 40 MB of ready covers
 constexpr const char *EXTENSIONS[] = { ".png", ".jpg", ".jpeg" };
 
 bool is_image(const std::string &name)
@@ -54,20 +55,26 @@ std::string kept_name(const std::string &covers_folder, const Game &game, Art ar
 	return join_path(covers_folder, cover_name(game)) + (art == Art::Cover ? ".web" : ".wide");
 }
 
-std::optional<Image> find_art(const std::string &covers_folder, const Game &game, Art art)
+std::string ready_folder(const std::string &covers_folder) { return join_path(covers_folder, "ready"); }
+
+std::string ready_name(const std::string &covers_folder, const Game &game, Art art)
 {
+	return join_path(ready_folder(covers_folder), cover_name(game)) + (art == Art::Cover ? ".cover" : ".wide");
+}
+
+// Where a game's picture may be, the first being the one that counts.
+std::vector<std::string> places_of(const std::string &covers_folder, const Game &game, Art art)
+{
+	std::vector<std::string> places;
 	const std::string own = join_path(covers_folder, cover_name(game)) + (art == Art::Cover ? "" : "-wide");
+	for (const char *const extension : EXTENSIONS)
+		places.push_back(own + extension);
 	for (const char *const extension : EXTENSIONS) {
-		if (auto image = make(art, load_image(own + extension)))
-			return image;
+		if (game.kind == GameKind::Folder)
+			places.push_back(folder_of(game.path) + (art == Art::Cover ? "cover" : "background") + extension);
 	}
-	if (game.kind == GameKind::Folder) {
-		for (const char *const extension : EXTENSIONS) {
-			if (auto beside = make(art, load_image(folder_of(game.path) + (art == Art::Cover ? "cover" : "background") + extension)))
-				return beside;
-		}
-	}
-	return make(art, load_image(kept_name(covers_folder, game, art)));
+	places.push_back(kept_name(covers_folder, game, art));
+	return places;
 }
 
 // The last resort, as it's 64 pixels wide.
@@ -140,6 +147,7 @@ bool set_cover(const std::string &covers_folder, const Game &game, const std::st
 	}
 	for (const char *const extension : EXTENSIONS)
 		(void)remove((own + extension).c_str());
+	(void)remove(ready_name(covers_folder, game, Art::Cover).c_str());
 	if (image.empty()) {
 		// Worth asking the network again.
 		for (const Art art : { Art::Cover, Art::Wide }) {
@@ -164,6 +172,58 @@ CoverLoader::~CoverLoader()
 	}
 	wake_.notify_one();
 	thread_.join();
+	if (ahead_thread_.joinable())
+		ahead_thread_.join();
+}
+
+void CoverLoader::prepare_ahead(const std::vector<Game> &games, void (*on_start)())
+{
+	const std::lock_guard lock(mutex_);
+	ahead_.clear();
+	for (const Game &game : games)
+		ahead_.emplace_back(cover_name(game), game);
+	if (ahead_runs_ || ahead_.empty())
+		return;
+	if (ahead_thread_.joinable())
+		ahead_thread_.join();
+	ahead_runs_ = true;
+	ahead_thread_ = std::thread([this, on_start] {
+		if (on_start)
+			on_start();
+		run_ahead();
+	});
+}
+
+void CoverLoader::run_ahead()
+{
+	std::unique_lock lock(mutex_);
+	while (!stop_ && !ahead_.empty()) {
+		const auto games = std::exchange(ahead_, {});
+		lock.unlock();
+		std::set<std::string> known, ready;
+		for (const auto &[name, game] : games)
+			known.insert(name);
+		const std::string folder = ready_folder(folder_);
+		if (is_there(folder)) {
+			for (const FileEntry &entry : list_entries(folder)) {
+				const std::string name = entry.name.substr(0, entry.name.find('.'));
+				if (!known.contains(name))
+					(void)remove(join_path(folder, entry.name).c_str());
+				else if (entry.name == name + ".cover")
+					ready.insert(name);
+			}
+		}
+		for (const auto &[name, game] : games) {
+			if (stop_ || ready.size() >= AHEAD_MAX)
+				break;
+			if (!ready.insert(name).second || is_there(ready_name(folder_, game, Art::Cover)))
+				continue;
+			if (const auto made = from_disk(game, Art::Cover, true, 0))
+				keep(*made, Art::Cover);
+		}
+		lock.lock();
+	}
+	ahead_runs_ = false;
 }
 
 void CoverLoader::look_in(std::string address)
@@ -232,34 +292,78 @@ void CoverLoader::forget_missing() const
 	}
 }
 
-Cover CoverLoader::prepare(const Wanted &wanted, const std::string &address, bool online)
+std::optional<CoverLoader::Made> CoverLoader::from_disk(const Game &game, Art art, bool icon, uint64_t shown) const
+{
+	Made made{ {}, ready_name(folder_, game, art), 0 };
+	for (const std::string &place : places_of(folder_, game, art)) {
+		const uint64_t mark = image_mark(place);
+		if (!mark)
+			continue;
+		// Only the first one's is kept, so that it's known by its mark alone.
+		if (!made.mark)
+			made.mark = mark;
+		if (made.mark == shown)
+			return std::nullopt;
+		if (stop_)
+			return Made();
+		if (const auto image = make(art, load_image(place))) {
+			made.levels = stop_ ? Levels() : compress(*image, size_of(art).levels);
+			made.ready = mark == made.mark ? made.ready : "";
+			return made;
+		}
+	}
+	if (!icon || made.mark)
+		return Made();
+	made.mark = image_mark(game.path);
+	if (made.mark && made.mark == shown)
+		return std::nullopt;
+	if (const auto image = package_icon(game))
+		made.levels = compress(*image, size_of(art).levels);
+	return made;
+}
+
+void CoverLoader::keep(const Made &made, Art art)
+{
+	if (made.ready.empty() || made.levels.empty())
+		return;
+	const std::lock_guard lock(keeping_);
+	(void)mkdir(folder_.c_str(), 0777);
+	(void)mkdir(ready_folder(folder_).c_str(), 0777);
+	(void)save_ready(made.ready, art, made.mark, made.levels);
+}
+
+std::optional<CoverLoader::Made> CoverLoader::prepare(const Wanted &wanted, const std::string &address, bool online, uint64_t shown)
 {
 	const auto &[game, art, tries] = wanted;
-	std::optional<Image> image;
-	if (online && !address.empty()) {
+	const std::string kept = kept_name(folder_, game, art);
+	if (!online) {
+		const bool may_look = fetch_ && !address.empty() && !shared_cover_name(game).empty() && !is_there(kept);
+		auto made = from_disk(game, art, art == Art::Cover && !may_look, shown);
+		if (made && made->levels.empty() && may_look)
+			wanted_online_.push_back(wanted);
+		return made;
+	}
+	if (!address.empty()) {
 		const HttpAnswer answer = fetch_art(address, game, art);
-		if (answer.status == OK)
-			image = make(art, answer.body);
-		if (image || answer.status == NOT_FOUND) {
+		const bool good = answer.status == OK && make(art, answer.body);
+		if (good || answer.status == NOT_FOUND) {
 			(void)mkdir(folder_.c_str(), 0777);
-			(void)save_file(kept_name(folder_, game, art), image ? answer.body : "");
+			(void)save_file(kept, good ? answer.body : "");
 		} else if (answer.status == 0 && tries + 1 < TRIES) {
 			wanted_online_.insert(wanted_online_.begin(), { game, art, tries + 1 });
 			const std::lock_guard lock(mutex_);
 			online_from_ = std::chrono::steady_clock::now() + RETRY;
 		}
-	} else if (!online) {
-		image = find_art(folder_, game, art);
 	}
-	const bool look_online = !online && !image && fetch_ && !address.empty() && !shared_cover_name(game).empty() && !is_there(kept_name(folder_, game, art));
-	if (!image && !look_online && art == Art::Cover)
-		image = package_icon(game);
-	Cover cover = { game.path, art, {}, 0 };
-	if (image)
-		cover.levels = compress(*image, size_of(art).levels);
-	else if (look_online)
-		wanted_online_.push_back(wanted);
-	return cover;
+	return from_disk(game, art, art == Art::Cover, 0);
+}
+
+void CoverLoader::hand_over(const Wanted &wanted, Levels levels, std::chrono::steady_clock::time_point began)
+{
+	const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began);
+	const std::lock_guard lock(mutex_);
+	ready_.push_back({ wanted.game.path, wanted.art, std::move(levels), static_cast<int>(took.count()) });
+	any_ready_.store(true, std::memory_order_release);
 }
 
 void CoverLoader::run(void (*on_start)())
@@ -269,7 +373,7 @@ void CoverLoader::run(void (*on_start)())
 	std::unique_lock lock(mutex_);
 	while (true) {
 		const auto may_go = [this] { return !wanted_online_.empty() && std::chrono::steady_clock::now() >= online_from_; };
-		while (!stop_ && !forget_ && wanted_.empty() && !may_go()) {
+		while (!stop_ && !forget_ && wanted_.empty() && to_check_.empty() && !may_go()) {
 			if (wanted_online_.empty() || online_from_ == std::chrono::steady_clock::time_point::max())
 				wake_.wait(lock);
 			else
@@ -284,6 +388,14 @@ void CoverLoader::run(void (*on_start)())
 			continue;
 		}
 		const std::string address = address_;
+		if (wanted_.empty() && !to_check_.empty()) {
+			const auto [shown_one, mark] = std::move(to_check_.back());
+			to_check_.pop_back();
+			lock.unlock();
+			finish(shown_one, address, false, mark, std::chrono::steady_clock::now());
+			lock.lock();
+			continue;
+		}
 		// Only this thread touches the ones for the network.
 		const bool online = wanted_.empty();
 		std::vector<Wanted> &from = online ? wanted_online_ : wanted_;
@@ -291,12 +403,34 @@ void CoverLoader::run(void (*on_start)())
 		from.pop_back();
 		lock.unlock();
 		const auto began = std::chrono::steady_clock::now();
-		Cover cover = prepare(wanted, address, online);
-		cover.milliseconds = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began).count());
+		const std::string ready = ready_name(folder_, wanted.game, wanted.art);
+		uint64_t shown = 0;
+		if (!online) {
+			if (Levels levels = load_ready(ready, wanted.art, shown); !levels.empty())
+				hand_over(wanted, std::move(levels), began);
+			else
+				shown = 0;
+		}
+		// Those wanted may be ready too, and come before seeing if this one's still good.
+		if (shown) {
+			lock.lock();
+			to_check_.push_back({ wanted, shown });
+			continue;
+		}
+		finish(wanted, address, online, 0, began);
 		lock.lock();
-		ready_.push_back(std::move(cover));
-		any_ready_.store(true, std::memory_order_release);
 	}
+}
+
+void CoverLoader::finish(const Wanted &wanted, const std::string &address, bool online, uint64_t shown, std::chrono::steady_clock::time_point began)
+{
+	const auto made = prepare(wanted, address, online, shown);
+	if (!made || stop_)
+		return;
+	if (shown && made->levels.empty())
+		(void)remove(ready_name(folder_, wanted.game, wanted.art).c_str());
+	hand_over(wanted, made->levels, began);
+	keep(*made, wanted.art);
 }
 
 } // namespace x360

@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "core/library.h"
-#include "core/picture.h"
+#include "core/ready_picture.h"
 #include "services/http.h"
 
 namespace x360 {
@@ -29,12 +29,14 @@ bool set_cover(const std::string &covers_folder, const Game &game, const std::st
 struct Cover {
 	std::string path; // the game's
 	Art art = Art::Cover;
-	std::vector<std::vector<uint16_t>> levels; // empty if it has none
+	Levels levels; // empty if it has none
 	int milliseconds = 0; // what it took
 };
 
 // Finds and prepares covers on a thread of its own, the last asked for first, as that's what is on the screen. What
 // no disk has is looked for once in the user's own covers address, after everything else, and kept in the covers folder.
+// Each is made once, and kept in its ready folder as the console draws it. One that's ready comes at once, and again if its
+// image turns out to have changed.
 class CoverLoader {
 public:
 	explicit CoverLoader(std::string covers_folder, void (*on_start)() = nullptr, Fetch fetch = nullptr, std::string address = {});
@@ -47,6 +49,9 @@ public:
 	void look_in(std::string address);
 	// The network's there. Until then nothing is looked for on it.
 	void go_online();
+	// Makes the covers that were never shown, on another thread that goes once it's done. games is the whole library: what's
+	// ready for others is removed.
+	void prepare_ahead(const std::vector<Game> &games, void (*on_start)() = nullptr);
 	// Nothing for a while doesn't mean there won't be one, as the network's come later.
 	std::optional<Cover> take();
 
@@ -57,7 +62,19 @@ private:
 		int tries = 0; // on the network
 	};
 	void run(void (*on_start)());
-	Cover prepare(const Wanted &wanted, const std::string &address, bool online);
+	// Levels that were just made also have where to be kept.
+	struct Made {
+		Levels levels;
+		std::string ready;
+		uint64_t mark = 0;
+	};
+	// shown is the mark of the one that was ready. Nothing if it's still good.
+	std::optional<Made> from_disk(const Game &game, Art art, bool icon, uint64_t shown) const;
+	std::optional<Made> prepare(const Wanted &wanted, const std::string &address, bool online, uint64_t shown);
+	void hand_over(const Wanted &wanted, Levels levels, std::chrono::steady_clock::time_point began);
+	void finish(const Wanted &wanted, const std::string &address, bool online, uint64_t shown, std::chrono::steady_clock::time_point began);
+	void keep(const Made &made, Art art);
+	void run_ahead();
 	HttpAnswer fetch_art(const std::string &address, const Game &game, Art art) const;
 	void forget_missing() const;
 
@@ -68,10 +85,15 @@ private:
 	std::string address_; // empty to not look
 	bool forget_ = false;
 	std::vector<Wanted> wanted_, wanted_online_;
+	std::vector<std::pair<Wanted, uint64_t>> to_check_; // only for its thread
 	std::chrono::steady_clock::time_point online_from_ = std::chrono::steady_clock::time_point::max();
 	std::vector<Cover> ready_;
 	std::atomic<bool> any_ready_ = false;
 	std::atomic<bool> stop_ = false;
+	std::mutex keeping_;
+	std::vector<std::pair<std::string, Game>> ahead_; // by their names in the covers folder
+	bool ahead_runs_ = false;
+	std::thread ahead_thread_;
 	std::thread thread_; // last, as it uses all of the above
 };
 

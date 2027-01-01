@@ -126,6 +126,8 @@ public:
 	void set_controllers(ControllersLink *link);
 	void set_downloads(std::vector<Download> downloads);
 	// Shows a text, by its key, for a few seconds.
+	// The games Home shows, the last played first.
+	const std::vector<Game> &recent() const { return recent_; }
 	void say(const char *key, std::initializer_list<std::string_view> values = {});
 
 	// Takes the buttons just pressed.
