@@ -509,7 +509,7 @@ bool Launcher::run()
 			const auto found = std::find_if(library_.games.begin(), library_.games.end(), [&](const Game &game) { return game.path.contains(*wanted); });
 			// "net:" and part of a path, for one that's played from its server.
 			for (size_t i = 0; wanted->starts_with("net:") && shelf_ && i < shelf_->games.size(); i++) {
-				if (shelf_->source(i).path.contains(wanted->substr(4)) && !std::exchange(preparing_network_, true))
+				if (shelf_->streams(i) && shelf_->source(i).path.contains(wanted->substr(4)) && !std::exchange(preparing_network_, true))
 					prepare_network(shelf_->url(i), shelf_->source(i));
 			}
 			if (found != library_.games.end()) {

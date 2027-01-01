@@ -79,6 +79,12 @@ std::optional<uint32_t> Shelf::find(std::string_view id) const
 	return at != ids.end() && server_id(games[*at]) == id ? std::optional(*at) : std::nullopt;
 }
 
+bool Shelf::streams(size_t at) const
+{
+	// The console's plug-in asks for the pieces without encryption.
+	return servers[games[at].server - 1u].index->streaming && games[at].kind == GameKind::Folder && !source(at).path.empty() && url(at).starts_with("http://");
+}
+
 std::shared_ptr<const Shelf> make_shelf(std::vector<Shelf::Place> servers)
 {
 	auto shelf = std::make_shared<Shelf>();

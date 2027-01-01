@@ -1073,6 +1073,11 @@ static void test_game_server()
 	const auto more = parse_server(R"({"format":"xtreme360-games-1","name":"M","games":[
 		{"id":"a","name":"A","size":1,"files":"a","path":"Games/A/default.xex","title":"45410830"},{"id":"b","name":"B","size":1,"files":"b","path":"../x","title":"zz"}]})");
 	CHECK(more && more->games[0].path == "Games/A/default.xex" && more->games[0].title_id == 0x45410830 && more->games[1].path.empty() && !more->games[1].title_id);
+	const auto streams = [](const char *said) {
+		const auto one = parse_server(std::string(R"({"format":"xtreme360-games-1","name":"M",)") + said + R"("games":[]})");
+		return one && one->streaming;
+	};
+	CHECK(streams("\"streaming\":true,") && !streams("\"streaming\":false,") && !streams("") && !streams("\"streaming\":\"on\","));
 	CHECK(!parse_server("{}") && !parse_server("") && !parse_server(R"({"format":"other","games":[]})"));
 
 	const std::string hash(64, 'a');
@@ -1177,6 +1182,18 @@ static void test_shelf()
 	add("f", "Old List", "PS1", 50, "");
 	const auto other = std::make_shared<ServerIndex>(*index);
 	const auto shelf = make_shelf({ { index, "http://one/" }, { other, "http://two/" } });
+	// Only an Xbox 360 game, and only from a server that says so.
+	const auto allowed = std::make_shared<ServerIndex>(*index);
+	allowed->streaming = true;
+	const auto streamed = [&](const std::shared_ptr<ServerIndex> &from, const char *url) {
+		const auto one = make_shelf({ { from, url } });
+		std::string all;
+		for (size_t i = 0; i < one->games.size(); i++)
+			all += one->streams(i) ? server_id(one->games[i]) : "";
+		std::sort(all.begin(), all.end());
+		return all;
+	};
+	CHECK(streamed(index, "http://one/").empty() && streamed(allowed, "http://one/") == "ade" && streamed(allowed, "https://one/").empty());
 	const auto ids = [&](const std::vector<uint32_t> &places) {
 		std::string all;
 		for (const uint32_t at : places)

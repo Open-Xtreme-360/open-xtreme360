@@ -26,6 +26,7 @@ struct ServerGame {
 struct ServerIndex {
 	std::string name;
 	std::vector<ServerGame> games;
+	bool streaming = false; // whether its Xbox 360 games may be played from there: only if it says so
 	bool operator==(const ServerIndex &) const = default;
 };
 std::optional<ServerIndex> parse_server(std::string_view json);

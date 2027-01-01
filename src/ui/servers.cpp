@@ -228,7 +228,7 @@ void Interface::open_offer(const Game &game)
 	sheet.facts = kind_text(game) + (game.size_bytes ? ", " + bytes_text(game.size_bytes) : "");
 	const Download *const download = coming(game);
 	const std::optional<uint32_t> at = shelf_->find(server_id(game));
-	const bool rom = game.kind == GameKind::Rom, there = at && !rom && !shelf_->source(*at).path.empty() && shelf_->url(*at).starts_with("http://");
+	const bool rom = game.kind == GameKind::Rom, there = at && shelf_->streams(*at);
 	sheet.note = download ? download_text(*download) : texts_.get(there ? "offer_note_there" : "offer_note", { server_name(game) });
 	if (download)
 		add_download_items(sheet, *download);
@@ -242,7 +242,7 @@ void Interface::open_offer(const Game &game)
 		} });
 	if (!download && there)
 		sheet.items.push_back({ texts_.get("offer_play_there"), false, [this, id = std::string(server_id(game))](Request &r) {
-			if (const auto one = shelf_->find(id)) {
+			if (const auto one = shelf_->find(id); one && shelf_->streams(*one)) {
 				r.play_there = { shelf_->url(*one), shelf_->source(*one) };
 				say("network_preparing", { shelf_->games[*one].name });
 			}

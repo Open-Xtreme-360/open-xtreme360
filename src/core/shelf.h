@@ -38,6 +38,8 @@ struct Shelf {
 	std::optional<uint32_t> find(std::string_view id) const;
 	const ServerGame &source(size_t at) const { return servers[games[at].server - 1u].index->games[sources[at]]; }
 	const std::string &url(size_t at) const { return servers[games[at].server - 1u].url; }
+	// Whether it can be played from there, with nothing downloaded: an Xbox 360 game, from a server that allows it.
+	bool streams(size_t at) const;
 };
 
 std::shared_ptr<const Shelf> make_shelf(std::vector<Shelf::Place> servers);
