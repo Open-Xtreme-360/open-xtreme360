@@ -449,7 +449,7 @@ void Interface::draw_places(Canvas &canvas, float seconds)
 			name += 44;
 		}
 		canvas.text(Font::Text, 20, name, middle, ink, game.name, Align::Left, row.x + 500 - name);
-		canvas.text(Font::Text, 18, row.x + 520, middle, ink, texts_.get(have ? "files_already_there" : kind_key(game)), Align::Left, 160);
+		canvas.text(Font::Text, 18, row.x + 520, middle, ink, have ? texts_.get("files_already_there") : kind_text(game), Align::Left, 160);
 		canvas.text(Font::Text, 20, row.x + row.w - 16, middle, ink, size_text(game), Align::Right);
 	}
 	canvas.unclip();

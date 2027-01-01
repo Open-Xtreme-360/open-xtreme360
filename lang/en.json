@@ -257,5 +257,22 @@
 	"update_not_saved": "The update couldn't be saved. Nothing was changed.",
 	"drive_unreadable": "Format not supported",
 	"drive_unreadable_title": "The Xbox can't read this drive",
-	"drive_unreadable_note": "On a computer, format it as FAT32. That erases what's on it."
+	"drive_unreadable_note": "On a computer, format it as FAT32. That erases what's on it.",
+	"tab_plugins": "Plug-ins",
+	"plugins_note": "Extras that you choose to add. They live in their own projects.",
+	"plugins_none": "No plug-ins yet. X looks for the ones available.",
+	"plugins_looking": "Looking for plug-ins…",
+	"plugins_look": "Look for plug-ins",
+	"plugin_install": "Install",
+	"plugin_here": "Installed",
+	"plugin_installed": "Plug-in installed.",
+	"plugin_install_title": "Install {0}",
+	"plugin_install_note": "By {0}, {1} license, {2}. You can remove it whenever you like.",
+	"plugin_update": "Update to {0}",
+	"plugin_remove": "Remove",
+	"plugin_remove_confirm": "Remove {0}? Your games and saves stay.",
+	"plugin_removing": "Removing…",
+	"plugin_untrusted": "Plug-in refused: the file isn't the original.",
+	"plugin_not_saved": "The plug-in couldn't be saved.",
+	"plugin_needed": "The plug-in that plays this isn't installed."
 }

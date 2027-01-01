@@ -149,7 +149,9 @@ static std::vector<Game> make_library(size_t games, size_t apps)
 		game.play_minutes = i < 5 ? static_cast<uint32_t>(1100 - i * 260) : 0;
 		game.size_bytes = i % 4 == 3 ? 0 : 6'200'000'000 - i % 19 * 311'000'000;
 		game.favorite = i % 5 == 1;
-		game.kind = static_cast<GameKind>(i % 3);
+		game.kind = static_cast<GameKind>(i % 4);
+		if (game.kind == GameKind::Rom)
+			game.system = "NES";
 		library.push_back(game);
 	}
 	return library;
@@ -204,6 +206,28 @@ int main(int argc, char **argv)
 		}
 	};
 	UpdateStatus shown_update;
+	const auto plugin = [](const char *id, const char *version, const char *en, const char *pt, const char *note_en, const char *note_pt, uint64_t bytes) {
+		Plugin made;
+		made.id = id;
+		made.version = version;
+		made.author = "Xtreme360";
+		made.license = "GPL-2.0";
+		made.names = { { "en", en }, { "pt-BR", pt } };
+		made.notes = { { "en", note_en }, { "pt-BR", note_pt } };
+		made.files = { { "default.xex", "", bytes } };
+		made.program = "default.xex";
+		return made;
+	};
+	const std::vector<Plugin> catalog = {
+		plugin("browser", "0.1.0", "Browser", "Navegador", "Opens simple websites.", "Abre sites simples.", 6'000'000),
+		plugin("controllers", "0.1.0", "More controllers", "Mais controles", "Generic USB, PlayStation and Xbox One controllers.",
+			"Controles USB genéricos, de PlayStation e de Xbox One.", 90'000),
+		plugin("emulators", "0.2.0", "Emulators", "Emuladores", "NES, Game Boy and others, with your games in the Games tab.",
+			"NES, Game Boy e outros, com seus jogos na aba Jogos.", 4'000'000),
+	};
+	std::vector<Plugin> installed, available;
+	PluginStatus plugin_status;
+	plugin_status.state = PluginStatus::Idle;
 	const auto shot = [&](const char *name, size_t games, size_t apps, std::initializer_list<uint16_t> presses, int width, Theme theme = {}, Settings settings = {}) {
 		if (wanted_names != argv + argc && std::none_of(wanted_names, argv + argc, [&](const char *wanted) { return std::string_view(wanted) == name; }))
 			return;
@@ -211,6 +235,8 @@ int main(int argc, char **argv)
 		interface.set_drives(drives);
 		interface.set_library(make_library(games, apps));
 		interface.set_update(shown_update);
+		interface.set_plugins(installed, available);
+		interface.set_plugin_status(plugin_status);
 		Picture picture{ width, width * 9 / 16 };
 		for (const uint16_t press : presses) {
 			answer(interface, interface.update(press));
@@ -290,6 +316,17 @@ int main(int argc, char **argv)
 	shot_update("update-ready", { UpdateStatus::Available, UpdateStatus::None, "0.0.3", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN });
 	shot_update("update-on", { UpdateStatus::Downloading, UpdateStatus::None, "0.0.3", 42 }, { LB, LB, DOWN, DOWN, DOWN, DOWN });
 	shot_update("update-refused", { UpdateStatus::Failed, UpdateStatus::Untrusted, "", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN });
+	shot("plugins-none", 14, 3, { LB, LB, LB }, 1280);
+	available = installed = catalog;
+	installed.erase(installed.begin());
+	installed[1].version = "0.1.0";
+	shot("plugins", 14, 3, { LB, LB, LB, DOWN }, 1280);
+	shot("plugin-install", 14, 3, { LB, LB, LB, DOWN, DOWN, A }, 1280);
+	shot("plugin-actions", 14, 3, { LB, LB, LB, DOWN, A }, 1280);
+	plugin_status = { PluginStatus::Installing, "browser", 42 };
+	shot("plugin-coming", 14, 3, { LB, LB, LB, DOWN, DOWN }, 1280);
+	plugin_status = {};
+	plugin_status.state = PluginStatus::Idle;
 	covers = false;
 	shot("home-bare", 14, 3, {}, 1280);
 	shot("games-bare", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT }, 1280);

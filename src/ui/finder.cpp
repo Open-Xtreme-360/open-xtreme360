@@ -25,7 +25,7 @@ void Interface::build_index()
 		const bool app = grid == &apps_;
 		for (const Game &game : grid->games) {
 			add({ .kind = app ? Result::AnApp : Result::AGame, .name = game.name,
-					.where = texts_.get(app ? "search_app" : "search_game", { texts_.get(kind_key(game)) }), .path = game.path },
+					.where = texts_.get(app ? "search_app" : "search_game", { kind_text(game) }), .path = game.path },
 				game.favorite ? texts_.get("home_favorites") : "");
 		}
 	}

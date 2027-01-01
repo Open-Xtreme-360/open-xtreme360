@@ -440,6 +440,7 @@ Request Interface::update(uint16_t pressed)
 	} else {
 		switch (tab_) {
 		case Files: update_files(pressed, request); break;
+		case Plugins: update_plugins(pressed, request); break;
 		case Setup: update_setup(pressed, request); break;
 		case Search: update_search(pressed, request); break;
 		default: update_games(pressed, request); break;
@@ -498,9 +499,11 @@ std::string Interface::bytes_text(uint64_t bytes) const
 
 std::string Interface::size_text(const Game &game) const { return game.size_bytes ? bytes_text(game.size_bytes) : "…"; }
 
-const char *Interface::kind_key(const Game &game) const
+std::string Interface::kind_text(const Game &game) const
 {
-	return game.kind == GameKind::Folder ? "format_folder" : game.kind == GameKind::Arcade ? "format_arcade" : "format_god";
+	if (game.kind == GameKind::Rom)
+		return game.system;
+	return texts_.get(game.kind == GameKind::Folder ? "format_folder" : game.kind == GameKind::Arcade ? "format_arcade" : "format_god");
 }
 
 std::string Interface::drive_name(const Drive &drive) const
@@ -618,6 +621,7 @@ void Interface::draw(const Status &status, float width, float seconds)
 		switch (tab_) {
 		case Home: draw_home(canvas, status, seconds); break;
 		case Files: draw_files(canvas, seconds); break;
+		case Plugins: draw_plugins(canvas, seconds); break;
 		case Setup: draw_setup(canvas, status); break;
 		case Search: draw_search(canvas); break;
 		default: draw_grid(canvas, grid(), status, seconds); break;
@@ -652,7 +656,7 @@ void Interface::draw_bar(Canvas &canvas, const Status &status) const
 	};
 	float x = LEFT;
 	x += key(x, "LB") + 30;
-	const char *const NAMES[] = { "tab_home", "tab_games", "tab_apps", "tab_files", "tab_settings" };
+	const char *const NAMES[] = { "tab_home", "tab_games", "tab_apps", "tab_files", "tab_plugins", "tab_settings" };
 	for (int i = 0; i < Search; i++) {
 		const bool here = i == tab_;
 		x += canvas.text(here ? Font::DisplayExtraBold : Font::Text, here ? 34 : 24, x, MIDDLE, here ? INK : TAB_DIM,
@@ -756,6 +760,11 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 				hint("X", BLUE, "action_copy");
 		}
 		break;
+	case Plugins:
+		if (!plugins_.empty())
+			hint("A", GREEN, plugins_[plugin_].installed ? "action_choose" : "plugin_install");
+		hint("X", BLUE, "plugins_look");
+		break;
 	case Setup:
 		if (section_ == Network && inside_)
 			hint("A", GREEN, network_line_ ? "ftp_change" : settings_.ftp ? "ftp_turn_off" : "ftp_turn_on");
@@ -780,7 +789,7 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 	}
 	if (tab_ != Home)
 		hint("B", RED, "action_back");
-	if (tab_ <= Setup)
+	if (tab_ <= Setup && tab_ != Plugins)
 		hint("START", GRAY, "options");
 	hint("BACK", GRAY, "menu");
 	// A copy goes on whatever the screen.
@@ -835,7 +844,7 @@ void Interface::draw_home(Canvas &canvas, const Status &, float seconds)
 
 void Interface::draw_facts(Canvas &canvas, const Game &game, const Status &status, float x, float y, float column, float size) const
 {
-	const std::pair<const char *, std::string> FACTS[] = { { "game_space", size_text(game) }, { "game_format", texts_.get(kind_key(game)) },
+	const std::pair<const char *, std::string> FACTS[] = { { "game_space", size_text(game) }, { "game_format", kind_text(game) },
 		{ "game_play_time", time_text(game) }, { "game_last_time", date_text(game, status.now) } };
 	for (size_t i = 0; i < std::size(FACTS); i++) {
 		const float left = x + static_cast<float>(i % 2) * column, top = y + static_cast<float>(i / 2) * (size + 48);
@@ -883,7 +892,7 @@ void Interface::draw_panel(Canvas &canvas, float seconds)
 		return;
 	draw_side(canvas, panel_shown_);
 	const float x = 1280 - PANEL * panel_shown_ + 32;
-	const char *const NAMES[] = { "tab_home", "tab_games", "tab_apps", "tab_files", "tab_settings" };
+	const char *const NAMES[] = { "tab_home", "tab_games", "tab_apps", "tab_files", "tab_plugins", "tab_settings" };
 	canvas.text(Font::DisplayExtraBold, 30, x, 54, INK, texts_.get("options_title", { texts_.get(NAMES[tab_]) }), Align::Left, PANEL - 64);
 	for (size_t i = 0; i < lines.size(); i++) {
 		const Option &line = lines[i];
@@ -1007,7 +1016,7 @@ void Interface::draw_row(Canvas &canvas, const Box &box, const Game &game, bool 
 		canvas.circle(box.x + 426, middle, 12, 0x161B19);
 		canvas.star(box.x + 426, middle, 8, STAR);
 	}
-	canvas.text(Font::Text, 18, box.x + 450, middle, ink, texts_.get(kind_key(game)), Align::Left, 60);
+	canvas.text(Font::Text, 18, box.x + 450, middle, ink, kind_text(game), Align::Left, 60);
 	const auto column = [&](SortOrder order, float right, const std::string &text) {
 		canvas.text(settings_.sort == order ? Font::TextSemiBold : Font::Text, 18, box.x + right, middle, ink, text, Align::Right);
 	};

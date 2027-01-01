@@ -7,7 +7,7 @@
 
 namespace x360 {
 
-enum class GameKind { Folder, GameOnDemand, Arcade };
+enum class GameKind { Folder, GameOnDemand, Arcade, Rom };
 
 struct Game {
 	GameKind kind = GameKind::Folder;
@@ -15,16 +15,26 @@ struct Game {
 	uint8_t disc = 0;
 	uint8_t disc_count = 0;
 	std::string name; // UTF-8
-	std::string path; // the .xex, or the package
+	std::string path; // the .xex, the package, or the other console's game
+	std::string system = {}; // the other console's name, for a Rom
 	uint64_t size_bytes = 0;   // 0 is unknown, as a folder's is until it's measured
 	int64_t last_played = 0;   // seconds since 1970; 0 is never
 	uint32_t play_minutes = 0; // 0 is never
 	bool favorite = false;
 };
 
+// Another console whose games a plug-in plays.
+struct RomSystem {
+	std::string name;                    // such as "NES", which also tells it apart
+	std::vector<std::string> extensions; // in small letters, without the dot
+	std::string program;                 // the .xex that plays them
+};
+
 struct LibraryRoots {
 	std::vector<std::string> folders;  // each holds one folder per game or app
 	std::vector<std::string> contents; // each is a Content folder's 0000000000000000
+	std::vector<std::string> roms = {};  // each holds other consoles' games, in folders or not
+	std::vector<RomSystem> systems = {}; // those that can be played
 };
 
 // Finds the games under roots, sorted by name. What can't be read is left out; a missing root isn't an error.

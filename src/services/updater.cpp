@@ -116,6 +116,8 @@ std::string sha256(std::string_view data)
 	return text;
 }
 
+UpdateStatus::Error network_error() { return time(nullptr) < EARLIEST ? UpdateStatus::Clock : UpdateStatus::Network; }
+
 Updater::Updater(UpdateSettings settings) : settings_(std::move(settings)) {}
 
 Updater::~Updater()
@@ -181,7 +183,7 @@ void Updater::look()
 	const auto fail = [this](UpdateStatus::Error error) { set({ UpdateStatus::Failed, error, "", 0 }); };
 	const HttpAnswer list = get(settings_.releases_url, LIST_BYTES_MAX);
 	if (list.status != OK)
-		return fail(time(nullptr) < EARLIEST ? UpdateStatus::Clock : UpdateStatus::Network);
+		return fail(network_error());
 	const auto release = newest_release(list.body);
 	const auto running = parse_version(settings_.running);
 	if (!release || !running || release->version <= *running)

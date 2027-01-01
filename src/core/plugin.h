@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "core/library.h"
+
+namespace x360 {
+
+// A plug-in is a folder of Xtreme360/plugins with a plugin.json, which docs/plugins.md describes. It may have a program
+// of its own to open, programs that play other consoles' games, or both.
+
+struct PluginFile {
+	std::string name, sha256; // in lower case hexadecimal
+	uint64_t bytes = 0;
+};
+
+struct Plugin {
+	std::string id, version, author, license;
+	std::string launcher; // the launcher's version it needs, at least
+	std::map<std::string, std::string> names, notes; // by language, always in "en"
+	std::string program; // what opens it; empty if there's nothing to open
+	std::vector<RomSystem> systems;
+	std::vector<PluginFile> files;
+	std::string url;  // the folder its files are in on the network; only from the catalog
+	std::string json; // all of the above as it's kept in plugin.json
+
+	uint64_t bytes() const;
+	// In this language, or in English.
+	const std::string &name(const std::string &language) const;
+	const std::string &note(const std::string &language) const;
+};
+
+// Nothing if anything in it doesn't make sense, such as a file's name that would leave the plug-in's folder.
+std::optional<Plugin> parse_plugin(std::string_view json);
+
+// The plug-ins that can be installed from the launcher, as the project publishes and signs them.
+struct Catalog {
+	uint32_t number = 0; // goes up with each change, so that an old one can't come back
+	std::vector<Plugin> plugins;
+};
+std::optional<Catalog> parse_catalog(std::string_view json);
+
+} // namespace x360

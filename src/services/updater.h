@@ -50,6 +50,9 @@ struct UpdateStatus {
 	bool operator==(const UpdateStatus &) const = default;
 };
 
+// Why the network didn't answer: a console whose clock is wrong can't check a site's certificate.
+UpdateStatus::Error network_error();
+
 struct UpdateSettings {
 	std::string running; // this version
 	std::string releases_url;

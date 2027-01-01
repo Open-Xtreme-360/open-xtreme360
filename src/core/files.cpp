@@ -160,6 +160,8 @@ std::vector<FileItem> game_files(const Game &game)
 	if (game.kind == GameKind::Folder)
 		return { { parent_of(game.path), "" } };
 	std::vector<FileItem> items = { { game.path, "" } };
+	if (game.kind == GameKind::Rom)
+		return items;
 	if (is_folder(game.path + ".data"))
 		items.push_back({ game.path + ".data", "" });
 	return items;
@@ -170,6 +172,10 @@ std::vector<FileItem> game_items(const Game &game, const std::string &hard_drive
 	std::vector<FileItem> items = game_files(game);
 	if (game.kind == GameKind::Folder) {
 		items[0].to = join_path(join_path(hard_drive, app ? "Apps" : "Games"), name_of(items[0].from));
+		return items;
+	}
+	if (game.kind == GameKind::Rom) {
+		items[0].to = join_path(join_path(join_path(hard_drive, "Roms"), game.system), name_of(items[0].from));
 		return items;
 	}
 	char title[9];

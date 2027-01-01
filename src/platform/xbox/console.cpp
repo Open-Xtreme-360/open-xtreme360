@@ -194,6 +194,13 @@ std::string launch_xex(const std::string &path, bool return_here)
 	return text("xsdk_launch falhou: errno %u", static_cast<unsigned>(errno));
 }
 
+std::string launch_plugin(const std::string &path, const std::string &data)
+{
+	xsdk_log_write("probe: launching %s", path.c_str());
+	(void)xsdk_launch(path.c_str(), data.c_str(), data.size() + 1);
+	return text("xsdk_launch falhou: errno %u", static_cast<unsigned>(errno));
+}
+
 std::string launch_package(const std::string &path, bool return_here)
 {
 	using OpenFile = uint32_t (*)(uint32_t user, const char *drive, const char *file, uint32_t flags, uint32_t *disposition,

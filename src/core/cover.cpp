@@ -236,7 +236,7 @@ std::optional<Image> find_art(const std::string &covers_folder, const Game &game
 // The last resort, as it's 64 pixels wide.
 std::optional<Image> package_icon(const Game &game)
 {
-	if (game.kind == GameKind::Folder)
+	if (game.kind != GameKind::GameOnDemand && game.kind != GameKind::Arcade)
 		return std::nullopt;
 	std::vector<uint8_t> header(PACKAGE_HEADER_BYTES);
 	const std::unique_ptr<FILE, int (*)(FILE *)> file(fopen(game.path.c_str(), "rb"), fclose);

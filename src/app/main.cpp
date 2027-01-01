@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -25,6 +26,7 @@
 #include "core/mailbox.h"
 #include "core/navigation.h"
 #include "core/playtime.h"
+#include "core/plugin.h"
 #include "core/storage_check.h"
 #include "imgui.h"
 #include "imgui_impl_xsdk.h"
@@ -34,6 +36,7 @@
 #include "platform/xbox/https.h"
 #include "platform/xbox/resident.h"
 #include "services/ftp.h"
+#include "services/plugin_store.h"
 #include "services/updater.h"
 #include "ui/assets.h"
 #include "ui/interface.h"
@@ -62,6 +65,8 @@ constexpr char PLAYED_FILE[] = "game:/playing.txt", PLAYED_NAME[] = "\\playing.t
 // There while the resident plugin starts. If it's still there the next time, the console stopped in the middle.
 constexpr char RESIDENT_MARK[] = "game:/xtremepad.starting";
 constexpr uint32_t RESIDENT_SURE_SECONDS = 5;
+constexpr char PLUGINS_FOLDER[] = "game:/plugins", PLUGINS_NAME[] = "\\plugins\\";
+constexpr char CATALOG_URL[] = "https://raw.githubusercontent.com/msntsroot/xtreme360/main/plugins/catalog.json";
 constexpr char PROGRAM_FILE[] = "game:/default.xex", PREVIOUS_FILE[] = "game:/previous.xex";
 constexpr char RELEASES_URL[] = "https://api.github.com/repos/msntsroot/xtreme360/releases?per_page=10";
 constexpr char SHOT_FILE[] = "hdd:/xtreme360-shot.tga";
@@ -190,6 +195,10 @@ private:
 	void stop_threads();
 	void start_ftp();
 	void start(const x360::Game &game);
+	void leave_for(const std::function<std::string()> &launch);
+	void open_plugin(const std::string &id);
+	void watch_plugins();
+	std::string plugin_data(const std::string &rom) const;
 	uint16_t read_pads();
 	template <typename Change> void change_game(const std::string &path, Change change);
 	void take_results();
@@ -245,6 +254,9 @@ private:
 	std::map<std::string, CoverPicture> art_[2]; // for each kind, by the game's path
 	std::optional<x360::CoverLoader> cover_loader_;
 	std::optional<x360::Updater> updater_;
+	std::optional<x360::PluginStore> store_;
+	std::vector<x360::Plugin> plugins_; // those installed
+	uint32_t plugin_changes_ = 0;
 	bool looked_for_update_ = false;
 	bool updated_ = false;
 	uint32_t frame_ = 0;
@@ -316,13 +328,17 @@ void Launcher::new_password()
 
 void Launcher::scan()
 {
-	std::vector<std::string> folders, packages;
+	std::vector<std::string> folders, packages, roms;
 	for (const std::string &root : scanned_) {
 		for (const char *const folder : { "Games", "Apps", "Emulators", "Homebrew", "Tools" })
 			folders.push_back(root + folder);
 		packages.push_back(root + "Content/0000000000000000");
+		roms.push_back(root + "Roms");
 	}
-	worker_->scan({ std::move(folders), std::move(packages) });
+	std::vector<x360::RomSystem> systems;
+	for (const x360::Plugin &plugin : plugins_)
+		systems.insert(systems.end(), plugin.systems.begin(), plugin.systems.end());
+	worker_->scan({ std::move(folders), std::move(packages), std::move(roms), std::move(systems) });
 }
 
 void Launcher::start_threads()
@@ -337,6 +353,9 @@ void Launcher::start_threads()
 	const bool usual = std::string_view(ExLoadedImageName ? ExLoadedImageName : "").ends_with("\\default.xex");
 	updater_.emplace(x360::UpdateSettings{ XTREME360_VERSION, RELEASES_URL, std::string(x360::assets::update_key()), PROGRAM_FILE,
 		usual ? PREVIOUS_FILE : "", https_get, [] { (void)xsdk_thread_move(DISK_THREAD); } });
+	store_.emplace(x360::PluginSettings{ PLUGINS_FOLDER, XTREME360_VERSION, CATALOG_URL, std::string(x360::assets::update_key()), https_get,
+		[] { (void)xsdk_thread_move(DISK_THREAD); } });
+	plugin_changes_ = 0;
 	worker_.emplace(LIBRARY_FILE, [] { (void)xsdk_thread_move(DISK_THREAD); });
 	start_ftp();
 }
@@ -347,6 +366,7 @@ void Launcher::stop_threads()
 	brought_->closing = true;
 	cover_loader_.reset();
 	updater_.reset();
+	store_.reset();
 	runner_.reset();
 	worker_.reset();
 	checker_.reset();
@@ -541,7 +561,9 @@ void Launcher::take_results()
 		}
 		if (roots != scanned_) {
 			scanned_ = std::move(roots);
-			scan();
+			// Until the plug-ins are known, other consoles' games would look gone.
+			if (plugin_changes_)
+				scan();
 		}
 		status_.heat = readings->heat;
 		if (readings->memory) {
@@ -752,6 +774,14 @@ void Launcher::answer(const x360::Request &request)
 		updater_->check();
 	if (request.install_update)
 		updater_->install();
+	if (request.look_for_plugins)
+		store_->look();
+	if (!request.install_plugin.empty())
+		store_->install(request.install_plugin);
+	if (!request.remove_plugin.empty())
+		store_->remove(request.remove_plugin);
+	if (!request.open_plugin.empty())
+		open_plugin(request.open_plugin);
 	if (request.check_memory)
 		want_check = 1;
 	if (request.sign_in)
@@ -816,6 +846,36 @@ void Launcher::watch_update()
 		interface_.say("update_found", { update.version });
 	if (update.state == x360::UpdateStatus::Installed)
 		restart = updated_ = true;
+}
+
+void Launcher::watch_plugins()
+{
+	interface_.set_plugin_status(store_->status());
+	const uint32_t changes = store_->changes();
+	if (changes == plugin_changes_)
+		return;
+	plugin_changes_ = changes;
+	plugins_ = store_->installed();
+	interface_.set_plugins(plugins_, store_->available());
+	if (!scanned_.empty())
+		scan();
+}
+
+// What a plug-in's program gets as its launch data: a line for each thing, as docs/plugins.md says.
+std::string Launcher::plugin_data(const std::string &rom) const
+{
+	char accent[8];
+	snprintf(accent, sizeof accent, "%06X", static_cast<unsigned>(interface_.theme().accent & 0xFFFFFF));
+	return "xtreme360=1\nback=" + std::string(ExLoadedImageName ? ExLoadedImageName : "") + "\nlanguage=" + interface_.language()
+		+ "\naccent=" + accent + (rom.empty() ? "" : "\nrom=" + rom) + "\n";
+}
+
+void Launcher::open_plugin(const std::string &id)
+{
+	const auto plugin = std::find_if(plugins_.begin(), plugins_.end(), [&](const x360::Plugin &one) { return one.id == id; });
+	if (plugin == plugins_.end())
+		return;
+	leave_for([path = own_folder() + PLUGINS_NAME + id + "\\" + plugin->program, data = plugin_data("")] { return launch_plugin(path, data); });
 }
 
 // Asks for it the first time, so it shows some frames later.
@@ -964,9 +1024,36 @@ void Launcher::save_shot(uint32_t address) const
 	fclose(file);
 }
 
-// Returns only if the game didn't start.
+// Ends the launcher for another title. Returns only if that one didn't start.
+void Launcher::leave_for(const std::function<std::string()> &launch)
+{
+	stop_threads();
+	hold_resident(resident_);
+	(void)remove(RESIDENT_MARK);
+	xsdk_log_write("start: %s", launch().c_str());
+	if (resident_) {
+		resident_->play_state = XTREMEPAD_IDLE;
+		resident_->hold = 0;
+	}
+	interface_.set_library(library_.games);
+	start_threads();
+}
+
 void Launcher::start(const x360::Game &game)
 {
+	std::function<std::string()> launch = [&game] { return game.kind == x360::GameKind::Folder ? launch_xex(game.path) : launch_package(game.path); };
+	if (game.kind == x360::GameKind::Rom) {
+		std::string program;
+		for (const x360::Plugin &plugin : plugins_) {
+			for (const x360::RomSystem &system : plugin.systems) {
+				if (system.name == game.system)
+					program = own_folder() + PLUGINS_NAME + plugin.id + "\\" + system.program;
+			}
+		}
+		if (program.empty())
+			return interface_.say("plugin_needed");
+		launch = [program, data = plugin_data(game.path)] { return launch_plugin(program, data); };
+	}
 	change_game(game.path, [](x360::Game &played) { played.last_played = time(nullptr); });
 	if (resident_ && game.path.size() < sizeof resident_->game) {
 		const std::string file = own_folder() + PLAYED_NAME;
@@ -975,17 +1062,7 @@ void Launcher::start(const x360::Game &game)
 		resident_->play_seconds = 0;
 		resident_->play_state = XTREMEPAD_ARMED;
 	}
-	stop_threads();
-	hold_resident(resident_);
-	(void)remove(RESIDENT_MARK);
-	const std::string error = game.kind == x360::GameKind::Folder ? launch_xex(game.path) : launch_package(game.path);
-	xsdk_log_write("start: %s: %s", game.name.c_str(), error.c_str());
-	if (resident_) {
-		resident_->play_state = XTREMEPAD_IDLE;
-		resident_->hold = 0;
-	}
-	interface_.set_library(library_.games);
-	start_threads();
+	leave_for(launch);
 }
 
 bool Launcher::run()
@@ -1008,6 +1085,7 @@ bool Launcher::run()
 		take_results();
 		watch_update();
 		watch_resident();
+		watch_plugins();
 		if (frame % 60 == 0)
 			refresh_status();
 		const x360::Request request = interface_.update(pressed);

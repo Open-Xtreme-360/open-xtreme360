@@ -41,6 +41,8 @@ std::string own_folder();
 // Ends this title and starts the .xex. Returns only if it failed, with the reason. With return_here the .xex gets this
 // title's path as its launch data, which only our own apps expect.
 std::string launch_xex(const std::string &path, bool return_here = false);
+// The same, with this as its launch data.
+std::string launch_plugin(const std::string &path, const std::string &data);
 
 // Mounts a package on hdd: and starts its default.xex. Returns only if it failed, with the reason.
 std::string launch_package(const std::string &path, bool return_here = false);

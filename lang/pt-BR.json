@@ -257,5 +257,22 @@
 	"update_not_saved": "Não deu para gravar a atualização. Nada mudou.",
 	"drive_unreadable": "Formato não aceito",
 	"drive_unreadable_title": "O Xbox não lê este pendrive",
-	"drive_unreadable_note": "No computador, formate em FAT32. Isso apaga o que está nele."
+	"drive_unreadable_note": "No computador, formate em FAT32. Isso apaga o que está nele.",
+	"tab_plugins": "Plug-ins",
+	"plugins_note": "Extras que você escolhe adicionar. Cada um tem o próprio projeto.",
+	"plugins_none": "Nenhum plug-in ainda. X procura os disponíveis.",
+	"plugins_looking": "Procurando plug-ins…",
+	"plugins_look": "Procurar plug-ins",
+	"plugin_install": "Instalar",
+	"plugin_here": "Instalado",
+	"plugin_installed": "Plug-in instalado.",
+	"plugin_install_title": "Instalar {0}",
+	"plugin_install_note": "De {0}, licença {1}, {2}. Dá para remover quando quiser.",
+	"plugin_update": "Atualizar para {0}",
+	"plugin_remove": "Remover",
+	"plugin_remove_confirm": "Remover {0}? Seus jogos e saves ficam.",
+	"plugin_removing": "Removendo…",
+	"plugin_untrusted": "Plug-in recusado: o arquivo não é o original.",
+	"plugin_not_saved": "Não deu para gravar o plug-in.",
+	"plugin_needed": "O plug-in que abre este jogo não está instalado."
 }

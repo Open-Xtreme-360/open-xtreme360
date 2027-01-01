@@ -27,6 +27,7 @@
 #include "core/navigation.h"
 #include "core/package.h"
 #include "core/playtime.h"
+#include "core/plugin.h"
 #include "pad/models.h"
 #include "core/saved_library.h"
 #include "core/search.h"
@@ -35,6 +36,7 @@
 #include "core/theme.h"
 #include "core/xex.h"
 #include "services/ftp.h"
+#include "services/plugin_store.h"
 #include "services/updater.h"
 
 using namespace x360;
@@ -836,6 +838,161 @@ struct TestKey {
 	}
 };
 
+static std::string plugin_json(const std::string &id, const std::string &version, const std::map<std::string, std::string> &files,
+	const std::string &more = "", const std::string &launcher = "0.0.3")
+{
+	std::string list;
+	for (const auto &[name, body] : files)
+		list += (list.empty() ? "" : ",") + ("{\"name\":\"" + name + "\",\"size\":" + std::to_string(body.size()) + ",\"sha256\":\"" + sha256(body) + "\"}");
+	return "{\"id\":\"" + id + "\",\"version\":\"" + version + "\",\"launcher\":\"" + launcher + "\",\"author\":\"me\",\"license\":\"MIT\","
+		+ "\"url\":\"https://site/" + id + "-" + version + "/\",\"name\":{\"en\":\"Games\",\"pt-BR\":\"Jogos\"},\"note\":{\"en\":\"Plays\"},\"files\":["
+		+ list + "]" + more + "}";
+}
+
+static void test_plugin_format()
+{
+	const std::string nes = R"(,"systems":[{"name":"NES","program":"nes.xex","extensions":["nes","unf"]}])";
+	const auto good = parse_plugin(plugin_json("emulators", "0.1.0", { { "nes.xex", "XEX2" }, { "COPYING.txt", "GPL" } }, nes));
+	CHECK(good && good->systems.size() == 1 && good->systems[0].extensions.size() == 2 && good->bytes() == 7);
+	CHECK(good && good->name("pt-BR") == "Jogos" && good->name("fr") == "Games" && good->note("pt-BR") == "Plays");
+	CHECK(good && parse_plugin(good->json) && parse_plugin(good->json)->files[0].sha256 == good->files[0].sha256);
+	const std::string app = R"(,"program":"app.xex")";
+	CHECK(parse_plugin(plugin_json("browser", "1.0.0", { { "app.xex", "X" } }, app)));
+	// Nothing to do, a program that isn't there, and names that would leave the folder or hide.
+	CHECK(!parse_plugin(plugin_json("browser", "1.0.0", { { "app.xex", "X" } })));
+	CHECK(!parse_plugin(plugin_json("browser", "1.0.0", { { "other.xex", "X" } }, app)));
+	for (const char *const name : { "../app.xex", "a/b", "a\\\\b", ".hidden", "plugin.json", "", "c:", "name-that-is-much-longer-than-fatx-can-take.xex" })
+		CHECK(!parse_plugin(plugin_json("browser", "1.0.0", { { "app.xex", "X" }, { name, "X" } }, app)));
+	for (const char *const id : { "", "..", "a/b", "Upper", "a b", "x.new" })
+		CHECK(!parse_plugin(plugin_json(id, "1.0.0", { { "app.xex", "X" } }, app)));
+	CHECK(!parse_plugin(plugin_json("browser", "one", { { "app.xex", "X" } }, app)) && !parse_plugin("") && !parse_plugin("[]") && !parse_plugin("{}"));
+	CHECK(!parse_catalog("{}") && !parse_catalog(R"({"app":"xtreme360","number":1})") && !parse_catalog(R"({"app":"xtreme360-plugins","number":0})"));
+	const auto catalog = parse_catalog(R"({"app":"xtreme360-plugins","number":3,"plugins":[{"id":"from the future"},)"
+		+ plugin_json("browser", "1.0.0", { { "app.xex", "X" } }, app) + "]}");
+	CHECK(catalog && catalog->number == 3 && catalog->plugins.size() == 1);
+}
+
+static void test_plugin_store()
+{
+	const fs::path before = fs::current_path(), root = fs::temp_directory_path() / "xtreme360-plugins-test";
+	fs::remove_all(root);
+	fs::create_directories(root);
+	fs::current_path(root);
+	TestKey key, other;
+	std::map<std::string, std::string> site;
+	const std::string app = R"(,"program":"app.xex")";
+	const auto publish = [&](int number, const std::string &version, const std::string &body, TestKey &by, const std::string &launcher = "0.0.3") {
+		const std::string text = R"({"app":"xtreme360-plugins","number":)" + std::to_string(number) + ",\"plugins\":["
+			+ plugin_json("browser", version, { { "app.xex", body }, { "font.ttf", "font" } }, app, launcher) + "]}";
+		site["list"] = text;
+		site["list.sig"] = by.sign(text);
+		site["https://site/browser-" + version + "/app.xex"] = body;
+		site["https://site/browser-" + version + "/font.ttf"] = "font";
+	};
+	const auto open = [&] {
+		return std::make_unique<PluginStore>(PluginSettings{ "plugins", "0.0.3", "list", key.pem, [&](const Get &get) {
+			const auto file = site.find(get.url);
+			return file == site.end() || file->second.size() > get.bytes_max ? HttpAnswer{} : HttpAnswer{ 200, file->second };
+		} });
+	};
+	const auto wait = [](const PluginStore &store) {
+		while (store.status().state != PluginStatus::Idle)
+			std::this_thread::yield();
+	};
+	const auto ends = [&](const PluginStore &store, UpdateStatus::Error error) {
+		wait(store);
+		return store.status().error == error;
+	};
+	{
+		auto store = open();
+		store->look();
+		CHECK(ends(*store, UpdateStatus::Network) && store->available().empty());
+		publish(2, "1.0.0", "first", other);
+		store->look();
+		CHECK(ends(*store, UpdateStatus::Untrusted) && store->available().empty());
+		publish(2, "1.0.0", "first", key);
+		store->look();
+		wait(*store);
+		CHECK(store->available().size() == 1 && store->installed().empty());
+		store->install("browser");
+		wait(*store);
+		CHECK(store->installed().size() == 1 && load_file("plugins/browser/app.xex", 100) == "first" && load_file("plugins/browser/font.ttf", 100) == "font");
+	}
+	{
+		// With no network, the last catalog still shows, and an older one is refused.
+		const auto newest = site;
+		site.clear();
+		auto store = open();
+		wait(*store);
+		CHECK(store->available().size() == 1 && store->installed().size() == 1);
+		publish(1, "0.9.0", "older", key);
+		store->look();
+		CHECK(ends(*store, UpdateStatus::Untrusted) && store->available()[0].version == "1.0.0");
+		// A file that isn't the one that was signed leaves the installed one alone.
+		publish(3, "1.1.0", "second", key);
+		site["https://site/browser-1.1.0/app.xex"] = "sec0nd";
+		store->look();
+		store->install("browser");
+		CHECK(ends(*store, UpdateStatus::Untrusted) && store->installed()[0].version == "1.0.0" && load_file("plugins/browser/app.xex", 100) == "first");
+		CHECK(!fs::exists("plugins/browser.new"));
+		site["https://site/browser-1.1.0/app.xex"] = "second";
+		store->install("browser");
+		wait(*store);
+		CHECK(store->installed()[0].version == "1.1.0" && load_file("plugins/browser/app.xex", 100) == "second");
+		// For a newer launcher than this.
+		publish(4, "2.0.0", "third", key, "9.0.0");
+		store->look();
+		wait(*store);
+		CHECK(store->available().empty() && store->installed().size() == 1);
+		store->remove("browser");
+		wait(*store);
+		CHECK(store->installed().empty() && !fs::exists("plugins/browser"));
+	}
+	{
+		// Turned off between taking the old one away and putting the new one in its place, and while the new one came.
+		const auto put = [](const std::string &folder, const std::string &description) {
+			fs::create_directories("plugins/" + folder);
+			std::ofstream("plugins/" + folder + "/app.xex") << "X";
+			if (!description.empty())
+				std::ofstream("plugins/" + folder + "/plugin.json") << description;
+		};
+		put("whole.new", plugin_json("whole", "1.0.0", { { "app.xex", "X" } }, app));
+		put("whole", "");
+		put("half.new", "");
+		put("half", plugin_json("half", "1.0.0", { { "app.xex", "X" } }, app));
+		put("wrong", plugin_json("another", "1.0.0", { { "app.xex", "X" } }, app));
+		auto store = open();
+		wait(*store);
+		const auto installed = store->installed();
+		CHECK(installed.size() == 2 && installed[0].id == "half" && installed[1].id == "whole");
+		CHECK(!fs::exists("plugins/whole.new") && !fs::exists("plugins/half.new") && fs::exists("plugins/whole/app.xex"));
+	}
+	fs::current_path(before);
+	fs::remove_all(root);
+}
+
+static void test_roms()
+{
+	const fs::path root = fs::temp_directory_path() / "xtreme360-roms-test";
+	fs::remove_all(root);
+	fs::create_directories(root / "NES" / "saves");
+	fs::create_directories(root / "Portable");
+	for (const char *const file : { "NES/Nova (World) [!].NES", "NES/readme.txt", "NES/saves/Nova.nes", "Portable/City.gbc", "Loose.nes", "(odd).nes" })
+		std::ofstream(root / file) << "rom";
+	LibraryRoots roots;
+	roots.roms = { root.string(), (root / "not there").string() };
+	CHECK(scan_library(roots).empty());
+	roots.systems = { { "NES", { "nes" }, "nes.xex" }, { "Game Boy", { "gb", "gbc" }, "gb.xex" } };
+	const auto games = scan_library(roots);
+	CHECK(games.size() == 4 && games[1].name == "City" && games[1].system == "Game Boy" && games[2].name == "Loose" && games[3].name == "Nova");
+	CHECK(games.size() == 4 && games[3].kind == GameKind::Rom && games[3].size_bytes == 3 && games[3].path.ends_with("[!].NES"));
+	const SavedLibrary saved = { games, {} };
+	const auto back = parse_library(write_library(saved)).games;
+	CHECK(back.size() == 4 && back[1].system == "Game Boy" && back[1].kind == GameKind::Rom);
+	CHECK(games.size() == 4 && game_files(games[1]).size() == 1 && game_items(games[1], "hdd:/", false)[0].to == "hdd:/Roms/Game Boy/City.gbc");
+	fs::remove_all(root);
+}
+
 static void test_pad_names()
 {
 	CHECK(pad_name(0x35371093) == "GameSir Tegenaria Lite / T3 Lite" && pad_name(0x3537ABCD) == "GameSir");
@@ -947,6 +1104,8 @@ static void test_best_cover()
 
 int main(int argc, char **argv)
 {
+	// So that what failed shows even if a later check stops the program.
+	(void)setvbuf(stdout, nullptr, _IOLBF, BUFSIZ);
 	test_settings();
 	test_search();
 	test_files();
@@ -958,6 +1117,9 @@ int main(int argc, char **argv)
 	test_library_worker();
 	test_bad_memory();
 	test_navigation();
+	test_plugin_format();
+	test_plugin_store();
+	test_roms();
 	test_pad_names();
 	test_playtime();
 	test_updater();

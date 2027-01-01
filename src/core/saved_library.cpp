@@ -21,7 +21,7 @@ using Json = std::unique_ptr<cJSON, DeleteJson>;
 constexpr struct {
 	GameKind kind;
 	const char *name;
-} KINDS[] = { { GameKind::Folder, "folder" }, { GameKind::GameOnDemand, "god" }, { GameKind::Arcade, "arcade" } };
+} KINDS[] = { { GameKind::Folder, "folder" }, { GameKind::GameOnDemand, "god" }, { GameKind::Arcade, "arcade" }, { GameKind::Rom, "rom" } };
 
 double read_number(const cJSON *json, const char *key, double max)
 {
@@ -43,6 +43,7 @@ bool read_game(const cJSON *json, Game &game)
 	const auto found = std::find_if(std::begin(KINDS), std::end(KINDS), [&](const auto &k) { return kind == k.name; });
 	game.name = read_string(json, "name");
 	game.path = read_string(json, "path");
+	game.system = read_string(json, "system");
 	if (found == std::end(KINDS) || game.name.empty() || game.path.empty())
 		return false;
 	game.kind = found->kind;
@@ -64,6 +65,8 @@ void add_games(cJSON *array, const std::vector<Game> &games, bool away)
 		cJSON_AddStringToObject(json, "kind", kind->name);
 		cJSON_AddStringToObject(json, "name", game.name.c_str());
 		cJSON_AddStringToObject(json, "path", game.path.c_str());
+		if (!game.system.empty())
+			cJSON_AddStringToObject(json, "system", game.system.c_str());
 		// What's still at its default is left out, which keeps the file small and quick to read.
 		const auto add = [&](const char *key, double value) {
 			if (value != 0)

@@ -110,6 +110,7 @@ const char *kind_name(x360::GameKind kind)
 	case x360::GameKind::Folder: return "Pasta";
 	case x360::GameKind::GameOnDemand: return "GOD";
 	case x360::GameKind::Arcade: return "XBLA";
+	case x360::GameKind::Rom: return "ROM";
 	}
 	return "";
 }

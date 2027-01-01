@@ -192,6 +192,46 @@ int compare(const Row &x, const Row &y, SortOrder order, bool reversed)
 	return 0;
 }
 
+// The file's name without its extension and the (USA) and [!] that collections put after it.
+std::string rom_name(const std::string &file)
+{
+	std::string name = file.substr(0, file.rfind('.'));
+	for (const char open : { '(', '[' }) {
+		if (const size_t at = name.find(open); at != std::string::npos && at > 0)
+			name.resize(at);
+	}
+	while (name.ends_with(' '))
+		name.pop_back();
+	return name.empty() ? file : name;
+}
+
+void scan_roms(const std::string &folder, int levels, const std::vector<RomSystem> &systems, const std::atomic<bool> *stop, std::vector<Game> &games)
+{
+	for (const std::string &file : list(folder, false)) {
+		const size_t dot = file.rfind('.');
+		if (stopped(stop) || dot == std::string::npos)
+			continue;
+		const std::string extension = fold_text(file.substr(dot + 1));
+		const auto system = std::find_if(systems.begin(), systems.end(), [&](const RomSystem &one) {
+			return std::find(one.extensions.begin(), one.extensions.end(), extension) != one.extensions.end();
+		});
+		struct stat info;
+		if (system == systems.end() || stat((folder + "/" + file).c_str(), &info) != 0)
+			continue;
+		Game game;
+		game.kind = GameKind::Rom;
+		game.name = rom_name(file);
+		game.path = folder + "/" + file;
+		game.system = system->name;
+		game.size_bytes = static_cast<uint64_t>(info.st_size);
+		games.push_back(std::move(game));
+	}
+	for (const std::string &inner : levels ? list(folder, true) : std::vector<std::string>()) {
+		if (!stopped(stop) && fold_text(inner) != "saves")
+			scan_roms(folder + "/" + inner, levels - 1, systems, stop, games);
+	}
+}
+
 } // namespace
 
 void sort_games(std::vector<Game> &games, SortOrder order, bool reversed, bool favorites_first)
@@ -263,6 +303,9 @@ std::vector<Game> scan_library(const LibraryRoots &roots, const std::atomic<bool
 			}
 		}
 	}
+	constexpr int ROM_LEVELS = 3;
+	for (const std::string &root : roots.systems.empty() ? std::vector<std::string>() : roots.roms)
+		scan_roms(root, ROM_LEVELS, roots.systems, stop, games);
 	sort_games(games, SortOrder::Name, false, false);
 	return games;
 }

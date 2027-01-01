@@ -16,6 +16,7 @@
 #include "core/search.h"
 #include "core/settings.h"
 #include "core/theme.h"
+#include "services/plugin_store.h"
 #include "services/updater.h"
 #include "ui/canvas.h"
 #include "ui/keyboard.h"
@@ -80,6 +81,8 @@ struct Request {
 	std::string find;                              // the drive to look for games in
 	std::optional<FileJob> job;
 	bool cancel_job = false;
+	bool look_for_plugins = false;
+	std::string install_plugin, remove_plugin, open_plugin; // by their ids
 	bool list_images = false; // those to choose a cover from
 	std::optional<std::pair<std::string, std::string>> cover; // a game's path and its new cover's, empty for the automatic one
 };
@@ -106,6 +109,8 @@ public:
 	// Of the job that's running; nothing when there's none.
 	void set_progress(std::optional<FileProgress> progress);
 	void set_update(const UpdateStatus &update) { update_ = update; }
+	void set_plugins(const std::vector<Plugin> &installed, const std::vector<Plugin> &available);
+	void set_plugin_status(const PluginStatus &status);
 	// Shows a text, by its key, for a few seconds.
 	void say(const char *key, std::initializer_list<std::string_view> values = {});
 
@@ -113,13 +118,14 @@ public:
 	Request update(uint16_t pressed);
 	bool update_ready() const { return update_.state == UpdateStatus::Available; }
 	const Settings &settings() const { return settings_; }
+	const std::string &language() const { return languages_[language_line_].code; }
 	// After they stopped the console.
 	void turn_off_other_pads() { settings_.other_pads = false; }
 	const Theme &theme() const { return theme_; }
 	void draw(const Status &status, float width, float seconds);
 
 private:
-	enum Tab { Home, Games, Apps, Files, Setup, Search, TAB_COUNT };
+	enum Tab { Home, Games, Apps, Files, Plugins, Setup, Search, TAB_COUNT };
 	enum Section { Controllers, Look, Tongue, Network, System, SECTION_COUNT };
 	struct Grid {
 		std::vector<Game> games;
@@ -180,6 +186,11 @@ private:
 		Game game;
 		bool have = false; // on the hard drive already, if it's another drive's
 	};
+	struct PluginRow {
+		Plugin plugin;
+		bool installed = false;
+		std::string update; // the newer version there is, or empty
+	};
 	struct Result {
 		enum Kind { AGame, AnApp, ASection, AnOption };
 		Kind kind;
@@ -218,7 +229,7 @@ private:
 	std::string size_text(const Game &game) const;
 	std::string time_text(const Game &game) const;
 	std::string date_text(const Game &game, int64_t now) const;
-	const char *kind_key(const Game &game) const;
+	std::string kind_text(const Game &game) const;
 	std::string drive_name(const Drive &drive) const;
 	std::string free_text(const Drive &drive) const;
 	void ring(const Box &target, float seconds);
@@ -280,6 +291,11 @@ private:
 	void draw_folders(Canvas &canvas, float seconds);
 	void draw_progress(Canvas &canvas, const Box &box) const;
 
+	// plugins.cpp
+	void open_plugin_sheet(const PluginRow &row);
+	void update_plugins(uint16_t pressed, Request &request);
+	void draw_plugins(Canvas &canvas, float seconds);
+
 	// finder.cpp
 	void build_index();
 	void search();
@@ -329,6 +345,11 @@ private:
 	int side_ = 0;
 	std::optional<FileProgress> progress_;
 	UpdateStatus update_;
+
+	std::vector<PluginRow> plugins_;
+	PluginStatus plugin_status_;
+	size_t plugin_ = 0;
+	float plugin_scroll_ = 0;
 
 	SearchIndex index_;
 	std::vector<Result> entries_;
