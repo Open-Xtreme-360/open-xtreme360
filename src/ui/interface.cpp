@@ -710,20 +710,11 @@ void Interface::draw_bar(Canvas &canvas, const Status &status) const
 		right -= 80;
 	}
 	canvas.text(Font::DisplayBold, 24, right, MIDDLE, INK, status.clock, Align::Right);
-
-	// The console's memory, in the lower right corner.
-	if (!status.memory_total)
-		return;
-	constexpr float BOTTOM = 697, NEARLY_FULL = 0.9f;
-	const float share = static_cast<float>(status.memory_used) / static_cast<float>(status.memory_total);
-	const float words = canvas.text(Font::Text, 15, RIGHT, BOTTOM, TAB_DIM,
-		texts_.get("memory_used", { std::to_string(status.memory_used >> 20), std::to_string(status.memory_total >> 20) }), Align::Right);
-	meter(canvas, { RIGHT - words - 74, BOTTOM - 3, 64, 6 }, share, share > NEARLY_FULL ? WARM : TAB_DIM);
 }
 
 void Interface::draw_hints(Canvas &canvas, const Status &status) const
 {
-	constexpr float MIDDLE = 660;
+	constexpr float MIDDLE = 672;
 	constexpr uint32_t GREEN = 0x5FD17C, RED = 0xF0776A, BLUE = 0x6DB3FF, YELLOW = 0xF2CF4A, GRAY = 0xC3CBC7;
 	float x = LEFT;
 	const auto hint = [&](const char *button, uint32_t color, const char *text) {
@@ -854,7 +845,16 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 		const auto share = static_cast<float>(static_cast<double>(running->done) / static_cast<double>(running->total));
 		canvas.text(Font::Text, 16, RIGHT - 130, MIDDLE, DIM, texts_.get("download_short"), Align::Right, RIGHT - x - 130);
 		meter(canvas, { RIGHT - 118, MIDDLE - 4, 118, 8 }, share, theme_.accent);
+		return;
 	}
+	// The console's memory, while there's nothing else to follow.
+	if (!status.memory_total || RIGHT - x < 220)
+		return;
+	constexpr float NEARLY_FULL = 0.9f;
+	const float share = static_cast<float>(status.memory_used) / static_cast<float>(status.memory_total);
+	const float words = canvas.text(Font::Text, 16, RIGHT, MIDDLE, DIM,
+		texts_.get("memory_used", { std::to_string(status.memory_used >> 20), std::to_string(status.memory_total >> 20) }), Align::Right);
+	meter(canvas, { RIGHT - words - 76, MIDDLE - 3, 64, 6 }, share, share > NEARLY_FULL ? WARM : DIM);
 }
 
 void Interface::draw_home(Canvas &canvas, const Status &, float seconds)
