@@ -21,6 +21,5 @@ const ground = defineModel('ground', { type: Number })
         <input v-model="ground" type="radio" name="ground" :value="i" :aria-label="t.grounds[i]">
       </label>
     </fieldset>
-    <p>{{ t.look.hint }}</p>
   </div>
 </template>

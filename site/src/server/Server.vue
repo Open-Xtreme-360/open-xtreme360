@@ -11,12 +11,14 @@ const SHOWN = 8
 const INDEX = `{
   "format": "xtreme360-games-1",
   "name": "My shelf",
+  "streaming": false,
   "games": [{
     "id": "he-run",
     "name": "He Run",
     "system": "PS1",
     "size": 1281908,
-    "files": "lists/he-run.json"
+    "files": "lists/he-run.json",
+    "path": "Roms/PS1/He Run/He Run.cue"
   }]
 }`
 const FILES = `{
@@ -57,7 +59,7 @@ async function choose(event) {
       <h1>{{ t.headline }}</h1>
       <div>
         <p>{{ t.intro }}</p>
-        <p class="actions"><a class="button" :href="REPO">{{ t.download }}</a></p>
+        <p class="actions"><a class="button" :href="REPO">{{ t.download }}</a> <a class="button quiet" :href="`${REPO}/blob/main/docs/${t.guideFile}`">{{ t.guide }}</a></p>
       </div>
     </section>
     <p class="note">{{ t.note }}</p>

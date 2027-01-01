@@ -1,6 +1,5 @@
-@font-face { font-family: 'Red Hat Display'; font-weight: 800; font-display: swap; src: url('../../assets/fonts/RedHatDisplay-ExtraBold.ttf'); }
-@font-face { font-family: 'Red Hat Text'; font-weight: 400; font-display: swap; src: url('../../assets/fonts/RedHatText-Regular.ttf'); }
-@font-face { font-family: 'Red Hat Text'; font-weight: 600; font-display: swap; src: url('../../assets/fonts/RedHatText-SemiBold.ttf'); }
+@import '@fontsource-variable/geist/index.css';
+@import '@fontsource-variable/geist-mono/index.css';
 
 /* Registered as colors, so a new look fades in. */
 @property --accent { syntax: '<color>'; inherits: true; initial-value: #4ccb6c; }
@@ -26,12 +25,12 @@ body {
   min-height: 100vh;
   background: var(--bottom) linear-gradient(var(--top), var(--bottom) 1100px) no-repeat;
   color: var(--ink);
-  font: 400 17px/1.55 'Red Hat Text', system-ui, sans-serif;
+  font: 400 17px/1.55 'Geist Variable', system-ui, sans-serif;
 }
 
 #app, noscript { display: block; max-width: 1216px; margin: 0 auto; padding: 0 32px; }
 
-h1, h2, .name { font-family: 'Red Hat Display', system-ui, sans-serif; font-weight: 800; text-wrap: balance; }
+h1, h2, .name { font-family: 'Geist Variable', system-ui, sans-serif; font-weight: 600; text-wrap: balance; }
 h1 { margin: 0; font-size: clamp(40px, 6vw, 72px); line-height: 1.02; letter-spacing: -.025em; }
 h2 { margin: 0 0 16px; font-size: clamp(28px, 3.6vw, 40px); line-height: 1.1; letter-spacing: -.015em; }
 h3 { margin: 0; font-size: 17px; font-weight: 600; }
@@ -54,7 +53,13 @@ nav a:hover { color: var(--ink); }
 .languages button { min-width: 40px; padding: 6px 8px; border-radius: 8px; color: var(--soft); font-size: 14px; font-weight: 600; }
 .languages [aria-pressed='true'] { background: var(--surface); color: var(--ink); }
 
+/* The launcher's own screen is what the page opens with, right under what it is. */
 .hero { margin-top: 40px; }
+.front { margin-top: 56px; text-align: center; }
+.front h1 { max-width: 17ch; margin: 0 auto 20px; font-size: clamp(36px, 5.4vw, 64px); line-height: 1.05; letter-spacing: -.045em; }
+.front p { margin: 0 auto; font-size: 20px; }
+.front .actions { justify-content: center; margin: 28px auto 52px; font-size: 17px; }
+.front .picker { text-align: left; }
 .pitch { display: grid; grid-template-columns: 1.15fr 1fr; gap: 32px 64px; align-items: end; margin-bottom: 48px; }
 .pitch p:first-child { font-size: 19px; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
@@ -64,7 +69,7 @@ nav a:hover { color: var(--ink); }
 
 .screen { display: block; width: 100%; height: auto; border-radius: var(--radius); box-shadow: 0 0 0 1px rgb(255 255 255 / .09), 0 24px 60px rgb(0 0 0 / .35); }
 
-.picker { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 40px; margin-top: 28px; }
+.picker { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 40px; margin-top: 28px; }
 .picker fieldset { display: flex; align-items: center; gap: 12px; margin: 0; padding: 0; border: 0; }
 .picker legend { float: left; margin-right: 8px; padding: 0; color: var(--soft); }
 .picker label { position: relative; height: 40px; border: 1px solid rgb(255 255 255 / .16); background: var(--swatch); cursor: pointer; }
@@ -73,7 +78,6 @@ nav a:hover { color: var(--ink); }
 .ground { width: 64px; border-radius: 10px; }
 .picker label:has(:checked) { box-shadow: 0 0 0 3px var(--bottom), 0 0 0 5px var(--soft); }
 .picker label:has(:focus-visible) { box-shadow: 0 0 0 3px var(--bottom), 0 0 0 6px var(--ink); }
-.picker p { flex: 1 1 260px; font-size: 15px; }
 
 /* The launcher's own tabs: the open one is larger, and LB and RB move between them. */
 .tabs { display: flex; align-items: center; gap: 16px; min-height: 56px; margin-bottom: 20px; }
@@ -81,37 +85,53 @@ nav a:hover { color: var(--ink); }
 .tabs [role='tab'] { flex: none; padding: 6px 8px; color: var(--soft); font-size: 20px; }
 .tabs [role='tab']:focus-visible { outline-offset: -3px; }
 .tabs [role='tab']:hover { color: var(--ink); }
-.tabs [aria-selected='true'] { color: var(--ink); font: 800 30px/1.2 'Red Hat Display', system-ui, sans-serif; }
+.tabs [aria-selected='true'] { color: var(--ink); font: 600 30px/1.2 'Geist Variable', system-ui, sans-serif; }
 .bumper { flex: none; padding: 5px 11px; border: 2px solid var(--soft); border-radius: 8px; color: var(--soft); font-size: 14px; font-weight: 600; }
 .bumper:hover { border-color: var(--ink); color: var(--ink); }
+.play { display: grid; place-items: center; width: 40px; height: 40px; margin-left: auto; border-radius: 50%; color: var(--soft); }
+.play:hover { background: var(--surface); color: var(--ink); }
 .panel { display: grid; grid-template-columns: 232px 1fr; gap: 32px; min-height: 400px; }
 .items { display: flex; flex-direction: column; gap: 6px; }
-.items button { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 18px; border-radius: 10px; font-weight: 600; text-align: left; }
+.items button { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 18px; border-radius: 10px; font-weight: 600; text-align: left; }
 .items button:hover, .items [aria-pressed='true'] { background: var(--surface); }
 .items [aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--accent); }
-kbd { padding: 3px 9px; border-radius: 99px; background: #c6ccc9; color: #0b0f0d; font: 600 12px/1.3 'Red Hat Text', sans-serif; }
+/* How long is left of the screen that's shown. The tour goes on when it ends. */
+.left { position: absolute; inset: auto 0 0; height: 4px; background: var(--accent); transform-origin: left; animation: left 5s linear forwards paused; }
+.running .left { animation-play-state: running; }
+@keyframes left { from { transform: scaleX(0); } }
+.stage { position: relative; overflow: hidden; border-radius: var(--radius); box-shadow: 0 0 0 1px rgb(255 255 255 / .09), 0 24px 60px rgb(0 0 0 / .35); }
+.stage .screen { box-shadow: none; }
+.slide-enter-active, .slide-leave-active { transition: opacity .35s, translate .35s ease-out; }
+.slide-leave-active { position: absolute; inset: 0; }
+.slide-enter-from { opacity: 0; translate: 32px; }
+.slide-leave-to { opacity: 0; translate: -32px; }
+kbd { padding: 3px 9px; border-radius: 99px; background: #c6ccc9; color: #0b0f0d; font: 600 12px/1.3 'Geist Variable', sans-serif; }
 kbd.Y { background: #f2cf4a; }
 figcaption { min-height: 3.1em; margin-top: 18px; color: var(--soft); max-width: 62ch; }
 
 
-/* All of them in one screen: three over two. Each opens over the page. */
-.extras ul { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; margin: 32px 0 0; padding: 0; list-style: none; }
-.extras ul li { grid-column: span 2; }
-.extras ul li:nth-child(n + 4) { grid-column: span 3; }
-.extras ul a { display: block; height: 100%; overflow: hidden; padding-bottom: 20px; border-radius: var(--radius); background: var(--surface); text-decoration: none; transition: translate .2s; }
-.extras ul a { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); }
-.extras ul a:hover { translate: 0 -4px; }
-.extras ul a:hover img { filter: brightness(1.12); }
-.extras ul img { display: block; width: 100%; height: 190px; margin-bottom: 18px; object-fit: cover; object-position: left top; }
-.extras ul h3, .extras ul p { padding: 0 22px; }
-.extras ul h3 { font-size: 19px; }
-.extras ul p { margin-top: 4px; font-size: 16px; }
+/* All of them in one screen: the first larger, at the side of the others. Each opens over the page. */
+.plugins ul { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 16px; margin: 32px 0 0; padding: 0; list-style: none; }
+.plugins li:first-child { grid-row: span 2; }
+.plugins li a { display: flex; flex-direction: column; height: 100%; overflow: hidden; border-radius: var(--radius); background: var(--surface); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); text-decoration: none; transition: translate .2s; }
+.plugins li a:hover { translate: 0 -4px; }
+.plugins li a:hover img { filter: brightness(1.12); }
+.plugins li img { display: block; width: 100%; height: 168px; object-fit: cover; object-position: left top; }
+.plugins li div { padding: 16px 20px 20px; }
+.plugins li h3 { font-size: 19px; }
+.plugins li p { margin-top: 4px; font-size: 16px; }
+.plugins li:first-child img { flex: 1 1 280px; min-height: 0; object-position: 88% center; }
+.plugins li:first-child div { padding: 24px 28px 28px; }
+.plugins li:first-child h3 { font: 600 28px/1.15 'Geist Variable', system-ui, sans-serif; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.plugins li .chips { margin-top: 16px; }
+.chips span { padding: 4px 12px; border-radius: 99px; background: rgb(255 255 255 / .09); color: var(--ink); font-size: 14px; }
 dialog { width: min(980px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 0; border-radius: var(--radius); background: var(--surface); color: var(--ink); overflow-y: auto; }
 dialog::backdrop { background: rgb(0 0 0 / .7); }
 dialog img { display: block; width: 100%; height: min(38vh, 400px); object-fit: cover; object-position: left top; }
 dialog .button.quiet { background: rgb(255 255 255 / .1); }
 .about { padding: 28px 32px 32px; }
-.about h3 { margin-bottom: 8px; font: 800 30px/1.15 'Red Hat Display', system-ui, sans-serif; }
+.about h3 { margin-bottom: 8px; font: 600 30px/1.15 'Geist Variable', system-ui, sans-serif; }
 .use { display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px 40px; margin: 24px 0; }
 .use ol { display: grid; gap: 12px; margin: 0; padding-left: 1.3em; color: var(--soft); }
 .use strong { color: var(--ink); font-weight: 600; }
@@ -119,12 +139,36 @@ dialog .button.quiet { background: rgb(255 255 255 / .1); }
 .use dd { color: var(--soft); }
 .credit { margin-top: 12px; }
 
+/* The steps side by side, then where things go and how to open it with the console. */
+.guide ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 32px 0 16px; padding: 0; list-style: none; }
+.guide li, .places > div { padding: 24px 28px 28px; border-radius: var(--radius); background: var(--surface); }
+.guide li { display: flex; flex-direction: column; align-items: start; gap: 6px; }
+.number { display: grid; place-items: center; width: 36px; height: 36px; margin-bottom: 10px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font: 600 18px/1 'Geist Variable', system-ui, sans-serif; }
+.guide h3 { font-size: 19px; }
+.guide li code, .guide li .button { margin-top: auto; }
+.guide li p { padding-bottom: 12px; }
+.guide li code { padding: 8px 12px; border-radius: 8px; background: rgb(0 0 0 / .28); font-size: 14px; overflow-wrap: anywhere; }
+.places { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.places .root, .places dt { color: var(--ink); font: 15px/1.5 'Geist Mono Variable', ui-monospace, monospace; }
+.places .root { margin-top: 14px; }
+.places dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 24px; margin: 8px 0 0 8px; padding-left: 16px; border-left: 2px solid rgb(255 255 255 / .12); }
+.places dd { color: var(--soft); font-size: 15px; }
+.places pre { margin: 14px 0; background: rgb(0 0 0 / .28); }
+
+.credits { margin-top: 96px; }
+.credits h2 { font-size: 22px; letter-spacing: -.02em; }
+.credits ul { columns: 4 150px; column-gap: 24px; margin: 0; padding: 0; list-style: none; }
+.credits li { overflow: hidden; break-inside: avoid; padding: 5px 0; text-overflow: ellipsis; white-space: nowrap; }
+.credits a { font-size: 15px; text-decoration: none; }
+.credits a:hover { text-decoration: underline; }
+.credits small { margin-left: 4px; color: var(--soft); font-size: 13px; }
+
 .install { display: grid; grid-template-columns: 1.3fr 1fr; gap: 40px 64px; align-items: start; margin: 36px 0 32px; }
 .install ol { display: grid; gap: 24px; margin: 0; padding-left: 1.4em; }
 .install li a { color: var(--ink); }
 .install li::marker { color: var(--accent); font-weight: 600; }
 pre { margin: 12px 0 0; padding: 14px 18px; border-radius: 10px; background: var(--surface); overflow-x: auto; }
-pre, code { font: 15px/1.5 ui-monospace, 'Cascadia Mono', Menlo, monospace; }
+pre, code { font: 15px/1.5 'Geist Mono Variable', ui-monospace, monospace; }
 .formats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; margin: 32px 0 16px; }
 .formats pre { min-height: 290px; margin: 0; padding: 20px 24px; border-radius: var(--radius); }
 .file { position: relative; overflow: hidden; cursor: pointer; }
@@ -135,7 +179,7 @@ pre, code { font: 15px/1.5 ui-monospace, 'Cascadia Mono', Menlo, monospace; }
 .result code { color: var(--ink); }
 
 .tree { padding: 24px 28px; border-radius: var(--radius); background: var(--surface); overflow-x: auto; }
-.tree p, .tree dt { color: var(--ink); font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace; font-size: 15px; }
+.tree p, .tree dt { color: var(--ink); font-family: 'Geist Mono Variable', ui-monospace, monospace; font-size: 15px; }
 .tree dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 24px; margin-top: 8px; padding-left: 20px; }
 .tree dd { color: var(--soft); font-size: 15px; }
 
@@ -148,11 +192,16 @@ footer p { max-width: none; }
   section { margin-top: 88px; }
   .hero { margin-top: 24px; }
   .pitch, .install, .formats, .use { grid-template-columns: minmax(0, 1fr); }
-  .extras ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .extras ul li, .extras ul li:nth-child(n + 4) { grid-column: span 1; }
-  .extras ul li:last-child { grid-column: 1 / -1; }
-  .extras ul img { height: 110px; margin-bottom: 12px; }
-  .extras ul h3, .extras ul p { padding: 0 14px; }
+  .plugins ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .plugins li:first-child { grid-area: auto / 1 / auto / -1; }
+  .plugins li img { height: 110px; }
+  .plugins li:first-child img { flex: none; height: 190px; }
+  .plugins li div { padding: 12px 14px 16px; }
+  .plugins li:first-child div { padding: 18px 20px 22px; }
+  .guide ol, .places { grid-template-columns: minmax(0, 1fr); }
+  .guide li code { margin-top: 0; }
+  .front { margin-top: 32px; }
+  .front .actions { margin-bottom: 36px; }
   dialog img { height: 190px; }
   .about { padding: 22px 20px 24px; }
   .pitch { margin-bottom: 32px; }
@@ -170,6 +219,6 @@ footer p { max-width: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root, .extras ul a { transition: none; }
+  :root, .plugins li a, .slide-enter-active, .slide-leave-active { transition: none; }
   :root { scroll-behavior: auto; }
 }

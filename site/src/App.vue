@@ -1,8 +1,10 @@
 <script setup>
 import { computed, ref, watchEffect } from 'vue'
-import Extras from './Extras.vue'
+import Credits from './Credits.vue'
+import Install from './Install.vue'
 import Languages from './Languages.vue'
 import LookPicker from './LookPicker.vue'
+import Plugins from './Plugins.vue'
 import Tour from './Tour.vue'
 import { useLanguage } from './language'
 import { ACCENTS, GROUNDS } from './looks'
@@ -33,59 +35,31 @@ watchEffect(() => {
       <a class="anchor" href="#tour">{{ t.nav.tour }}</a>
       <a class="anchor" href="#plugins">{{ t.nav.plugins }}</a>
       <a class="anchor" href="#install">{{ t.nav.install }}</a>
+      <a class="anchor" href="#credits">{{ t.nav.credits }}</a>
       <a :href="REPO">{{ t.nav.source }}</a>
       <Languages v-model="language" />
     </nav>
   </header>
 
   <main id="top">
-    <section class="hero">
-      <div class="pitch">
-        <h1>{{ t.headline }}</h1>
-        <div>
-          <p>{{ t.intro }}</p>
-          <p class="actions">
-            <a class="button" :href="RELEASE">{{ t.download }}</a>
-            <a class="button quiet" :href="`${REPO}/blob/main/docs/${t.guideFile}`">{{ t.guide }}</a>
-          </p>
-        </div>
-      </div>
+    <section class="hero front">
+      <h1>{{ t.headline }}</h1>
+      <p>{{ t.intro }}</p>
+      <p class="actions">
+        <a class="button" :href="RELEASE">{{ t.download }}</a>
+        <a class="button quiet" href="#install">{{ t.guide }}</a>
+      </p>
       <img class="screen" :src="look" :alt="t.screenAlt" width="1280" height="720" fetchpriority="high">
       <LookPicker v-model:accent="accent" v-model:ground="ground" :t="t" />
     </section>
 
     <Tour id="tour" :t="t" :language="language" />
 
-    <Extras id="plugins" :t="t" :language="language" />
+    <Plugins id="plugins" :t="t" :language="language" />
 
-    <section id="install">
-      <h2>{{ t.installTitle }}</h2>
-      <p>{{ t.installNeed }}</p>
-      <div class="install">
-        <ol>
-          <li v-for="step in t.steps" :key="step.name">
-            <h3>{{ step.name }}</h3>
-            <p>{{ step.text }}</p>
-            <p v-if="step.release"><a :href="RELEASE">{{ step.release }}</a></p>
-          </li>
-        </ol>
-        <div class="tree">
-          <p>Hdd1:\</p>
-          <dl>
-            <template v-for="[folder, what] in t.tree" :key="folder">
-              <dt>{{ folder }}</dt>
-              <dd>{{ what }}</dd>
-            </template>
-          </dl>
-        </div>
-      </div>
-      <p class="actions">
-        <a class="button" :href="RELEASE">{{ t.download }}</a>
-        <a class="button quiet" :href="`${REPO}/blob/main/docs/${t.guideFile}`">{{ t.fullGuide }}</a>
-        <a class="button quiet" :href="`${REPO}/blob/main/docs/${t.pluginFile}`">{{ t.plugins }}</a>
-        <a class="button quiet" :href="`${REPO}/issues`">{{ t.issues }}</a>
-      </p>
-    </section>
+    <Install id="install" :t="t" :repo="REPO" :release="RELEASE" />
+
+    <Credits id="credits" :t="t" />
   </main>
 
   <footer>

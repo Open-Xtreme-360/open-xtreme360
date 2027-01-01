@@ -9,7 +9,7 @@ const props = defineProps({ t: { type: Object, required: true }, language: { typ
 const BASE = import.meta.env.BASE_URL
 const GITHUB = 'https://github.com/Open-Xtreme-360/open-xtreme360-'
 
-const extras = computed(() => {
+const cards = computed(() => {
   const plugins = Object.entries(PLUGINS).map(([id, plugin]) => {
     const { name, intro, short, steps, facts, limits, screenAlt } = plugin[props.language]
     return { id, name, intro, short, steps, facts, limits, alt: screenAlt, picture: `${BASE}plugins/${props.language}/${id}.webp`, repo: GITHUB + plugin.repo }
@@ -20,7 +20,7 @@ const extras = computed(() => {
 
 const open = ref(null)
 const dialog = ref(null)
-const shown = computed(() => extras.value.find((extra) => extra.id === open.value))
+const shown = computed(() => cards.value.find((card) => card.id === open.value))
 
 function show(event, id) {
   // A new tab still gets the whole page.
@@ -35,24 +35,27 @@ function show(event, id) {
 </script>
 
 <template>
-  <section class="extras">
+  <section class="plugins">
     <h2>{{ t.pluginsTitle }}</h2>
     <p>{{ t.pluginsText }}</p>
     <ul>
-      <li v-for="extra in extras" :key="extra.id">
-        <a :href="`${BASE}${extra.id}/`" @click="show($event, extra.id)">
-          <img :src="extra.picture" alt="" width="1280" height="720" loading="lazy">
-          <h3>{{ extra.name }}</h3>
-          <p>{{ extra.short }}</p>
+      <li v-for="(card, i) in cards" :key="card.id">
+        <a :href="`${BASE}${card.id}/`" @click="show($event, card.id)">
+          <img :src="card.picture" alt="" width="1280" height="720" loading="lazy">
+          <div>
+            <h3>{{ card.name }}</h3>
+            <p>{{ card.short }}</p>
+            <p v-if="i === 0" class="chips"><span v-for="[name] in card.facts" :key="name">{{ name }}</span></p>
+          </div>
         </a>
       </li>
     </ul>
 
-    <dialog ref="dialog" aria-labelledby="extra-name" @click.self="dialog.close()" @close="open = null">
+    <dialog ref="dialog" aria-labelledby="card-name" @click.self="dialog.close()" @close="open = null">
       <article v-if="shown">
         <img :src="shown.picture" :alt="shown.alt" width="1280" height="720">
         <div class="about">
-          <h3 id="extra-name">{{ shown.name }}</h3>
+          <h3 id="card-name">{{ shown.name }}</h3>
           <p>{{ shown.intro }}</p>
           <div class="use">
             <ol>
