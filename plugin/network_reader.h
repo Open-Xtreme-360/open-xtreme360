@@ -34,6 +34,8 @@ bool reader_try(const XtremenetEntry *entry, uint64_t offset, uint8_t *buffer, u
 // Whether all of it was in memory or on the drive. By a thread of the game's: the console lets its own run only once a frame
 // while a game does, so that each wait of theirs is 16 ms, and the drive answers in 1.
 bool reader_drive(const XtremenetEntry *entry, uint64_t offset, uint8_t *buffer, uint32_t bytes);
+// The game's threads are gone, and with them what they were reading.
+void reader_game_gone(void);
 // By one of the workers. It tries for a while if the network is gone. given_up is asked now and then.
 bool reader_read(int worker, const XtremenetEntry *entry, uint64_t offset, uint8_t *buffer, uint32_t bytes, bool (*given_up)(void *), void *context);
 // Brings a little of what the game will want next. False if there's nothing to bring.

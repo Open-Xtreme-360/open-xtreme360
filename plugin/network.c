@@ -66,6 +66,8 @@ static Search searches[SEARCHES];
 static IRP *queue[QUEUE]; // the reads that wait for a worker
 static uint32_t queued_first, queued_count;
 static uint32_t opens;
+// Set as a game ends, with its threads frozen where they were, until another opens a file.
+static volatile bool game_gone, game_known, game_cleared = true;
 static volatile bool mounted, leaving;
 static volatile uint32_t workers_running;
 static volatile bool device_gone, ahead[THREADS];
@@ -299,6 +301,21 @@ static NTSTATUS open_entry(IRP *irp, const XtremenetEntry **found)
 	return STATUS_SUCCESS;
 }
 
+static void on_game_end(void);
+static void wake_workers(void);
+static EX_TITLE_TERMINATE_REGISTRATION game_end = { .notification_routine = on_game_end };
+
+// On a thread of the console's own. Left in the kernel's list, it would be there for a title it wasn't made for.
+static void on_game_end(void)
+{
+	game_cleared = false;
+	game_gone = true;
+	if (__sync_bool_compare_and_swap(&game_known, true, false))
+		ExRegisterTitleTerminateNotification(&game_end, 0);
+	os_changed();
+	wake_workers();
+}
+
 static NTSTATUS on_create(DEVICE_OBJECT *unused, IRP *irp)
 {
 	(void)unused;
@@ -306,6 +323,15 @@ static NTSTATUS on_create(DEVICE_OBJECT *unused, IRP *irp)
 	FILE_OBJECT *const fo = sp->file_object;
 	const XtremenetEntry *entry = NULL;
 	fo->fs_context = fo->fs_context2 = NULL;
+	if (game_gone) {
+		// What the one before left isn't written to anymore, as its reads of the drive take milliseconds.
+		if (!game_cleared)
+			reader_game_gone();
+		game_cleared = true;
+		game_gone = false;
+	}
+	if (__sync_bool_compare_and_swap(&game_known, false, true))
+		ExRegisterTitleTerminateNotification(&game_end, 1);
 	os_lock();
 	NTSTATUS status = !mounted ? STATUS_NO_SUCH_DEVICE : sp->flags & SL_OPEN_TARGET_DIRECTORY ? MEDIA_WRITE_PROTECTED : open_entry(irp, &entry);
 	if (NT_SUCCESS(status)) {
@@ -612,7 +638,7 @@ static const DRIVER_OBJECT driver = {
 
 // The workers.
 
-static bool is_cancelled(void *irp) { return ((const volatile IRP *)irp)->cancel != 0; }
+static bool is_cancelled(void *irp) { return game_gone || ((const volatile IRP *)irp)->cancel != 0; }
 
 static IRP *take_read(void)
 {
@@ -907,6 +933,8 @@ void plugin_main(HANDLE module)
 	}
 	while (!unmount())
 		os_sleep(200);
+	if (__sync_bool_compare_and_swap(&game_known, true, false))
+		ExRegisterTitleTerminateNotification(&game_end, 0);
 	leaving = true;
 	wake_workers();
 	while (workers_running)

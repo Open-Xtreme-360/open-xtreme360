@@ -28,6 +28,7 @@ typedef struct {
 	uint32_t used;
 	uint32_t state;
 	bool fresh, held; // from the network and not on the drive yet; being written there
+	bool by_game;     // coming by a thread of the game's
 } Slot;
 
 typedef struct {
@@ -564,10 +565,12 @@ bool reader_drive(const XtremenetEntry *entry, uint64_t offset, uint8_t *buffer,
 			all = false;
 			break;
 		}
+		into->by_game = true;
 		os_unlock();
 		const bool good = cache_read(entry->first + block, pool + (uint32_t)(into - slots) * NETWORK_BLOCK, true);
 		os_lock();
 		into->state = good ? HERE : EMPTY;
+		into->by_game = false;
 		link->drive_reads += good;
 		all = good;
 	}
@@ -581,6 +584,17 @@ bool reader_drive(const XtremenetEntry *entry, uint64_t offset, uint8_t *buffer,
 	}
 	os_unlock();
 	return all;
+}
+
+void reader_game_gone(void)
+{
+	os_lock();
+	for (uint32_t i = 0; i < slot_count; i++) {
+		if (slots[i].by_game)
+			slots[i] = (Slot){ 0 };
+	}
+	os_unlock();
+	os_changed();
 }
 
 bool reader_read(int worker, const XtremenetEntry *entry, uint64_t offset, uint8_t *buffer, uint32_t bytes, bool (*given_up)(void *), void *context)
