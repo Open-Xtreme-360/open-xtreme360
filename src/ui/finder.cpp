@@ -79,7 +79,7 @@ void Interface::search()
 		// Somewhere to start: what was played last, and a few things people look for.
 		const auto suggest = [&](auto matches, size_t most) {
 			for (size_t i = 0; i < entries_.size() && most; i++) {
-				if (matches(entries_[i])) {
+				if (matches(entries_[i]) && std::find(results_.begin(), results_.end(), i) == results_.end()) {
 					results_.push_back(i);
 					most--;
 				}
