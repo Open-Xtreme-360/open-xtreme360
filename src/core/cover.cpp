@@ -289,6 +289,8 @@ void CoverLoader::set_servers(std::vector<std::string> servers)
 {
 	const std::lock_guard lock(mutex_);
 	servers_ = std::move(servers);
+	nowhere_.clear();
+	lists_++;
 }
 
 void CoverLoader::go_online()

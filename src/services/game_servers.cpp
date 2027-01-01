@@ -12,7 +12,8 @@ constexpr char INDEX[] = "games.json";
 
 } // namespace
 
-GameServers::GameServers(Fetch fetch, void (*on_thread)()) : fetch_(std::move(fetch)), thread_([this, on_thread] { run(on_thread); }) {}
+GameServers::GameServers(Fetch fetch, void (*on_thread)(), Waits waits)
+	: fetch_(std::move(fetch)), waits_(waits), thread_([this, on_thread] { run(on_thread); }) {}
 
 GameServers::~GameServers()
 {
@@ -36,6 +37,7 @@ void GameServers::look(const std::vector<std::string> &urls)
 			servers.push_back({ url, GameServer::Looking, had == servers_.end() ? nullptr : had->index });
 		}
 		servers_ = std::move(servers);
+		next_.assign(servers_.size(), Clock::now());
 		stop_ = true;
 		shelf_old_ = true;
 		changes_++;
@@ -59,10 +61,17 @@ void GameServers::run(void (*on_thread)())
 {
 	if (on_thread)
 		on_thread();
-	const auto wanted = [this] { return std::find_if(servers_.begin(), servers_.end(), [](const GameServer &server) { return server.state == GameServer::Looking; }); };
 	std::unique_lock lock(mutex_);
 	while (true) {
-		wake_.wait(lock, [&] { return ending_ || shelf_old_ || wanted() != servers_.end(); });
+		const auto soonest = std::min_element(next_.begin(), next_.end());
+		const auto something = [this] { return ending_ || shelf_old_ || std::any_of(next_.begin(), next_.end(), [](Clock::time_point at) { return at <= Clock::now(); }); };
+		if (!something()) {
+			if (soonest == next_.end())
+				wake_.wait(lock);
+			else
+				wake_.wait_until(lock, Clock::time_point(*soonest));
+			continue;
+		}
 		if (ending_)
 			return;
 		if (std::exchange(shelf_old_, false)) {
@@ -81,7 +90,7 @@ void GameServers::run(void (*on_thread)())
 			lock.lock();
 			continue;
 		}
-		const std::string url = wanted()->url;
+		const std::string url = servers_[static_cast<size_t>(std::find_if(next_.begin(), next_.end(), [](Clock::time_point at) { return at <= Clock::now(); }) - next_.begin())].url;
 		stop_ = false;
 		lock.unlock();
 		const HttpAnswer answer = fetch_({ url + INDEX, INDEX_BYTES_MAX, &stop_, nullptr });
@@ -90,12 +99,17 @@ void GameServers::run(void (*on_thread)())
 		const auto server = std::find_if(servers_.begin(), servers_.end(), [&](const GameServer &one) { return one.url == url; });
 		if (stop_ || server == servers_.end())
 			continue;
-		server->state = index ? GameServer::Ready : !answer.status ? GameServer::Unreachable : answer.status == 401 ? GameServer::Refused : GameServer::NotOne;
-		if (index) {
+		const GameServer::State state = index ? GameServer::Ready : !answer.status ? GameServer::Unreachable : answer.status == 401 ? GameServer::Refused : GameServer::NotOne;
+		next_[static_cast<size_t>(server - servers_.begin())] = Clock::now() + (index ? waits_.answered : waits_.silent);
+		// The same as before changes nothing on the screen.
+		const bool new_list = index && !(server->index && *server->index == *index);
+		if (new_list) {
 			server->index = std::make_shared<const ServerIndex>(std::move(*index));
 			shelf_old_ = true;
 		}
-		changes_++;
+		if (new_list || server->state != state)
+			changes_++;
+		server->state = state;
 	}
 }
 

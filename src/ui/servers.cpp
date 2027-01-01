@@ -115,7 +115,8 @@ void Interface::list_coming()
 		if (download.state == Download::Done)
 			continue;
 		const std::optional<uint32_t> at = shelf_->find(download.game.id);
-		coming_.push_back(game_to_come(download.game, at ? shelf_->games[*at].server : NO_SERVER));
+		// As the server has it now, which may tell more than when it was asked for.
+		coming_.push_back(at ? shelf_->games[*at] : game_to_come(download.game, NO_SERVER));
 	}
 }
 

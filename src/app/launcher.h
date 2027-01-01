@@ -164,6 +164,7 @@ private:
 	std::optional<Downloads> downloads_;
 	uint32_t server_changes_ = 0, downloads_arrived_ = 0;
 	bool servers_asked_ = false;
+	std::shared_ptr<const Shelf> shelf_; // whose covers are being looked for
 	std::vector<Plugin> plugins_; // those installed
 	uint32_t plugin_changes_ = 0;
 	bool plugins_read_ = false, residents_checked_ = false;

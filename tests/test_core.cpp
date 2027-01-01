@@ -895,6 +895,30 @@ void test_cover(const std::string &png)
 	there[mine + "He%20Run.jpg"] = { 200, file };
 	CHECK(load_from(rom, { mine }, Art::Cover, 2) == 5);
 
+	// A server's game: not found while its ID isn't told, and looked for again once the server has more to tell.
+	{
+		asked.clear();
+		CoverLoader loader("covers", nullptr, fetch, { mine });
+		loader.set_servers({ "http://pc/" });
+		loader.go_online();
+		Game offered = { .name = "Rally", .path = "server:/1/default.xex", .server = 1 };
+		const auto look = [&] {
+			loader.want(offered);
+			for (int i = 0; i < 400; i++) {
+				if (const auto got = loader.take(); got && !got->levels.empty())
+					return true;
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			}
+			return false;
+		};
+		CHECK(!look());
+		offered.title_id = 0x45410899;
+		there[mine + "45410899.jpg"] = { 200, file };
+		CHECK(!look() && asked.empty());
+		loader.set_servers({ "http://pc/" });
+		CHECK(look() && asked.size() == 3 && asked[0] == "http://pc/Covers/45410899.jpg" && asked[2] == mine + "45410899.jpg");
+	}
+
 	// How each address does: with the user's games, or with others if theirs aren't there.
 	{
 		const auto try_with = [&](const std::string &address) {
@@ -1172,6 +1196,38 @@ static void test_shelf()
 	CHECK(here({ .kind = GameKind::GameOnDemand, .title_id = 0x45410830, .name = "Orbit", .path = "hdd:/Content/0000000000000000/45410830/00007000/X" }) == "a");
 	CHECK(here({ .title_id = 0x45410832, .name = "Long Game", .path = "hdd:/Games/Long 1/default.xex" }) == "d");
 	CHECK(here({ .kind = GameKind::Rom, .name = "old list", .path = "hdd:/Roms/PS1/x.cue" }) == "f" && here({ .name = "Old List", .path = "hdd:/Games/Old/default.xex" }).empty());
+}
+
+// Asked again by themselves: one that was off, and one that has more games, without a word if nothing's new.
+static void test_servers_again()
+{
+	std::mutex mutex;
+	std::string body;
+	std::atomic<int> asked = 0;
+	GameServers servers([&](const Get &) {
+		const std::lock_guard lock(mutex);
+		asked++;
+		return body.empty() ? HttpAnswer{ 0, "" } : HttpAnswer{ 200, body };
+	}, nullptr, { std::chrono::milliseconds(20), std::chrono::milliseconds(20) });
+	const auto until = [](const auto &done) {
+		for (int i = 0; i < 1000 && !done(); i++)
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		return done();
+	};
+	const auto games = [&](const char *list) {
+		const std::lock_guard lock(mutex);
+		body = std::string(R"({"format":"xtreme360-games-1","name":"M","games":[)") + list + "]}";
+	};
+	servers.look({ "http://pc/" });
+	CHECK(until([&] { return asked > 2; }) && servers.list()[0].state == GameServer::Unreachable);
+	games(R"({"id":"a","name":"A","size":1,"files":"a"})");
+	CHECK(until([&] { return servers.shelf()->games.size() == 1; }));
+	const int before = asked;
+	const auto shelf = servers.shelf();
+	const uint32_t changes = servers.changes();
+	CHECK(until([&] { return asked > before + 3; }) && servers.shelf() == shelf && servers.changes() == changes);
+	games(R"({"id":"a","name":"A","size":1,"files":"a"},{"id":"b","name":"B","size":1,"files":"b"})");
+	CHECK(until([&] { return servers.shelf()->games.size() == 2; }));
 }
 
 static void test_downloads()
@@ -2006,6 +2062,7 @@ int main(int argc, char **argv)
 	test_speed_history();
 	test_shelf();
 	test_game_servers();
+	test_servers_again();
 	test_downloads();
 	test_roms();
 	test_pad_names();

@@ -51,7 +51,8 @@ public:
 	void want(const Game &game, Art art = Art::Cover);
 	// Other addresses. What wasn't found before may be there.
 	void look_in(std::vector<std::string> addresses);
-	// The addresses of the servers that games which aren't here come from, by their numbers.
+	// The addresses of the servers that games which aren't here come from, by their numbers. What wasn't found is looked for
+	// again, as what's told of a game may be new.
 	void set_servers(std::vector<std::string> servers);
 	// Sees whether each address gives covers, with some of these games and some that most collections have.
 	void try_addresses(const std::vector<Game> &games);

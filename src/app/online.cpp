@@ -75,10 +75,15 @@ void Launcher::watch_downloads(uint32_t frame)
 	if (changes != server_changes_) {
 		server_changes_ = changes;
 		auto shelf = servers_->shelf();
-		std::vector<std::string> urls;
-		for (const Shelf::Place &place : shelf->servers)
-			urls.push_back(place.url);
-		cover_loader_->set_servers(std::move(urls));
+		if (shelf != shelf_) {
+			shelf_ = shelf;
+			std::vector<std::string> urls;
+			for (const Shelf::Place &place : shelf->servers)
+				urls.push_back(place.url);
+			cover_loader_->set_servers(std::move(urls));
+			for (auto &pictures : art_)
+				std::erase_if(pictures, [](const auto &one) { return !one.second.ready && one.first.starts_with("server:"); });
+		}
 		interface_.set_servers(servers_->list(), std::move(shelf));
 	}
 	interface_.set_downloads(downloads_->list());

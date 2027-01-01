@@ -26,6 +26,7 @@ struct ServerGame {
 struct ServerIndex {
 	std::string name;
 	std::vector<ServerGame> games;
+	bool operator==(const ServerIndex &) const = default;
 };
 std::optional<ServerIndex> parse_server(std::string_view json);
 
