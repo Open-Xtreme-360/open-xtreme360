@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Every text on the pages of the plug-ins, and of what goes with the launcher.
 export const COMMON = {
   en: {

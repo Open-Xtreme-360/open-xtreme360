@@ -53,6 +53,8 @@ with open(sys.argv[1], encoding="utf-8") as source:
         if row := ROW.match(line):
             models[int(row[1], 16), int(row[2], 16)] = plain(row[3])
 models.update(OURS)
-print("// Made by tools/make_models.py from Linux's drivers/input/joystick/xpad.c (GPL-2.0-or-later). In order.")
+print("// SPDX-License-Identifier: GPL-2.0-or-later")
+print("// Origin: https://github.com/torvalds/linux/blob/master/drivers/input/joystick/xpad.c (GPL-2.0-or-later)")
+print("// Made by tools/make_models.py. In order.")
 for (vendor, product), name in sorted(models.items()):
     print(f'{{ 0x{vendor:04X}{product:04X}, "{name}" }},')

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 const inline = (text) => text
   .replace(/[&<>]/g, (sign) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[sign])
   .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')

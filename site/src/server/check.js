@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // The launcher's own rules (src/core/game_server.cpp), to say what's wrong with a list before the console ignores it.
 // Each problem is a key of the page's texts and where it is.
 export const BLOCK = 4 * 1024 * 1024

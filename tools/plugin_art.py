@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Draws the cover and the background of our plug-ins, all in one style, into each one's assets folder.
 
 No words in them, as the launcher writes the name beside them in the user's language. Needs ImageMagick."""

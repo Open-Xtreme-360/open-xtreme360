@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Every text on the page. In the tour, `screen` names a picture in docs/screens and `button` the one to press for it.
 export const TEXTS = {
   en: {

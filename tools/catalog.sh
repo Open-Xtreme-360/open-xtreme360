@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Puts a plug-in's published version in plugins/catalog.json and signs it: catalog.sh plugin.json https://…/download/v1.0.0/
 # Each file is downloaded and compared first, as the launcher will refuse any that isn't the one listed.
 set -euo pipefail

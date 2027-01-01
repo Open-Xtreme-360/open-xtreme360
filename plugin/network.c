@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Origin: https://github.com/xenosworks/xsdk (MIT)
 // Plays games from a server: a device of the console's that only reads, whose files are the server's. The launcher loads it
 // when such a game is started, and it stays for as long as the console is on, asleep but for then. What the kernel asks of a
 // file system, and the layouts, are from xsdk's plugins/exfat (kernel_seam.md).

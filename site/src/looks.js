@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // The choices in the launcher's Settings > Look (src/ui/setup.cpp), in its order: tools/looks.sh draws
 // the home screen in each pair.
 export const ACCENTS = ['#4ccb6c', '#5aa9ff', '#ff9a4d', '#ff86b0', '#f2cf4a', '#f3f5f4']

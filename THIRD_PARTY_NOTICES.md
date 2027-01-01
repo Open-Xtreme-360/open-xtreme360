@@ -2,7 +2,7 @@
 
 | Component | Where | License |
 |---|---|---|
-| [xsdk](https://github.com/xenosworks/xsdk) | `third_party/xsdk` (submodule) | MIT |
+| [xsdk](https://github.com/xenosworks/xsdk) | `third_party/xsdk` (submodule), and parts of `plugin/network.c` and `plugin/network_reader.c` after its `plugins/exfat` | MIT |
 | [imgui-xenon](https://github.com/xenosworks/imgui-xenon), Dear ImGui with an Xbox 360 backend | `third_party/imgui-xenon` (submodule) | MIT |
 | [curl-xenon](https://github.com/xenosworks/curl-xenon), curl for the console | `third_party/curl-xenon` (submodule) | curl |
 | [mbedtls-xenon](https://github.com/xenosworks/mbedtls-xenon), Mbed TLS for the console | `third_party/mbedtls-xenon` (submodule) | Apache-2.0 or GPL-2.0-or-later |

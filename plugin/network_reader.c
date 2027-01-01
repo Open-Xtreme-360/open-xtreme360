@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Origin: https://github.com/xenosworks/xsdk (MIT)
 #include "network_cache.h"
 #include "network_reader.h"
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // The repositories the launcher and its plug-ins are built from. Everything else is in each one's THIRD_PARTY_NOTICES.md.
 export const CREDITS = [
   'xenosworks/xsdk', 'xenosworks/imgui-xenon', 'xenosworks/curl-xenon', 'xenosworks/mbedtls-xenon', 'F4b1-/open-avatar-lib', 'DaveGamble/cJSON',
