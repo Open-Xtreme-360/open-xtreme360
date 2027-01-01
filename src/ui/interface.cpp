@@ -181,23 +181,33 @@ std::string Interface::free_text(const Drive &drive) const
 void Interface::ring(const Box &target, float seconds)
 {
 	if (!ring_placed_)
-		ring_ = target;
+		tile_ring_ = {};
 	ring_placed_ = true;
-	approach(ring_.x, target.x, seconds);
-	approach(ring_.y, target.y, seconds);
-	approach(ring_.w, target.w, seconds);
-	approach(ring_.h, target.h, seconds);
+	ring_ = tile_ring_.follow(target, 0, frame_, seconds);
 }
 
-void Interface::focus(Canvas &canvas, const Box &box, float corner) const
+void Interface::outline_chosen(Canvas &canvas, const Box &box, uint32_t gap, uint32_t color) const
 {
-	canvas.outline(box.grown(4), theme_.background_top, corner + 4, 4);
-	canvas.outline(box.grown(8), covered() ? EDGE : theme_.accent, corner + 8, 4);
+	canvas.outline(box.grown(4), gap, outer(radius(), 4), 4);
+	canvas.outline(box.grown(8), color, outer(radius(), 8), 4);
+}
+
+void Interface::focus(Canvas &canvas, const Box &box) const { outline_chosen(canvas, box, theme_.background_top, covered() ? EDGE : theme_.accent); }
+
+// Filled when it's on.
+void Interface::toggle(Canvas &canvas, const Box &track, bool on, uint32_t color, uint32_t knob) const
+{
+	const float half = track.h / 2, size = track.h * 0.64f;
+	if (on)
+		canvas.fill(track, color, 1, round(half));
+	else
+		canvas.outline(track, color, round(half), track.h / 14);
+	canvas.fill({ (on ? track.x + track.w - half : track.x + half) - size / 2, track.y + half - size / 2, size, size }, on ? knob : color, 1, round(size / 2));
 }
 
 void Interface::draw_ring(Canvas &canvas, float across, float down) const
 {
-	focus(canvas, { ring_.x + across, ring_.y + down, ring_.w, ring_.h }, radius());
+	focus(canvas, { ring_.x + across, ring_.y + down, ring_.w, ring_.h });
 }
 
 void Interface::meter(Canvas &canvas, const Box &box, float share, uint32_t color) const
@@ -217,6 +227,8 @@ void Interface::draw(const Status &status, float width, float seconds)
 {
 	Canvas canvas(width);
 	art_ = status.art;
+	frame_++;
+	seconds_ = seconds;
 	follow_mapping(status, seconds);
 	canvas.gradient({ 0, 0, 1280, 720 }, theme_.background_top, theme_.background_bottom);
 	const Game *const details = find(details_);

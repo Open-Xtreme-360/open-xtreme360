@@ -172,7 +172,7 @@ void Interface::draw_downloads(Canvas &canvas, float seconds)
 		}
 	}
 	if (!download_rows_.empty())
-		focus(canvas, { LEFT, TOP + (static_cast<float>(download_) - download_scroll_) * (ROW + GAP), WIDTH, ROW }, radius());
+		focus(canvas, line_ring({ LEFT, TOP + (static_cast<float>(download_) - download_scroll_) * (ROW + GAP), WIDTH, ROW }));
 	canvas.unclip();
 }
 

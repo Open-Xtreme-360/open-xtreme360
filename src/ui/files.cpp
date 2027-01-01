@@ -378,10 +378,9 @@ void Interface::draw_places(Canvas &canvas, float seconds)
 	}
 	const Box now = { LEFT, TOP + static_cast<float>(place_) * (height + gap), PLACES, height };
 	if (in_place_) {
-		canvas.outline(now.grown(4), theme_.background_top, radius() + 4, 4);
-		canvas.outline(now.grown(8), EDGE, radius() + 8, 4);
+		outline_chosen(canvas, now, theme_.background_top, EDGE);
 	} else {
-		focus(canvas, now, radius());
+		focus(canvas, line_ring(now));
 	}
 
 	const Drive &drive = *place();
@@ -513,7 +512,7 @@ void Interface::draw_folders(Canvas &canvas, float seconds)
 		}
 		canvas.unclip();
 		if (side == side_)
-			focus(canvas, box, radius());
+			focus(canvas, line_ring(box));
 	}
 	if (busy) {
 		const Box box = { LEFT, 552, WIDTH, 68 };

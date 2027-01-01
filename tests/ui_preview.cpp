@@ -363,6 +363,9 @@ int main(int argc, char **argv)
 	status.pads = { { .name = "Xbox 360", .buttons = BUTTON_A, .left_x = 20000 } };
 	shot("look", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN }, 1280);
 	shot("look-shown", 14, 3, { LB, LB, DOWN, A, RIGHT, RIGHT, A, RIGHT, RIGHT, RIGHT }, 1280);
+	shot("look-straight", 30, 3, { LB, LB, DOWN, A, RIGHT, RIGHT, RIGHT }, 1280, { .corner_radius = 0 });
+	shot("general-straight", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN }, 1280, { .corner_radius = 0 });
+	shot("games-straight", 30, 3, { RB, RIGHT, RIGHT }, 1280, { .corner_radius = 0 });
 	shot("picker", 14, 3, { LB, LB, DOWN, A, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, A, RB, RB, RB, RB, RB, RB, RB, RB }, 1280);
 	shot("picker-ground", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT, RIGHT, RIGHT, RIGHT, A }, 1280);
 	shot("language", 14, 3, { LB, LB, DOWN, DOWN, A, BUTTON_UP, A }, 1280);
@@ -506,6 +509,25 @@ int main(int argc, char **argv)
 			games[2].favorite = !games[2].favorite;
 			marking.set_library(games);
 		}
+	}
+
+	// The focus goes a little past where it's going and stays there, at any speed, and is there at once in another place.
+	for (const float rate : { 20.0f, 30.0f, 60.0f }) {
+		Elastic ring;
+		const Box from = { 100, 100, 200, 60 }, to = { 400, 170, 120, 60 };
+		uint32_t at = 7;
+		CHECK(ring.follow(from, 1, at, 1 / rate).x == 100);
+		float past = 0, widest = 0;
+		Box now;
+		for (float time = 0; time < 0.7f; time += 1 / rate) {
+			now = ring.follow(to, 1, ++at, 1 / rate);
+			past = std::max(past, now.x + now.w - 520);
+			widest = std::max(widest, now.w);
+			CHECK(now.w > 0 && now.h > 0 && now.x > 60 && now.x + now.w < 600);
+		}
+		CHECK(past > 1 && past < 60 && widest > 200);
+		CHECK(now.x == 400 && now.y == 170 && std::fabs(now.w - 120) < 0.01f && std::fabs(now.h - 60) < 0.01f);
+		CHECK(ring.follow(from, 2, ++at, 1 / rate).x == 100 && ring.follow(to, 2, at + 5, 1 / rate).x == 400);
 	}
 
 	// Over the keys too, each way.

@@ -237,7 +237,7 @@ void Interface::draw_plugins(Canvas &canvas, float seconds)
 											  : texts_.get(!row.installed ? "plugin_install" : on ? "plugin_on" : "plugin_off"), Align::Right, 260);
 		}
 	}
-	focus(canvas, { LEFT, TOP + (static_cast<float>(plugin_) - plugin_scroll_) * (ROW + GAP), WIDTH, ROW }, radius());
+	focus(canvas, line_ring({ LEFT, TOP + (static_cast<float>(plugin_) - plugin_scroll_) * (ROW + GAP), WIDTH, ROW }));
 	canvas.unclip();
 }
 

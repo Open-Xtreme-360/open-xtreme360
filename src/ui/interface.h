@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -21,6 +22,7 @@
 #include "services/game_servers.h"
 #include "services/plugin_store.h"
 #include "services/updater.h"
+#include "ui/elastic.h"
 #include "ui/canvas.h"
 #include "ui/keyboard.h"
 #include "ui/layout.h"
@@ -242,6 +244,10 @@ private:
 	uint32_t track() const;
 	float radius() const { return static_cast<float>(theme_.corner_radius); }
 	float small_radius() const { return radius() * 0.6f; }
+	// Of something that's round as the theme comes, half its height being most.
+	float round(float most) const { return std::min(most, most * radius() / 16); }
+	// Of what goes round a box by some distance: straight corners stay so.
+	static float outer(float corner, float by) { return corner > 0 ? corner + by : 0; }
 	bool covered() const; // whether a panel, a sheet or a dialog has the buttons
 	void go_to(Tab tab);
 	std::vector<Option> options(Tab tab);
@@ -274,7 +280,11 @@ private:
 	std::string free_text(const Drive &drive) const;
 	void ring(const Box &target, float seconds);
 	void draw_ring(Canvas &canvas, float across, float down) const;
-	void focus(Canvas &canvas, const Box &box, float corner) const;
+	void focus(Canvas &canvas, const Box &box) const;
+	void outline_chosen(Canvas &canvas, const Box &box, uint32_t gap, uint32_t color) const;
+	// Where the focus is on its way to a line, in whatever list the tab has.
+	const Box &line_ring(const Box &line) { return line_ring_.follow(line, 10 * static_cast<int>(tab_) + static_cast<int>(section_), frame_, seconds_); }
+	void toggle(Canvas &canvas, const Box &track, bool on, uint32_t color, uint32_t knob) const;
 	void meter(Canvas &canvas, const Box &box, float share, uint32_t color) const;
 	void button(Canvas &canvas, const Box &box, const std::string &text, bool on) const;
 	std::optional<ImTextureRef> own_art(const Game &game, Art art) const { return art_ ? art_(game, art) : std::nullopt; }
@@ -316,7 +326,7 @@ private:
 	void follow_mapping(const Status &status, float seconds);
 	void draw_mapping(Canvas &canvas) const;
 	void draw_controllers(Canvas &canvas, const Status &status) const;
-	void draw_look(Canvas &canvas) const;
+	void draw_look(Canvas &canvas);
 	void draw_picker(Canvas &canvas) const;
 	void draw_language(Canvas &canvas) const;
 	void update_general(uint16_t pressed, Request &request);
@@ -390,8 +400,11 @@ private:
 	std::optional<NameEntry> name_;
 	std::string message_;
 	float message_left_ = 0;
-	Box ring_; // where the focus is on its way to the selected tile
+	Elastic tile_ring_, line_ring_, panel_ring_; // where the focus is on its way to the one selected
+	Box ring_; // the tiles', now
 	bool ring_placed_ = false;
+	uint32_t frame_ = 0;
+	float seconds_ = 0; // since the last frame
 
 	Section section_ = Controllers;
 	bool inside_ = false; // the focus is in the section rather than on the list of them

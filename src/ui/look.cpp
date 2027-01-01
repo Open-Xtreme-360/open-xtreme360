@@ -192,57 +192,78 @@ void Interface::update_picker(uint16_t pressed, Request &request)
 	}
 }
 
-void Interface::draw_look(Canvas &canvas) const
+void Interface::draw_look(Canvas &canvas)
 {
 	constexpr float VALUES = 516;
 	const bool focused = inside_ && !covered();
 	const Theme &kept = look_before_ ? *look_before_ : theme_;
 	canvas.text(Font::DisplayExtraBold, 30, INSIDE, 150, INK, texts_.get("look_title"));
 	const auto label = [&](float y, const char *key) { canvas.text(Font::Text, 20, INSIDE, y, INK, texts_.get(key)); };
-	// The one confirmed has a ring, and the one with the focus the accent's.
-	const auto mark = [&](const Box &box, float corner, size_t line, size_t at) {
-		const bool on = chosen(kept, line) == at, here = focused && look_line_ == line && look_at_ == at;
-		if (!on && !here)
-			return;
-		canvas.outline(box.grown(4), theme_.surface, corner + 4, 4);
-		canvas.outline(box.grown(7), here ? theme_.accent : EDGE, corner + 7, 3);
+	constexpr float LINES_Y[] = { 206, 261, 312, 363, 414, 452, 552 };
+	const std::string reset = texts_.get("look_reset");
+	const auto word = [&](const auto &list, size_t line, size_t at) {
+		float x = VALUES, width = 0;
+		for (size_t i = 0; i <= at; i++) {
+			x += i ? width + 10 : 0;
+			width = Canvas::text_width(Font::Text, 20, texts_.get(list[i].name)) + 44;
+		}
+		return Box{ x, LINES_Y[line] - 21, width, 42 };
 	};
-	const auto pen = [&](float x, float y, uint32_t color) { canvas.path_outline(ICON_PEN, { x - 12, y - 12, 1, 1 }, color, 2); };
-
-	constexpr float ACCENT_Y = 206, GROUND_Y = 452;
-	label(ACCENT_Y, "look_accent");
-	for (size_t i = 0; i < LOOK_COUNTS[Accent]; i++) {
-		const float x = VALUES + 28 + static_cast<float>(i) * 70;
-		const bool own = is_own(Accent, i), used = own && chosen(kept, Accent) == i;
-		const uint32_t color = !own ? ACCENTS[i] : used ? kept.accent : raised();
-		canvas.circle(x, ACCENT_Y, 22, color);
-		if (own)
-			pen(x, ACCENT_Y, used ? text_color_on(color) : INK);
-		mark({ x - 22, ACCENT_Y - 22, 44, 44 }, 22, Accent, i);
-	}
-	const auto words = [&](float y, size_t line, const auto &list, const char *name) {
-		label(y, name);
-		float x = VALUES;
-		for (size_t i = 0; i < std::size(list); i++) {
-			const std::string text = texts_.get(list[i].name);
-			const float width = Canvas::text_width(Font::Text, 20, text) + 44;
-			const bool here = focused && look_line_ == line && look_at_ == i;
-			const Box box = { x, y - 21, width, 42 };
-			if (here || chosen(kept, line) == i)
-				canvas.fill(box, here ? theme_.accent : raised(), 1, small_radius());
-			canvas.text(Font::Text, 20, x + width / 2, y, here ? text_color_on(theme_.accent) : INK, text, Align::Center);
-			x += width + 10;
+	const auto place = [&](size_t line, size_t at) {
+		const float step = static_cast<float>(at);
+		switch (line) {
+		case Accent: return Box{ VALUES + 6 + step * 70, LINES_Y[line] - 22, 44, 44 };
+		case Corners: return word(CORNERS, line, at);
+		case Shadow: return word(SHADOWS, line, at);
+		case Transition: return word(TRANSITIONS, line, at);
+		case Speed: return word(SPEEDS, line, at);
+		case Ground: return Box{ VALUES + step * 136, LINES_Y[line], 122, 46 };
+		default: return Box{ INSIDE, LINES_Y[line], Canvas::text_width(Font::TextSemiBold, 20, reset) + 48, 50 };
 		}
 	};
-	words(261, Corners, CORNERS, "look_corners");
-	words(312, Shadow, SHADOWS, "look_shadow");
-	words(363, Transition, TRANSITIONS, "look_transition");
-	words(414, Speed, SPEEDS, "look_speed");
-	label(GROUND_Y + 23, "look_background");
+	const auto outline = [&](const Box &box, float corner, uint32_t color) {
+		canvas.outline(box.grown(4), theme_.surface, outer(corner, 4), 4);
+		canvas.outline(box.grown(7), color, outer(corner, 7), 3);
+	};
+	const float ground_corner = std::min(radius(), 16.0f);
+	const auto corner_of = [&](size_t line) { return line == Accent ? round(22) : ground_corner; };
+	const auto is_chosen = [&](size_t line, size_t at) { return focused && look_line_ == line && look_at_ == at; };
+	// The one confirmed is marked, and what has the focus goes from one to another.
+	const Box &now = line_ring(place(look_line_, look_at_));
+	const bool pictures = look_line_ == Accent || look_line_ == Ground;
+	const auto pen = [&](float x, float y, uint32_t color) { canvas.path_outline(ICON_PEN, { x - 12, y - 12, 1, 1 }, color, 2); };
+
+	constexpr const char *WORDS[] = { nullptr, "look_corners", "look_shadow", "look_transition", "look_speed" };
+	label(LINES_Y[Accent], "look_accent");
+	for (size_t i = 0; i < LOOK_COUNTS[Accent]; i++) {
+		const Box box = place(Accent, i);
+		const bool own = is_own(Accent, i), used = own && chosen(kept, Accent) == i;
+		const uint32_t color = !own ? ACCENTS[i] : used ? kept.accent : raised();
+		canvas.fill(box, color, 1, round(22));
+		if (own)
+			pen(box.x + 22, box.y + 22, used ? text_color_on(color) : INK);
+	}
+	for (size_t line = Corners; line <= Speed; line++) {
+		label(LINES_Y[line], WORDS[line]);
+		canvas.fill(place(line, chosen(kept, line)), raised(), 1, small_radius());
+	}
+	if (focused && look_line_ >= Corners && look_line_ <= Speed)
+		canvas.fill(now, theme_.accent, 1, small_radius());
+	const auto words = [&](size_t line, const auto &list) {
+		for (size_t i = 0; i < std::size(list); i++) {
+			const Box box = place(line, i);
+			canvas.text(Font::Text, 20, box.x + box.w / 2, LINES_Y[line], is_chosen(line, i) ? text_color_on(theme_.accent) : INK, texts_.get(list[i].name), Align::Center);
+		}
+	};
+	words(Corners, CORNERS);
+	words(Shadow, SHADOWS);
+	words(Transition, TRANSITIONS);
+	words(Speed, SPEEDS);
+	label(LINES_Y[Ground] + 23, "look_background");
 	for (size_t i = 0; i < LOOK_COUNTS[Ground]; i++) {
-		const Box box = { VALUES + static_cast<float>(i) * 136, GROUND_Y, 122, 46 };
+		const Box box = place(Ground, i);
 		const bool own = is_own(Ground, i), used = own && chosen(kept, Ground) == i;
-		const float corner = std::min(radius(), 16.0f);
+		const float corner = ground_corner;
 		if (!own)
 			canvas.gradient(box, GROUNDS[i].top, GROUNDS[i].bottom, corner);
 		else if (used)
@@ -253,11 +274,13 @@ void Interface::draw_look(Canvas &canvas) const
 			pen(box.x + 61, box.y + 23, INK);
 		else
 			canvas.outline(box, INK, corner, 1, 0.12f);
-		mark(box, corner, Ground, i);
-		canvas.text(Font::Text, 18, box.x, GROUND_Y + 64, INK, texts_.get(own ? "look_own" : GROUNDS[i].name), Align::Left, 122);
+		canvas.text(Font::Text, 18, box.x, box.y + 64, INK, texts_.get(own ? "look_own" : GROUNDS[i].name), Align::Left, 122);
 	}
-	const std::string reset = texts_.get("look_reset");
-	button(canvas, { INSIDE, 552, Canvas::text_width(Font::TextSemiBold, 20, reset) + 48, 50 }, reset, focused && look_line_ == Reset);
+	for (const size_t line : { Accent, Ground })
+		outline(place(line, chosen(kept, line)), corner_of(line), EDGE);
+	if (focused && pictures)
+		outline(now, corner_of(look_line_), theme_.accent);
+	button(canvas, place(Reset, 0), reset, focused && look_line_ == Reset);
 }
 
 void Interface::draw_picker(Canvas &canvas) const

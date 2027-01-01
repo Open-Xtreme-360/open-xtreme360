@@ -99,8 +99,7 @@ void Interface::draw_setup(Canvas &canvas, const Status &status)
 	canvas.shadow(pane, radius(), theme_.shadow);
 	canvas.fill(pane, theme_.surface, 1, radius());
 	if (testing()) {
-		canvas.outline(pane.grown(4), theme_.background_bottom, radius() + 4, 4);
-		canvas.outline(pane.grown(8), theme_.accent, radius() + 8, 4);
+		outline_chosen(canvas, pane, theme_.background_bottom, theme_.accent);
 	}
 	switch (section_) {
 	case Controllers: draw_controllers(canvas, status); break;
@@ -254,11 +253,8 @@ void Interface::draw_general(Canvas &canvas) const
 			continue;
 		}
 		const Box track = { box.x + box.w - 78, middle - 16, 56, 32 };
-		if (settings_.*line.on)
-			canvas.fill(track, lit ? ink : theme_.accent, 1, 16);
-		else
-			canvas.outline(track, lit ? ink : EDGE, 16, 2.5f);
-		canvas.circle(settings_.*line.on ? track.x + 40 : track.x + 16, middle, 10, settings_.*line.on ? (lit ? theme_.accent : text_color_on(theme_.accent)) : lit ? ink : EDGE);
+		const bool on = settings_.*line.on;
+		toggle(canvas, track, on, lit ? ink : on ? theme_.accent : EDGE, lit ? theme_.accent : text_color_on(theme_.accent));
 	}
 	canvas.paragraph(Font::Text, 19, INSIDE, 550, DIM, texts_.get(GENERAL[general_line_].note), INSIDE_WIDTH, 2);
 }
@@ -270,18 +266,12 @@ void Interface::draw_network(Canvas &canvas, const Status &status) const
 	canvas.text(Font::Text, 19, INSIDE, 198, DIM, texts_.get(on ? "ftp_on_note" : "ftp_off_note"), Align::Left, INSIDE_WIDTH);
 	const Box box = { INSIDE, 241, INSIDE_WIDTH, 99 };
 	canvas.fill(box, raised(), 1, radius());
-	if (inside_ && network_line_ == 0) {
-		canvas.outline(box.grown(4), theme_.surface, radius() + 4, 4);
-		canvas.outline(box.grown(8), covered() ? EDGE : theme_.accent, radius() + 8, 4);
-	}
+	if (inside_ && network_line_ == 0)
+		outline_chosen(canvas, box, theme_.surface, covered() ? EDGE : theme_.accent);
 	canvas.text(Font::DisplayBold, 24, box.x + 24, box.y + 35, INK, texts_.get("ftp_server"));
 	canvas.text(Font::Text, 18, box.x + 24, box.y + 65, DIM, texts_.get(on ? "ftp_on" : "ftp_off"));
 	const Box track = { box.x + box.w - 100, box.y + 28, 76, 42 };
-	if (on)
-		canvas.fill(track, theme_.accent, 1, 21);
-	else
-		canvas.outline(track, EDGE, 21, 3);
-	canvas.circle(on ? track.x + 55 : track.x + 21, track.y + 21, 14, on ? text_color_on(theme_.accent) : EDGE);
+	toggle(canvas, track, on, on ? theme_.accent : EDGE, text_color_on(theme_.accent));
 	if (!on)
 		return;
 	canvas.text(Font::DisplayExtraBold, 38, INSIDE, 389, INK, status.ftp_address.empty() ? texts_.get("ftp_waiting") : "ftp://" + status.ftp_address);

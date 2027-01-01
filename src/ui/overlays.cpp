@@ -220,10 +220,6 @@ void Interface::draw_panel(Canvas &canvas, float seconds)
 		const float middle = row.y + row.h / 2;
 		const bool here = i == panel_line_;
 		canvas.fill(row, theme_.surface, 1, radius());
-		if (here) {
-			canvas.outline(row.grown(4), theme_.background_bottom, radius() + 4, 4);
-			canvas.outline(row.grown(8), theme_.accent, radius() + 8, 4);
-		}
 		canvas.text(Font::Text, 17, row.x + 20, middle - 21, DIM, texts_.get(line.name));
 		canvas.text(Font::DisplayBold, 24, row.x + 20, middle + 4, INK, texts_.get(line.values[static_cast<size_t>(line.value)]), Align::Left,
 			here ? 186 : 300);
@@ -235,6 +231,10 @@ void Interface::draw_panel(Canvas &canvas, float seconds)
 			canvas.text(Font::TextSemiBold, 17, key.x + key.w / 2, key.y + key.h / 2, INK, side ? "RB" : "LB", Align::Center);
 		}
 	}
+	// Along with the panel as it comes in.
+	Box ring = panel_ring_.follow({ 0, FIRST + static_cast<float>(panel_line_) * step, PANEL - 64, step - GAP }, tab_, frame_, seconds);
+	ring.x += x;
+	outline_chosen(canvas, ring, theme_.background_bottom, theme_.accent);
 }
 
 void Interface::draw_sheet(Canvas &canvas, const Status &status, float seconds)
