@@ -1,0 +1,12 @@
+{
+	"version":	1,
+	"name":	"Night",
+	"accent":	"#5AA9FF",
+	"background_top":	"#1A2A3F",
+	"background_bottom":	"#0C121B",
+	"surface":	"#1C2736",
+	"corner_radius":	3,
+	"shadow":	7,
+	"transition":	3,
+	"transition_speed":	2
+}

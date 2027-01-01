@@ -19,7 +19,7 @@ namespace x360 {
 void Launcher::answer(const Request &request)
 {
 	if (request.save_settings) {
-		worker_->save_text(SETTINGS_FILE, write_settings(interface_.settings()));
+		save_settings();
 		// Emulators come and go with their games.
 		if (const std::vector<std::string> &on = interface_.settings().plugins_on; on != plugins_were_on_) {
 			plugins_were_on_ = on;
@@ -33,7 +33,7 @@ void Launcher::answer(const Request &request)
 			worker_->post([server = std::exchange(ftp_, nullptr)]() mutable { server.reset(); });
 	}
 	if (request.save_theme)
-		worker_->save_text(THEME_FILE, write_theme(interface_.theme()));
+		worker_->save_text(THEME_FILE, write_theme(interface_.theme()), [](const std::string &text) { return write_theme(parse_theme(text)); });
 	if (!request.favorite.empty())
 		change_game(request.favorite, [](Game &game) { game.favorite = !game.favorite; });
 	if (request.new_password) {
@@ -52,7 +52,7 @@ void Launcher::answer(const Request &request)
 	if (!request.remove_plugin.empty()) {
 		// So that it comes turned off if it's ever installed again.
 		interface_.turn_off_plugin(request.remove_plugin);
-		worker_->save_text(SETTINGS_FILE, write_settings(interface_.settings()));
+		save_settings();
 		store_->remove(request.remove_plugin);
 	}
 	if (!request.open_plugin.empty())

@@ -12,10 +12,13 @@
 #include <utility>
 #include <vector>
 
+#include "core/kept_file.h"
 #include "core/library.h"
 #include "core/saved_library.h"
 
 namespace x360 {
+
+inline constexpr size_t KEPT_BYTES_MAX = 64 * 1024; // of each, but for the library
 
 // Scans for games and saves the library on a thread of its own, so the one that draws never waits for a disk. That one
 // owns the library: it takes what a scan found, merges it and hands a copy back to be saved.
@@ -33,8 +36,8 @@ public:
 	void save(SavedLibrary library);
 	// Anything else that touches a disk, a line of the log included. Done in order, and before the worker goes.
 	void post(std::function<void()> job);
-	// Another file the launcher keeps, such as settings.json; of several to one path, only the newest.
-	void save_text(std::string path, std::string text);
+	// Another file of the user's, as save_kept() does; of several to one path, only the newest.
+	void save_text(std::string path, std::string text, Rewrite rewrite = nullptr);
 	// Adds up the folder a game is in. Only the newest is measured if several wait.
 	void measure(std::string game_path);
 	// The game's path and its folder's size, 0 if it couldn't be read, once.
@@ -52,7 +55,7 @@ private:
 	std::condition_variable wake_;
 	std::optional<LibraryRoots> to_scan_;
 	std::optional<SavedLibrary> to_save_;
-	std::map<std::string, std::string> texts_;
+	std::map<std::string, std::pair<std::string, Rewrite>> texts_;
 	std::vector<std::function<void()>> jobs_;
 	std::string to_measure_;
 	std::optional<std::pair<std::string, uint64_t>> measured_;

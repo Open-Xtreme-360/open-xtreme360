@@ -4,6 +4,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 CACHE="${XTREME360_CACHE:-$HOME/.cache/xtreme360}"
 VERSION=$(sed -n 's/^project(xtreme360 VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)-beta
+# What this version keeps of the user's. Every later one is tested to read it whole.
+if [ ! -d "tests/kept/${VERSION%-beta}" ]; then
+	echo "First make tests/kept/${VERSION%-beta}, run build-host/test_core --keep with it, and commit it" >&2
+	exit 1
+fi
 DEV=OFF tools/build.sh
 
 rm -rf dist
@@ -22,6 +27,12 @@ sed -n '/^This software is available under 2 licenses/,$p' third_party/stb/stb_i
 cp third_party/curl-xenon/COPYING "$L/curl.txt"
 cp third_party/mbedtls-xenon/LICENSE "$L/mbedtls.txt"
 cp "$CACHE"/work/src/newlib-*/COPYING.NEWLIB "$L/newlib.txt"
+
+# It goes over the one that's there, so nothing in it may take the place of what the user has.
+if [ -n "$(find dist/Xtreme360 -name '*.json')" ]; then
+	echo "The package has files the user keeps" >&2
+	exit 1
+fi
 
 cd dist
 zip -qr -X "Xtreme360-$VERSION.zip" Xtreme360

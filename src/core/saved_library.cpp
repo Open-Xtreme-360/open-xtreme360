@@ -8,6 +8,8 @@
 #include <unordered_map>
 #include <utility>
 
+#include "core/kept_file.h"
+
 namespace x360 {
 namespace {
 
@@ -129,7 +131,7 @@ SavedLibrary parse_library(std::string_view text)
 std::string write_library(const SavedLibrary &library)
 {
 	const Json json(cJSON_CreateObject());
-	cJSON_AddNumberToObject(json.get(), "version", 1);
+	cJSON_AddNumberToObject(json.get(), "version", KEPT_VERSION);
 	cJSON *const games = cJSON_AddArrayToObject(json.get(), "games");
 	add_games(games, library.games, false);
 	add_games(games, library.away, true);

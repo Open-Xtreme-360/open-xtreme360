@@ -1,0 +1,33 @@
+{
+	"games":	{
+		"layout":	"list",
+		"size":	"large",
+		"sort":	"play_time",
+		"reversed":	true,
+		"favorites_first":	true,
+		"show_names":	false,
+		"by_platform":	true
+	},
+	"home":	{
+		"side":	"most_played"
+	},
+	"apps":	{
+		"list":	true,
+		"sort":	"play_time"
+	},
+	"files":	{
+		"by_folder":	true,
+		"by_name":	true,
+		"system_partitions":	true
+	},
+	"covers":	"http://192.168.0.5/covers/",
+	"servers":	["http://192.168.0.5:8360/"],
+	"plugins_on":	["browser", "emulators"],
+	"language":	"pt-BR",
+	"ftp":	true,
+	"check_updates":	false,
+	"auto_update":	true,
+	"set_clock":	false,
+	"assistants":	true,
+	"time_zone":	-180
+}

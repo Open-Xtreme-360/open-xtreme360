@@ -36,6 +36,8 @@ Segurar **Y** ao ligar abre o launcher antigo; segurar **RB**, o menu original d
 ## Atualizar e remover
 
 - **Atualizar:** o launcher avisa quando há versão nova. Aperte A em **Ajustes > Sistema**.
+- **Seus ajustes ficam** de uma versão para outra. Se um arquivo seu estragar, o launcher o recupera sozinho de uma cópia ou dos
+  últimos três backups em `Xtreme360\backup`. Para começar do zero, apague essa pasta e os arquivos `.json` e `.copy`.
 - **Remover:** devolva primeiro o seu `launch.ini` e depois apague a pasta `Xtreme360`. Seus jogos ficam fora dela.
 
 ## Se algo der errado

@@ -48,6 +48,12 @@ constexpr int READINGS_SECONDS = 2;
 // How long after the last file sent over FTP to look for new games.
 constexpr int64_t QUIET_SECONDS = 5;
 
+std::string rewrite_account(const std::string &text)
+{
+	const auto account = parse_ftp_account(text);
+	return account ? write_ftp_account(*account) : "";
+}
+
 } // namespace
 
 std::vector<LanguageFile> languages()
@@ -55,22 +61,81 @@ std::vector<LanguageFile> languages()
 	return { { "en", parse_language(assets::lang_en()) }, { "pt-BR", parse_language(assets::lang_pt_br()) } };
 }
 
-Launcher::Launcher()
-	: interface_(parse_theme(load_file(THEME_FILE, 64 * 1024)), languages(),
-		  xsdk_system_language() == XSDK_LANGUAGE_PORTUGUESE ? "pt-BR" : "en", parse_settings(load_file(SETTINGS_FILE, 64 * 1024)))
+Launcher::Launcher() : Launcher(load_kept(THEME_FILE, KEPT_BYTES_MAX), load_kept(SETTINGS_FILE, KEPT_BYTES_MAX)) {}
+
+Launcher::Launcher(const KeptFile &theme, const KeptFile &settings)
+	: interface_(parse_theme(theme.text), languages(), xsdk_system_language() == XSDK_LANGUAGE_PORTUGUESE ? "pt-BR" : "en",
+		  parse_settings(settings.text))
 {
-	library_ = parse_library(load_file(LIBRARY_FILE, LIBRARY_BYTES_MAX));
+	const KeptFile library = load_kept(LIBRARY_FILE, LIBRARY_BYTES_MAX), account = load_kept(ACCOUNT_FILE, KEPT_BYTES_MAX);
+	library_ = parse_library(library.text);
 	interface_.set_library(library_.games);
 	internal_memory_ = mount_internal_memory();
 	bad_memory_ = internal_memory_ && has_bad_storage(INTERNAL_CHECK);
 	status_.version = XTREME360_VERSION;
 	status_.art = [this](const Game &game, Art kind) { return art(game, kind); };
-	if (const auto account = parse_ftp_account(load_file(ACCOUNT_FILE, 4096))) {
-		account_ = *account;
-	} else {
-		new_password();
-	}
+	const auto known = parse_ftp_account(account.text);
+	if (known)
+		account_ = *known;
 	start_threads();
+	if (!known) {
+		new_password();
+		start_ftp();
+	}
+	recover(theme, THEME_FILE, [](const std::string &text) { return write_theme(parse_theme(text)); });
+	recover(settings, SETTINGS_FILE, [](const std::string &text) { return write_settings(parse_settings(text)); });
+	recover(account, ACCOUNT_FILE, rewrite_account);
+	if (library.recovered) {
+		worker_->save(library_);
+		brought_->recovered.put(true);
+	}
+	look_after_kept_files();
+}
+
+// Puts a lost file back where it was.
+void Launcher::recover(const KeptFile &file, const char *name, Rewrite rewrite)
+{
+	if (!file.recovered)
+		return;
+	worker_->save_text(name, rewrite(file.text), rewrite);
+	brought_->recovered.put(true);
+}
+
+void Launcher::save_settings()
+{
+	worker_->save_text(SETTINGS_FILE, write_settings(interface_.settings()), [](const std::string &text) { return write_settings(parse_settings(text)); });
+}
+
+// Brings back what's the user's in the plug-ins, if it's gone, and takes a snapshot of everything if it's time.
+void Launcher::look_after_kept_files()
+{
+	worker_->post([brought = brought_] {
+		const std::string backup = std::string(OWN_FOLDER) + BACKUP_FOLDER;
+		// In a snapshot they're called browser.user-favorites.txt.
+		constexpr char USERS[] = "user-";
+		for (const std::string &name : snapshot_names(backup)) {
+			const size_t dot = name.find(std::string(".") + USERS);
+			if (dot == std::string::npos)
+				continue;
+			const std::string folder = std::string(PLUGINS_FOLDER) + "/" + name.substr(0, dot), path = folder + "/" + name.substr(dot + 1);
+			if (!load_file(folder + "/plugin.json", KEPT_BYTES_MAX).empty() && load_file(path, KEPT_BYTES_MAX).empty()) {
+				const std::string copy = load_kept(path, KEPT_BYTES_MAX).text;
+				if (save_file(path, copy.empty() ? from_snapshots(backup, name, KEPT_BYTES_MAX) : copy))
+					brought->recovered.put(true);
+			}
+		}
+		std::vector<SnapshotFile> files = { { SETTINGS_FILE, "" }, { THEME_FILE, "" }, { LIBRARY_FILE, "" }, { ACCOUNT_FILE, "" }, { PROFILE_FILE, "" } };
+		for (const FileEntry &plugin : list_entries(PLUGINS_FOLDER)) {
+			if (!plugin.folder || plugin.name.ends_with(".new"))
+				continue;
+			for (const FileEntry &file : list_entries(join_path(PLUGINS_FOLDER, plugin.name))) {
+				if (file.name.starts_with(USERS) && !file.name.ends_with(".copy"))
+					files.push_back({ join_path(join_path(PLUGINS_FOLDER, plugin.name), file.name), plugin.name + "." + file.name });
+			}
+		}
+		if (take_snapshot(backup, files, XTREME360_VERSION, time(nullptr)))
+			xsdk_log_write("backup: a new snapshot of %u files", static_cast<unsigned>(files.size()));
+	});
 }
 
 // Digits only, as it's typed on a computer.
@@ -82,7 +147,7 @@ void Launcher::new_password()
 	char password[16];
 	snprintf(password, sizeof password, "%08u", static_cast<unsigned>(random % 100000000));
 	account_ = { "xtreme", password };
-	(void)save_file(ACCOUNT_FILE, write_ftp_account(account_));
+	worker_->save_text(ACCOUNT_FILE, write_ftp_account(account_), rewrite_account);
 }
 
 void Launcher::scan()
@@ -260,6 +325,8 @@ void Launcher::take_results()
 		interface_.set_found(found->first, std::move(found->second));
 	if (const auto images = brought_->images.take())
 		interface_.set_images(*images);
+	if (brought_->recovered.take())
+		interface_.say("kept_recovered");
 	if (const auto path = brought_->new_cover.take())
 		forget_cover(*path);
 	if (runner_) {
@@ -352,7 +419,7 @@ void Launcher::refresh_profile()
 // The console signs no one in for a launcher, so this does it: who was there last, or the only one there is.
 void Launcher::sign_in_last()
 {
-	profile_id_ = load_file(PROFILE_FILE, 64);
+	profile_id_ = load_kept(PROFILE_FILE, 64).text;
 	if (signed_in())
 		return;
 	worker_->post([wanted = strtoull(profile_id_.c_str(), nullptr, 16)] {

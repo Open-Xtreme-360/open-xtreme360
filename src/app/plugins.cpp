@@ -91,7 +91,7 @@ void Launcher::watch_resident_plugins()
 				continue;
 			interface_.turn_off_plugin(plugin.id);
 			interface_.say("plugin_stopped_console", { plugin.name(interface_.language()) });
-			worker_->save_text(SETTINGS_FILE, write_settings(interface_.settings()));
+			save_settings();
 		}
 	}
 	if (const auto refused = brought_->residents_refused.take()) {

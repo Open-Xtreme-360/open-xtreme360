@@ -7,6 +7,8 @@
 #include <cstdio>
 #include <memory>
 
+#include "core/kept_file.h"
+
 namespace x360 {
 namespace {
 
@@ -164,7 +166,7 @@ Theme parse_theme(std::string_view text)
 std::string write_theme(const Theme &theme)
 {
 	const Json json(cJSON_CreateObject());
-	cJSON_AddNumberToObject(json.get(), "version", 1);
+	cJSON_AddNumberToObject(json.get(), "version", KEPT_VERSION);
 	cJSON_AddStringToObject(json.get(), "name", theme.name.c_str());
 	add_color(json.get(), "accent", theme.accent);
 	add_color(json.get(), "background_top", theme.background_top);

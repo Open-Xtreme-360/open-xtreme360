@@ -9,6 +9,7 @@
 #include <sys/socket.h>
 #include <utility>
 
+#include "core/kept_file.h"
 #include "services/ftp_shared.h"
 
 namespace x360 {
@@ -35,6 +36,7 @@ std::optional<FtpAccount> parse_ftp_account(std::string_view text)
 std::string write_ftp_account(const FtpAccount &account)
 {
 	const std::unique_ptr<cJSON, void (*)(cJSON *)> json(cJSON_CreateObject(), cJSON_Delete);
+	cJSON_AddNumberToObject(json.get(), "version", KEPT_VERSION);
 	cJSON_AddStringToObject(json.get(), "user", account.user.c_str());
 	cJSON_AddStringToObject(json.get(), "password", account.password.c_str());
 	const std::unique_ptr<char, void (*)(void *)> text(cJSON_Print(json.get()), cJSON_free);

@@ -10,6 +10,7 @@
 #include <map>
 #include <vector>
 
+#include <cJSON.h>
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/ecp.h>
 #include <mbedtls/entropy.h>
@@ -21,6 +22,7 @@
 #include "core/cover.h"
 #include "pad/mapping.h"
 #include "core/file.h"
+#include "core/kept_file.h"
 #include "core/files.h"
 #include "core/language.h"
 #include "core/library.h"
@@ -1161,7 +1163,18 @@ static void test_plugin_store()
 		CHECK(store->available().empty() && store->installed().size() == 1);
 		store->remove("browser");
 		wait(*store);
-		CHECK(store->installed().empty() && !fs::exists("plugins/browser"));
+		CHECK(store->installed().empty() && !fs::exists("plugins/browser/app.xex") && !fs::exists("plugins/browser/plugin.json"));
+		// Installed again, it finds what was the user's, even if an earlier try stopped after taking it.
+		CHECK(load_file("plugins/browser/user-favorites.txt", 100) == "mine");
+		fs::create_directories("plugins/browser.new");
+		fs::rename("plugins/browser/user-favorites.txt", "plugins/browser.new/user-favorites.txt");
+		publish(5, "1.2.0", "fourth", key);
+		store->look();
+		store->install("browser");
+		wait(*store);
+		CHECK(load_file("plugins/browser/app.xex", 100) == "fourth" && load_file("plugins/browser/user-favorites.txt", 100) == "mine");
+		store.reset();
+		fs::remove_all("plugins/browser");
 	}
 	{
 		// Turned off between taking the old one away and putting the new one in its place, and while the new one came.
@@ -1488,8 +1501,226 @@ static void test_platforms()
 	CHECK(group_by_platform(games).empty());
 }
 
+// Everything the launcher keeps, with nothing as it comes. With --keep and a folder the files are left there: each version
+// that's published leaves its own in tests/kept, and every later one has to read them whole.
+static std::map<std::string, std::string> kept_samples()
+{
+	Settings settings;
+	settings.layout = Layout::List;
+	settings.size = CoverSize::Large;
+	settings.sort = settings.apps_sort = SortOrder::PlayTime;
+	settings.reversed = settings.favorites_first = settings.by_platform = settings.apps_list = settings.files_by_folder = true;
+	settings.files_by_name = settings.system_partitions = settings.ftp = settings.auto_update = settings.assistants = true;
+	settings.show_names = settings.check_updates = settings.set_clock = false;
+	settings.home_side = HomeSide::MostPlayed;
+	settings.language = "pt-BR";
+	settings.time_zone = -180;
+	settings.covers = "http://192.168.0.5/covers/";
+	settings.servers = { "http://192.168.0.5:8360/" };
+	settings.plugins_on = { "browser", "emulators" };
+	Theme theme;
+	theme.name = "Night";
+	theme.accent = 0x5AA9FF;
+	theme.background_top = 0x1A2A3F;
+	theme.background_bottom = 0x0C121B;
+	theme.surface = 0x1C2736;
+	theme.corner_radius = 3;
+	theme.shadow = 7;
+	theme.transition = 3;
+	theme.transition_speed = 2;
+	SavedLibrary library;
+	library.games = { make_game("hdd:/Games/A/default.xex", 0xFFFFFFFE, 10), make_game("hdd:/Roms/NES/B.nes", 0, 20) };
+	library.away = { make_game("usb0:/Games/C/default.xex", 3, 30) };
+	library.games[0].kind = GameKind::Arcade;
+	library.games[0].favorite = true;
+	library.games[0].last_played = 1798743662;
+	library.games[0].size_bytes = 7838695424;
+	library.games[0].disc = 1;
+	library.games[0].disc_count = 2;
+	library.games[1].kind = GameKind::Rom;
+	library.games[1].system = "NES";
+	return { { "settings.json", write_settings(settings) }, { "theme.json", write_theme(theme) }, { "library.json", write_library(library) },
+		{ "ftp.json", write_ftp_account({ "player", "12345678" }) } };
+}
+
+static std::string rewrite_kept(const std::string &name, const std::string &text)
+{
+	if (name == "settings.json")
+		return write_settings(parse_settings(text));
+	if (name == "theme.json")
+		return write_theme(parse_theme(text));
+	if (name == "library.json")
+		return write_library(parse_library(text));
+	return write_ftp_account(parse_ftp_account(text).value_or(FtpAccount{}));
+}
+
+// Each value of a file: games.layout: "list".
+static void flatten(const cJSON *json, const std::string &place, std::map<std::string, std::string> &values)
+{
+	if ((cJSON_IsObject(json) || cJSON_IsArray(json)) && json->child) {
+		int i = 0;
+		for (const cJSON *item = json->child; item; item = item->next, i++)
+			flatten(item, place + "." + (item->string ? item->string : std::to_string(i)), values);
+		return;
+	}
+	char *const text = cJSON_PrintUnformatted(json);
+	values[place] = text ? text : "";
+	cJSON_free(text);
+}
+
+static std::map<std::string, std::string> values_of(const std::string &text)
+{
+	std::map<std::string, std::string> values;
+	cJSON *const json = cJSON_Parse(text.c_str());
+	flatten(json, "", values);
+	cJSON_Delete(json);
+	values.erase(".version");
+	return values;
+}
+
+// What each published version left behind, which this one has to understand to the last value.
+static void test_published(const std::string &folder)
+{
+	size_t files = 0;
+	for (const auto &version : fs::directory_iterator(folder)) {
+		for (const auto &file : fs::directory_iterator(version)) {
+			const auto before = values_of(read_text_file(file)), after = values_of(rewrite_kept(file.path().filename().string(), read_text_file(file)));
+			for (const auto &[place, value] : before) {
+				const auto found = after.find(place);
+				if (found != after.end() && found->second == value)
+					continue;
+				printf("%s%s: %s was lost\n", file.path().c_str(), place.c_str(), value.c_str());
+				failures++;
+			}
+			files++;
+		}
+	}
+	CHECK(files >= 8);
+	// A setting that's added has to be in the samples too, other than as it comes.
+	const auto samples = kept_samples();
+	const auto usual = values_of(write_settings({})), all = values_of(samples.at("settings.json"));
+	for (const auto &[place, value] : usual) {
+		const auto sample = all.find(place);
+		if (sample == all.end() ? all.contains(place + ".0") : sample->second != value)
+			continue;
+		printf("settings.json%s isn't in kept_samples()\n", place.c_str());
+		failures++;
+	}
+}
+
+static void test_kept_files()
+{
+	const fs::path root = fs::temp_directory_path() / "xtreme360-kept";
+	fs::remove_all(root);
+	fs::create_directories(root);
+	const std::string path = (root / "settings.json").string();
+	const Rewrite rewrite = [](const std::string &text) { return write_settings(parse_settings(text)); };
+	const auto settings = [&] { return parse_settings(load_kept(path, 65536).text); };
+	CHECK(load_kept(path, 65536).text.empty() && !load_kept(path, 65536).recovered);
+
+	Settings mine = parse_settings(kept_samples().at("settings.json"));
+	CHECK(save_kept(path, write_settings(mine), 65536, rewrite) && settings() == mine && !load_kept(path, 65536).recovered);
+	const std::string whole = load_file(path, 65536);
+	CHECK(load_file(path + ".copy", 65536) == whole);
+
+	// Gone, empty, cut short, or something else: nothing is lost, and the next save puts it right.
+	for (const std::string &bad : { std::string(), std::string("\0\0\0\0", 4), whole.substr(0, whole.size() / 2), std::string("[]"), std::string("-") }) {
+		if (bad == "-")
+			fs::remove(path);
+		else
+			std::ofstream(path, std::ios::binary) << bad;
+		CHECK(load_kept(path, 65536).recovered && settings() == mine);
+		mine.reversed = !mine.reversed;
+		CHECK(save_kept(path, write_settings(mine), 65536, rewrite) && !load_kept(path, 65536).recovered && settings() == mine);
+	}
+	CHECK(load_file(path + ".broken", 65536) == "[]");
+
+	// A later version's file, used by this one: what it doesn't know stays, and what the user changes changes.
+	std::ofstream(path) << R"({"version":9,"games":{"layout":"wall","size":"large","glow":5},"home":{"side":"recent"},"new":{"a":[1]},"ftp":true,"covers":"http://a/"})";
+	mine = settings();
+	CHECK(mine.layout == Layout::Covers && mine.size == CoverSize::Large && mine.covers == "http://a/");
+	mine.size = CoverSize::Small;
+	mine.covers = "";
+	CHECK(save_kept(path, write_settings(mine), 65536, rewrite));
+	auto values = values_of(load_file(path, 65536));
+	CHECK(values[".games.layout"] == "\"wall\"" && values[".games.glow"] == "5" && values[".new.a.0"] == "1" && values[".games.size"] == "\"small\"");
+	CHECK(!values.contains(".covers") && load_file(path, 65536).contains("\"version\":\t9") && settings() == mine);
+
+	// One before KEPT_VERSION wrote it again without what it didn't know.
+	std::ofstream(path) << R"({"games":{"layout":"list"},"ftp":false})";
+	values = values_of(load_kept(path, 65536).text);
+	CHECK(values[".games.glow"] == "5" && values[".games.layout"] == "\"list\"" && values[".ftp"] == "false");
+	mine = settings();
+	CHECK(save_kept(path, write_settings(mine), 65536, rewrite) && values_of(load_file(path, 65536))[".games.glow"] == "5");
+
+	// Games: of a kind that came later, with more about them, and two that were in one place.
+	const std::string library = (root / "library.json").string();
+	std::ofstream(library) << R"({"version":3,"games":[{"kind":"folder","name":"A","path":"a","title_id":1,"stars":4},)"
+							  R"({"kind":"cloud","name":"N","path":"n","play_minutes":9},{"kind":"folder","name":"Old","path":"a","title_id":2,"favorite":true,"away":true},)"
+							  R"({"kind":"folder","name":"Gone","path":"g"}]})";
+	SavedLibrary games = parse_library(load_kept(library, 65536).text);
+	CHECK(games.games.size() == 2 && games.away.size() == 1);
+	games.games.pop_back();
+	games.games[0].play_minutes = 7;
+	CHECK(save_kept(library, write_library(games), 65536, [](const std::string &text) { return write_library(parse_library(text)); }));
+	values = values_of(load_file(library, 65536));
+	CHECK(values[".games.0.stars"] == "4" && values[".games.0.play_minutes"] == "7" && values[".games.1.favorite"] == "true");
+	CHECK(values[".games.2.path"] == "\"n\"" && values[".games.2.play_minutes"] == "9" && !values.contains(".games.3.path"));
+	fs::remove_all(root);
+}
+
+static void test_snapshots()
+{
+	const fs::path root = fs::temp_directory_path() / "xtreme360-snapshots";
+	fs::remove_all(root);
+	fs::create_directories(root / "plugins");
+	const std::string backup = (root / "backup").string(), path = (root / "theme.json").string(), user = (root / "plugins" / "user-a.bin").string();
+	const std::vector<SnapshotFile> files = { { path, "" }, { user, "browser.user-a.bin" }, { (root / "none.json").string(), "" } };
+	const auto write_look = [&](int radius) {
+		Theme theme;
+		theme.corner_radius = radius;
+		(void)save_kept(path, write_theme(theme), 65536);
+	};
+	const auto radius = [&] { return parse_theme(load_kept(path, 65536).text).corner_radius; };
+	constexpr int64_t DAY = 86400;
+	CHECK(!take_snapshot(backup, files, "1", 0) && snapshot_names(backup).empty());
+	write_look(1);
+	std::ofstream(user) << "mine";
+	CHECK(take_snapshot(backup, files, "1", 100) && snapshot_names(backup).size() == 2);
+	write_look(2);
+	CHECK(!take_snapshot(backup, files, "1", 100 + DAY - 1)); // not yet
+	CHECK(take_snapshot(backup, files, "2", 101));            // another version
+	CHECK(!take_snapshot(backup, files, "2", 101 + 5 * DAY)); // nothing new
+	for (int day = 1; day <= 4; day++) {
+		write_look(10 + day);
+		CHECK(take_snapshot(backup, files, "2", 101 + day * DAY));
+	}
+	CHECK(std::distance(fs::directory_iterator(backup), {}) == 3 && fs::exists(backup + "/6") && !fs::exists(backup + "/3"));
+	// The file and its copy are gone, then the newest snapshot is damaged, or was cut short.
+	write_look(30);
+	for (const int expected : { 14, 13, 12 }) {
+		fs::remove(path);
+		std::ofstream(path + ".copy") << "{\"corner";
+		CHECK(radius() == expected && load_kept(path, 65536).recovered);
+		if (expected == 14)
+			std::ofstream(backup + "/6/theme.json") << "half";
+		else if (expected == 13)
+			fs::remove(backup + "/5/theme.json");
+	}
+	CHECK(from_snapshots(backup, "browser.user-a.bin", 100) == "mine");
+	fs::remove(backup + "/6/snapshot.json");
+	write_look(31);
+	CHECK(take_snapshot(backup, files, "3", 200) && fs::exists(backup + "/6/snapshot.json") && parse_theme(from_snapshots(backup, "theme.json", 65536)).corner_radius == 31);
+	fs::remove_all(root);
+}
+
 int main(int argc, char **argv)
 {
+	if (argc == 3 && std::string_view(argv[1]) == "--keep") {
+		for (const auto &[name, text] : kept_samples())
+			(void)save_file(std::string(argv[2]) + "/" + name, text);
+		return 0;
+	}
 	test_clock();
 	test_mapping();
 	test_platforms();
@@ -1499,6 +1730,8 @@ int main(int argc, char **argv)
 	test_search();
 	test_files();
 	test_saved_library();
+	test_kept_files();
+	test_snapshots();
 	test_xex();
 	test_package();
 	test_library();
@@ -1522,6 +1755,8 @@ int main(int argc, char **argv)
 		test_language_files(argv[1]);
 	if (argc > 2)
 		test_cover(argv[2]);
+	if (argc > 3)
+		test_published(argv[3]);
 	printf(failures ? "%d checks failed\n" : "all checks passed\n", failures);
 	return failures ? 1 : 0;
 }

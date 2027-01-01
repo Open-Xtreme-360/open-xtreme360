@@ -49,11 +49,11 @@ void LibraryWorker::post(std::function<void()> job)
 	wake_.notify_one();
 }
 
-void LibraryWorker::save_text(std::string path, std::string text)
+void LibraryWorker::save_text(std::string path, std::string text, Rewrite rewrite)
 {
 	{
 		const std::lock_guard lock(mutex_);
-		texts_[std::move(path)] = std::move(text);
+		texts_[std::move(path)] = { std::move(text), rewrite };
 	}
 	wake_.notify_one();
 }
@@ -99,13 +99,13 @@ void LibraryWorker::run(void (*on_start)())
 			const SavedLibrary library = *std::exchange(to_save_, std::nullopt);
 			lock.unlock();
 			const std::string text = write_library(library);
-			if (!text.empty() && text != load_file(file_, LIBRARY_BYTES_MAX) && save_file(file_, text).damaged)
+			if (!text.empty() && save_kept(file_, text, LIBRARY_BYTES_MAX, [](const std::string &kept) { return write_library(parse_library(kept)); }).damaged)
 				damaged_.store(true, std::memory_order_relaxed);
 			lock.lock();
 		} else if (!texts_.empty()) {
 			const auto text = texts_.extract(texts_.begin());
 			lock.unlock();
-			if (save_file(text.key(), text.mapped()).damaged)
+			if (save_kept(text.key(), text.mapped().first, KEPT_BYTES_MAX, text.mapped().second).damaged)
 				damaged_.store(true, std::memory_order_relaxed);
 			lock.lock();
 		} else if (stop_) {

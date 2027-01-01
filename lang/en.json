@@ -337,6 +337,7 @@
 	"plugin_how_to_use": "How to use it",
 	"plugin_on": "On",
 	"plugin_stopped_console": "{0} was turned off, as the console stopped while it was starting. Turn it back on in Plug-ins.",
+	"kept_recovered": "Something of yours was damaged, and came back from the backup.",
 	"plugin_not_started": "{0} couldn't start on this console.",
 	"plugin_untrusted": "Plug-in refused: the file isn't the original.",
 	"plugin_not_saved": "The plug-in couldn't be saved.",

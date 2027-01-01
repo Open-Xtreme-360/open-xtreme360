@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "core/file.h"
+#include "core/kept_file.h"
 #include "core/files.h"
 #include "services/updater.h"
 
@@ -143,7 +144,7 @@ std::string Downloads::folder_of(const Download &download) const { return settin
 
 void Downloads::load()
 {
-	const std::string text = load_file(settings_.folder + "/" + QUEUE, QUEUE_BYTES_MAX);
+	const std::string text = load_kept(settings_.folder + "/" + QUEUE, QUEUE_BYTES_MAX).text;
 	const std::unique_ptr<cJSON, decltype(&cJSON_Delete)> json(cJSON_ParseWithLength(text.data(), text.size()), cJSON_Delete);
 	const auto text_of = [](const cJSON *object, const char *name) -> std::string {
 		const cJSON *const value = cJSON_GetObjectItemCaseSensitive(object, name);
@@ -183,7 +184,7 @@ void Downloads::save()
 	}
 	const std::unique_ptr<char, decltype(&cJSON_free)> text(cJSON_PrintUnformatted(json.get()), cJSON_free);
 	if (text)
-		(void)save_file(settings_.folder + "/" + QUEUE, text.get());
+		(void)save_kept(settings_.folder + "/" + QUEUE, text.get(), QUEUE_BYTES_MAX);
 }
 
 void Downloads::run()

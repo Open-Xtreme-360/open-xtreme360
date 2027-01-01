@@ -337,6 +337,7 @@
 	"plugin_how_to_use": "Como usar",
 	"plugin_on": "Ligado",
 	"plugin_stopped_console": "{0} foi desligado: o console parou enquanto ele iniciava. Ligue de novo em Plug-ins.",
+	"kept_recovered": "Um arquivo seu estava danificado e foi recuperado do backup.",
 	"plugin_not_started": "{0} não iniciou neste console.",
 	"plugin_untrusted": "Plug-in recusado: o arquivo não é o original.",
 	"plugin_not_saved": "Não deu para gravar o plug-in.",

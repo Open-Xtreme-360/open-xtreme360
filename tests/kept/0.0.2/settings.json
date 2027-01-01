@@ -1,0 +1,25 @@
+{
+	"games":	{
+		"layout":	"list",
+		"size":	"large",
+		"sort":	"play_time",
+		"reversed":	true,
+		"favorites_first":	true,
+		"show_names":	false
+	},
+	"home":	{
+		"side":	"most_played"
+	},
+	"apps":	{
+		"list":	true,
+		"sort":	"play_time"
+	},
+	"files":	{
+		"by_folder":	true,
+		"by_name":	true,
+		"system_partitions":	true
+	},
+	"language":	"pt-BR",
+	"ftp":	true,
+	"check_updates":	false
+}

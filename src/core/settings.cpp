@@ -8,6 +8,7 @@
 
 #include "core/clock.h"
 #include "core/game_server.h"
+#include "core/kept_file.h"
 
 namespace x360 {
 namespace {
@@ -93,6 +94,7 @@ Settings parse_settings(std::string_view text)
 std::string write_settings(const Settings &settings)
 {
 	const Json json(cJSON_CreateObject());
+	cJSON_AddNumberToObject(json.get(), "version", KEPT_VERSION);
 	cJSON *const games = cJSON_AddObjectToObject(json.get(), "games");
 	cJSON_AddStringToObject(games, "layout", LAYOUTS[static_cast<int>(settings.layout)]);
 	cJSON_AddStringToObject(games, "size", SIZES[static_cast<int>(settings.size)]);

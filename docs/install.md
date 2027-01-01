@@ -36,6 +36,8 @@ Holding **Y** as the console turns on opens your old launcher; holding **RB**, t
 ## Updating and removing
 
 - **Update:** the launcher tells you when there's a new version. Press A in **Settings > System**.
+- **Your settings stay** from one version to another. If a file of yours is damaged, the launcher brings it back by itself from
+  a copy, or from the last three snapshots in `Xtreme360\backup`. To start over, delete that folder and the `.json` and `.copy` files.
 - **Remove:** put your own `launch.ini` back first, then delete the `Xtreme360` folder. Your games aren't in it.
 
 ## If something goes wrong

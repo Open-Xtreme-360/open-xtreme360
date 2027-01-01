@@ -29,7 +29,7 @@ set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
 add_subdirectory(third_party/mbedtls-xenon mbedtls EXCLUDE_FROM_ALL)
 target_compile_options(mbedcrypto PRIVATE ${fast})
 
-add_library(core STATIC src/core/clock.cpp src/core/cover.cpp src/core/file.cpp src/core/files.cpp src/core/game_server.cpp src/core/language.cpp src/core/library.cpp src/core/library_worker.cpp
+add_library(core STATIC src/core/clock.cpp src/core/cover.cpp src/core/file.cpp src/core/files.cpp src/core/game_server.cpp src/core/kept_file.cpp src/core/language.cpp src/core/library.cpp src/core/library_worker.cpp
 	src/core/navigation.cpp src/core/package.cpp src/core/picture.cpp src/core/playtime.cpp src/core/plugin.cpp src/core/saved_library.cpp src/core/search.cpp src/core/settings.cpp src/core/storage_check.cpp
 	src/core/text.cpp src/core/theme.cpp src/pad/mapping.cpp src/pad/models.cpp
 	src/core/xbe.cpp src/core/xex.cpp src/services/downloads.cpp src/services/ftp.cpp src/services/ftp_session.cpp src/services/game_servers.cpp src/services/internet_clock.cpp src/services/updater.cpp
@@ -108,11 +108,12 @@ if(XSDK)
 else()
 	enable_testing()
 	add_executable(test_core tests/test_core.cpp)
-	target_link_libraries(test_core PRIVATE core mbedcrypto)
+	target_link_libraries(test_core PRIVATE core cjson mbedcrypto)
 	target_compile_options(test_core PRIVATE ${warnings} -fsanitize=address,undefined)
 	target_compile_options(core PRIVATE -fsanitize=address,undefined)
 	target_link_options(test_core PRIVATE -fsanitize=address,undefined)
-	add_test(NAME core COMMAND test_core "${CMAKE_CURRENT_SOURCE_DIR}/lang" "${CMAKE_CURRENT_SOURCE_DIR}/assets/test/game.png")
+	add_test(NAME core COMMAND test_core "${CMAKE_CURRENT_SOURCE_DIR}/lang" "${CMAKE_CURRENT_SOURCE_DIR}/assets/test/game.png"
+		"${CMAKE_CURRENT_SOURCE_DIR}/tests/kept")
 	target_compile_options(ui PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fsanitize=address,undefined>)
 	add_executable(ui_preview tests/ui_preview.cpp tests/demo_art.cpp tests/screen_cost.cpp)
 	target_link_libraries(ui_preview PRIVATE ui)

@@ -44,6 +44,7 @@ inline float milliseconds_since(Clock::time_point start)
 }
 
 // In the launcher's own folder.
+constexpr char OWN_FOLDER[] = "game:/";
 constexpr char SETTINGS_FILE[] = "game:/settings.json";
 constexpr char COVERS_FOLDER[] = "game:/covers";
 constexpr char THEME_FILE[] = "game:/theme.json";
@@ -61,6 +62,7 @@ public:
 	bool run();
 
 private:
+	Launcher(const KeptFile &theme, const KeptFile &settings);
 	void start_threads();
 	void stop_threads();
 	void start_ftp();
@@ -102,6 +104,9 @@ private:
 	void take_avatar();
 	void free_wave();
 	void draw_avatar();
+	void save_settings();
+	void recover(const KeptFile &file, const char *name, Rewrite rewrite);
+	void look_after_kept_files();
 	void save_shot(uint32_t address) const;
 	void take_photo();
 
@@ -124,6 +129,7 @@ private:
 		Mailbox<std::pair<XtremepadLink *, std::string>> resident; // and the time it left in PLAYED_FILE
 		Mailbox<std::string> plugins_stopped; // those the console stopped on, last time
 		Mailbox<std::vector<std::string>> residents_refused; // the plug-ins that didn't start, once all were tried
+		Mailbox<bool> recovered; // something of the user's, from a copy or a snapshot
 		std::atomic<bool> closing = false;
 	};
 	std::shared_ptr<Brought> brought_ = std::make_shared<Brought>();
