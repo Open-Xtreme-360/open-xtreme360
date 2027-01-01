@@ -163,7 +163,7 @@ export const PLUGINS = {
       screenAlt: 'Settings, Network and FTP, with AI assistants allowed',
       steps: [
         { name: 'Allow it', text: 'On the console, in Settings, Network and FTP, turn on FTP and then AI assistants.' },
-        { name: 'Add it to your assistant', text: 'Save one Python file on your computer, and give it the address and password the console shows.' },
+        { name: 'Add it to your assistant', text: 'On Linux, install it as a service, with the address and password the console shows in /etc/xtreme360/mcp.conf.' },
         { name: 'Ask', text: '"What did I play the most?" "Open uCity."' },
       ],
       facts: [['list_games', 'what you have'], ['console_status', 'temperatures, memory'], ['screenshot', 'what the TV shows'], ['open_game', 'opens one'], ['add_covers_address', 'finds more covers']],
@@ -178,7 +178,7 @@ export const PLUGINS = {
       screenAlt: 'Ajustes, Rede e FTP, com os assistentes de IA permitidos',
       steps: [
         { name: 'Permita', text: 'No console, em Ajustes, Rede e FTP, ligue o FTP e depois Assistentes de IA.' },
-        { name: 'Adicione ao seu assistente', text: 'Salve um arquivo Python no computador, e dê a ele o endereço e a senha que o console mostra.' },
+        { name: 'Adicione ao seu assistente', text: 'No Linux, instale como serviço, com o endereço e a senha que o console mostra em /etc/xtreme360/mcp.conf.' },
         { name: 'Peça', text: '"O que eu mais joguei?" "Abre o uCity."' },
       ],
       facts: [['list_games', 'o que você tem'], ['console_status', 'temperaturas, memória'], ['screenshot', 'o que está na TV'], ['open_game', 'abre um jogo'], ['add_covers_address', 'acha mais capas']],
