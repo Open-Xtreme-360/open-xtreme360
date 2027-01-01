@@ -1,7 +1,7 @@
 # On a PC this builds the core and its tests; with xsdk's toolchain file, as tools/build.sh does, the console's .xex files.
 cmake_minimum_required(VERSION 3.25)
 # With a new version, docs/releases has its notes, a line each, and news_version_text in lang/ the same in three.
-project(xtreme360 VERSION 0.0.4 LANGUAGES C CXX ASM)
+project(xtreme360 VERSION 0.0.5 LANGUAGES C CXX ASM)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

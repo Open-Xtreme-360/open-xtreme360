@@ -86,6 +86,39 @@ export const PLUGINS = {
       limits: 'Não tem JavaScript nem vídeo, então muitos sites não funcionam. Não use para o seu banco. Os cookies são esquecidos ao fechar.',
     },
   },
+  notepad: {
+    repo: 'notepad',
+    en: {
+      name: 'Notepad',
+      short: 'Text files and logs, read on the console itself.',
+      title: 'A notepad for Xtreme360',
+      headline: 'Read the log right on the TV',
+      intro: 'Opens text files and logs on the console, with no computer. Only to read.',
+      screenAlt: "The launcher's event log open in the notepad, with its lines numbered",
+      steps: [
+        { name: 'Turn it on', text: 'In the Plug-ins tab, install Notepad and turn it on.' },
+        { name: 'Open a file', text: "In Files, by folder, press A on a text. Or open it in Apps: the launcher's logs come first." },
+        { name: 'Come back', text: 'B goes back, and BACK returns to Xtreme360.' },
+      ],
+      facts: [['LT, RT', 'Page'], ['LB, RB', 'Start and end'], ['X', 'Break long lines'], ['Y', 'Letter size']],
+      limits: 'Opens txt, log, md, ini, cfg, json, xml, csv and nfo. Of a file over 4 MB, only the end. Needs Xtreme360 0.0.5.',
+    },
+    'pt-BR': {
+      name: 'Bloco de notas',
+      short: 'Arquivos de texto e logs, lidos no próprio console.',
+      title: 'Um bloco de notas para o Xtreme360',
+      headline: 'Leia o log direto na TV',
+      intro: 'Abre arquivos de texto e logs no console, sem computador. Só para ler.',
+      screenAlt: 'O registro de eventos do launcher aberto no bloco de notas, com as linhas numeradas',
+      steps: [
+        { name: 'Ligue', text: 'Na aba Plug-ins, instale Bloco de notas e ligue.' },
+        { name: 'Abra um arquivo', text: 'Em Arquivos, por pastas, aperte A num texto. Ou abra em Apps: os logs do launcher vêm primeiro.' },
+        { name: 'Volte', text: 'B volta, e BACK retorna ao Xtreme360.' },
+      ],
+      facts: [['LT, RT', 'Página'], ['LB, RB', 'Início e fim'], ['X', 'Quebrar linhas longas'], ['Y', 'Tamanho das letras']],
+      limits: 'Abre txt, log, md, ini, cfg, json, xml, csv e nfo. De um arquivo com mais de 4 MB, só o final. Precisa do Xtreme360 0.0.5.',
+    },
+  },
   controllers: {
     repo: 'controllers',
     en: {

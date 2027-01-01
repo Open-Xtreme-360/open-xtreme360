@@ -42,7 +42,7 @@ export const TEXTS = {
         { screen: 'folders', name: 'Two panes', text: 'Prefer folders? Copy, move and rename from one side to the other. System folders are protected.' },
       ] },
       { tab: 'Plug-ins', items: [
-        { screen: 'plugins', name: 'Plug-ins', text: 'Emulators, a browser and more controllers. Install them here, and turn on only what you use.' },
+        { screen: 'plugins', name: 'Plug-ins', text: 'Emulators, a browser, a notepad and more controllers. Install them here, and turn on only what you use.' },
       ] },
       { tab: 'Settings', items: [
         { screen: 'look', name: 'Look', text: 'Accent, corners, shadow and background, or any color you mix. It all fits in a theme file you can share.' },
@@ -123,7 +123,7 @@ export const TEXTS = {
         { screen: 'folders', name: 'Dois painéis', text: 'Prefere pastas? Copie, mova e renomeie de um lado para o outro. As pastas do sistema ficam protegidas.' },
       ] },
       { tab: 'Plug-ins', items: [
-        { screen: 'plugins', name: 'Plug-ins', text: 'Emuladores, navegador e mais controles. Instale por aqui e ligue só o que usar.' },
+        { screen: 'plugins', name: 'Plug-ins', text: 'Emuladores, navegador, bloco de notas e mais controles. Instale por aqui e ligue só o que usar.' },
       ] },
       { tab: 'Ajustes', items: [
         { screen: 'look', name: 'Aparência', text: 'Destaque, cantos, sombra e fundo, ou qualquer cor que você misturar. Tudo cabe em um arquivo de tema que dá para compartilhar.' },
