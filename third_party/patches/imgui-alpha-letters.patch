@@ -1,0 +1,41 @@
+diff --git a/backends/imgui_impl_xsdk.cpp b/backends/imgui_impl_xsdk.cpp
+index 5b6a26ef..a82de2dd 100644
+--- a/backends/imgui_impl_xsdk.cpp
++++ b/backends/imgui_impl_xsdk.cpp
+@@ -291,11 +291,11 @@ void ImGui_ImplXsdk_RenderDrawData(ImDrawData* draw_data)
+     slot->Fence = bd->LastFence = xsdk_gpu_fence();
+ }
+ 
+-// A texture of ImGui's RGBA32 pixels, or nullptr where it can't be made.
+-static XsdkTexture* ImGui_ImplXsdk_CreateTexture(const void* pixels, int width, int height, int pitch)
++// A texture of ImGui's RGBA32 or Alpha8 pixels, or nullptr where it can't be made.
++static XsdkTexture* ImGui_ImplXsdk_CreateTexture(const void* pixels, int width, int height, int pitch, bool alpha_only = false)
+ {
+     XsdkTexture* backend_tex = IM_NEW(XsdkTexture)();
+-    const NTSTATUS status = xsdk_texture_create(backend_tex, XSDK_FORMAT_A8R8G8B8, (uint32_t)width, (uint32_t)height, 1, true);
++    const NTSTATUS status = xsdk_texture_create(backend_tex, alpha_only ? XSDK_FORMAT_R8 : XSDK_FORMAT_A8R8G8B8, (uint32_t)width, (uint32_t)height, 1, true);
+     if (!NT_SUCCESS(status))
+     {
+         xsdk_log_write("imgui_impl_xsdk: xsdk_texture_create(%dx%d) failed: 0x%08X", width, height, (unsigned)status);
+@@ -305,7 +305,9 @@ static XsdkTexture* ImGui_ImplXsdk_CreateTexture(const void* pixels, int width,
+     // ImGui's RGBA32 pixels are ImU32 words, 0xAABBGGRR on the console (imgui.h, IM_COL32), so A8R8G8B8 reads
+     // red and blue swapped.
+     static const uint32_t channels[4] = { XSDK_CHANNEL_BLUE, XSDK_CHANNEL_GREEN, XSDK_CHANNEL_RED, XSDK_CHANNEL_ALPHA };
+-    xsdk_texture_swizzle(backend_tex, channels);
++    // Alpha8 is white everywhere, as ImGui's own RGBA32 letters are.
++    static const uint32_t alpha_channels[4] = { XSDK_CHANNEL_ONE, XSDK_CHANNEL_ONE, XSDK_CHANNEL_ONE, XSDK_CHANNEL_RED };
++    xsdk_texture_swizzle(backend_tex, alpha_only ? alpha_channels : channels);
+     xsdk_texture_upload(backend_tex, 0, pixels, (uint32_t)pitch);
+     xsdk_gpu_invalidate(backend_tex->address, backend_tex->size_bytes);
+     return backend_tex;
+@@ -320,8 +322,8 @@ void ImGui_ImplXsdk_UpdateTexture(ImTextureData* tex)
+     {
+         // Create and upload new texture to graphics system
+         IM_ASSERT(tex->TexID == ImTextureID_Invalid && tex->BackendUserData == nullptr);
+-        IM_ASSERT(tex->Format == ImTextureFormat_RGBA32);
+-        XsdkTexture* backend_tex = ImGui_ImplXsdk_CreateTexture(tex->GetPixels(), tex->Width, tex->Height, tex->GetPitch());
++        IM_ASSERT(tex->Format == ImTextureFormat_RGBA32 || tex->Format == ImTextureFormat_Alpha8);
++        XsdkTexture* backend_tex = ImGui_ImplXsdk_CreateTexture(tex->GetPixels(), tex->Width, tex->Height, tex->GetPitch(), tex->Format == ImTextureFormat_Alpha8);
+         if (backend_tex == nullptr)
+             return;
+ 

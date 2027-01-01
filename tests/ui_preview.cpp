@@ -39,7 +39,7 @@ static void update_textures(ImDrawData *data)
 			texture->SetTexID(ImTextureID_Invalid);
 			texture->SetStatus(ImTextureStatus_Destroyed);
 		} else if (texture->Status != ImTextureStatus_OK) {
-			CHECK(texture->Format == ImTextureFormat_RGBA32);
+			CHECK(texture->Format == ImTextureFormat_RGBA32 || texture->Format == ImTextureFormat_Alpha8);
 			texture->SetTexID(static_cast<ImTextureID>(reinterpret_cast<intptr_t>(texture)));
 			texture->SetStatus(ImTextureStatus_OK);
 		}
@@ -78,7 +78,8 @@ static void triangle(Picture &picture, const ImVec4 &clip, ImTextureData &textur
 				const int tx = std::clamp(static_cast<int>(std::floor(u)) + (i & 1), 0, texture.Width - 1);
 				const int ty = std::clamp(static_cast<int>(std::floor(v)) + (i >> 1), 0, texture.Height - 1);
 				const float share = (i & 1 ? fu : 1 - fu) * (i >> 1 ? fv : 1 - fv);
-				const ImU32 color = *static_cast<const ImU32 *>(static_cast<const void *>(texture.GetPixelsAt(tx, ty)));
+				const void *const dot = texture.GetPixelsAt(tx, ty);
+				const ImU32 color = texture.Format == ImTextureFormat_Alpha8 ? IM_COL32(255, 255, 255, *static_cast<const uint8_t *>(dot)) : *static_cast<const ImU32 *>(dot);
 				for (int j = 0; j < 4; j++)
 					texel[j] += share * channel(color, j) / 255.0f;
 			}

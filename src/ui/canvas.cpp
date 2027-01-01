@@ -9,6 +9,7 @@
 #include <span>
 #include <string>
 
+#include "imgui_internal.h"
 #include "ui/assets.h"
 
 namespace x360 {
@@ -17,12 +18,42 @@ namespace {
 // ImGui sizes a font by its line, the design by its em: Red Hat's lines are 1018 up and 305 down of 1000.
 constexpr float LINE_OF_EM = 1.323f;
 constexpr float PI = 3.14159265f;
-constexpr char ELLIPSIS[] = "…";
+// ImGui keeps a table up to the highest letter that each size drew, 48 KB a size for these marks, which are past 8000.
+// So they're drawn from where Windows-1252 has them, and letters from other alphabets still work as they are.
+constexpr ImWchar MARKS[] = { 0x20AC, 0, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0,
+	0x017D, 0, 0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0, 0x017E, 0x0178 };
+constexpr ImWchar FIRST_MARK = 0x80, ELLIPSIS_MARK = 0x85;
+constexpr char ELLIPSIS[] = "\xC2\x85";
 constexpr float MEASURED = 32;
 
 ImFont *fonts[4];
 
 ImFont *font_of(Font font) { return fonts[static_cast<int>(font)]; }
+
+// The text with its marks moved there. All of those worth moving take three bytes that start with 0xE2, so most texts
+// come back as they came.
+std::string_view with_low_marks(std::string_view text, std::string &room)
+{
+	size_t at = text.find('\xE2');
+	if (at == std::string_view::npos)
+		return text;
+	room.clear();
+	for (size_t from = 0;;) {
+		room.append(text.substr(from, at - from));
+		if (at == std::string_view::npos)
+			return room;
+		from = at;
+		if (text.size() - at >= 3) {
+			const ImWchar mark = static_cast<ImWchar>(0x2000 | (text[at + 1] & 0x3F) << 6 | (text[at + 2] & 0x3F));
+			if (const ImWchar *const found = std::find(std::begin(MARKS), std::end(MARKS), mark); found != std::end(MARKS)) {
+				room += '\xC2';
+				room += static_cast<char>(FIRST_MARK + (found - MARKS));
+				from += 3;
+			}
+		}
+		at = from < text.size() ? text.find('\xE2', from == at ? at + 1 : from) : std::string_view::npos;
+	}
+}
 
 ImU32 rgba(uint32_t color, float alpha)
 {
@@ -33,9 +64,10 @@ ImU32 rgba(uint32_t color, float alpha)
 
 void Canvas::load_fonts()
 {
-	// Room for all that warm_up() draws: growing later takes longer than a frame.
 	ImGui::GetIO().Fonts->TexMinWidth = 2048;
-	ImGui::GetIO().Fonts->TexMinHeight = 1024;
+	ImGui::GetIO().Fonts->TexMinHeight = 512;
+	// Letters are white, so how much of each dot they cover is all there is to keep.
+	ImGui::GetIO().Fonts->TexDesiredFormat = ImTextureFormat_Alpha8;
 	const std::string_view files[] = { assets::display_extra_bold(), assets::display_bold(), assets::text_regular(),
 		assets::text_semi_bold() };
 	for (int i = 0; i < 4; i++) {
@@ -43,7 +75,14 @@ void Canvas::load_fonts()
 		config.FontDataOwnedByAtlas = false;
 		fonts[i] = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<char *>(files[i].data()),
 			static_cast<int>(files[i].size()), 0.0f, &config);
+		fonts[i]->EllipsisChar = ELLIPSIS_MARK;
+		for (size_t mark = 0; mark < std::size(MARKS); mark++) {
+			if (MARKS[mark])
+				fonts[i]->AddRemapCodepoint(static_cast<ImWchar>(FIRST_MARK + mark), MARKS[mark]);
+		}
 	}
+	// Room for all that warm_up() draws, 565 lines, and a third more: growing later takes longer than a frame.
+	ImFontAtlasTextureRepack(ImGui::GetIO().Fonts, 2048, 768);
 }
 
 bool Canvas::warm_up(float width)
@@ -57,7 +96,7 @@ bool Canvas::warm_up(float width)
 		{ Font::TextSemiBold, 18 }, { Font::DisplayBold, 24 }, { Font::Text, 16 }, { Font::DisplayBold, 22 }, { Font::TextSemiBold, 21 },
 		{ Font::DisplayBold, 26 }, { Font::DisplayBold, 25 }, { Font::DisplayBold, 20 }, { Font::TextSemiBold, 19 }, { Font::TextSemiBold, 16 },
 		{ Font::Text, 25 }, { Font::DisplayExtraBold, 28 } };
-	constexpr char16_t LETTERS[] = u"eaoirsntdlucmpgvhfbzqjxkwyãáçéêíóõúâàôEAOIRSNTDLUCMPGVHFBZQJXKWY0123456789.,:;!?/-()%&+'\"…ÁÇÉÊÍÓÕÚÂÀÔ";
+	constexpr char16_t LETTERS[] = u"eaoirsntdlucmpgvhfbzqjxkwyãáçéêíóõúâàôEAOIRSNTDLUCMPGVHFBZQJXKWY0123456789.,:;!?/-()%&+'\"\u0085ÁÇÉÊÍÓÕÚÂÀÔ";
 	constexpr size_t COUNT = std::size(LETTERS) - 1;
 	static size_t done = 0;
 	for (const auto until = Clock::now() + A_FRAME; done < std::size(USED) * COUNT && Clock::now() < until; done++) {
@@ -270,6 +309,8 @@ void Canvas::star(float x, float y, float radius, uint32_t color)
 
 float Canvas::text_width(Font font, float size, std::string_view text)
 {
+	std::string room;
+	text = with_low_marks(text, room);
 	// Always at one size, whose letters are only measured and never drawn.
 	ImFont *const measured = font_of(font);
 	measured->GetFontBaked(MEASURED)->LoadNoRenderOnLayout = true;
@@ -278,12 +319,13 @@ float Canvas::text_width(Font font, float size, std::string_view text)
 
 float Canvas::text(Font font, float size, float x, float y, uint32_t color, std::string_view text, Align align, float max_width)
 {
-	std::string shortened;
+	std::string room, shortened;
+	text = with_low_marks(text, room);
 	float width = text_width(font, size, text);
 	if (max_width > 0 && width > max_width) {
 		const char *end = text.data();
-		const float room = std::max(1.0f, max_width - text_width(font, size, ELLIPSIS));
-		(void)font_of(font)->CalcTextSizeA(MEASURED, room * MEASURED / (size * LINE_OF_EM), 0, text.data(), text.data() + text.size(), &end);
+		const float left_over = std::max(1.0f, max_width - text_width(font, size, ELLIPSIS));
+		(void)font_of(font)->CalcTextSizeA(MEASURED, left_over * MEASURED / (size * LINE_OF_EM), 0, text.data(), text.data() + text.size(), &end);
 		shortened.assign(text.data(), end);
 		while (shortened.ends_with(' '))
 			shortened.pop_back();

@@ -9,9 +9,10 @@ IMAGE=xtreme360-build
 JOBS="${JOBS:-$(nproc)}"
 
 [ -f third_party/xsdk/Makefile ] || git submodule update --init
-# Our changes to xsdk, each applied once.
-for patch in third_party/patches/xsdk-*.patch; do
-	git -C third_party/xsdk apply --reverse --check "$ROOT/$patch" 2>/dev/null || git -C third_party/xsdk apply "$ROOT/$patch"
+# Our changes to others' code, each applied once.
+for patch in third_party/patches/*.patch; do
+	case "$patch" in */imgui-*) to=third_party/imgui-xenon ;; *) to=third_party/xsdk ;; esac
+	git -C "$to" apply --reverse --check "$ROOT/$patch" 2>/dev/null || git -C "$to" apply "$ROOT/$patch"
 done
 mkdir -p "$CACHE/toolchain" "$CACHE/work"
 "$ENGINE" build -q -t "$IMAGE" -f tools/Containerfile tools >/dev/null
