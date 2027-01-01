@@ -13,7 +13,6 @@
 #include "core/file.h"
 #include "imgui.h"
 #include "imgui_impl_xsdk.h"
-#include "platform/xbox/avatar_shim.h"
 #include "platform/xbox/console.h"
 #include "platform/xbox/https.h"
 #include "ui/assets.h"
@@ -221,10 +220,6 @@ void Launcher::stop_threads()
 	worker_.reset();
 	checker_.reset();
 	ftp_.reset();
-	if (avatar_thread_.joinable()) {
-		avatar_loaded_ = false;
-		take_avatar();
-	}
 }
 
 // Shows a change to one game at once and saves it.
@@ -266,7 +261,7 @@ void Launcher::watch_menu(uint32_t frame)
 	uint32_t id = 0, open = 0;
 	while (system_events_ && XNotifyGetNext(system_events_, 0, &id, &open)) {
 		if (id == XN_SYS_SIGNIN_CHANGED)
-			avatar_wanted_ = profile_changed_ = true;
+			profile_changed_ = true;
 		if (id != XN_SYS_UI)
 			continue;
 		menu_open_ = open;
@@ -303,7 +298,7 @@ void Launcher::take_results()
 		std::vector<Game> all = library_.games;
 		all.insert(all.end(), library_.away.begin(), library_.away.end());
 		std::transform(plugins_.begin(), plugins_.end(), std::back_inserter(all), plugin_face);
-		cover_loader_->prepare_ahead(all, [] { (void)xsdk_thread_move(AVATAR_THREAD); });
+		cover_loader_->prepare_ahead(all, [] { (void)xsdk_thread_move(SPARE_THREAD); });
 		log("library: " + std::to_string(library_.games.size()) + " games");
 	}
 	if (const auto measured = worker_->take_measure()) {
@@ -331,6 +326,11 @@ void Launcher::take_results()
 			status_.memory_total = readings->memory->total;
 			status_.memory_used = readings->memory->used;
 		}
+	}
+	if (const auto disc = brought_->disc.take()) {
+		reading_disc_ = false;
+		constexpr DiscDrive SHOWN[] = { DiscDrive::Empty, DiscDrive::Disc, DiscDrive::Open };
+		status_.disc = *disc == Disc::Unknown ? std::nullopt : std::optional(SHOWN[static_cast<int>(*disc) - 1]);
 	}
 	for (int side = 0; side < 2; side++) {
 		if (auto folder = brought_->folders[side].take())
@@ -406,6 +406,13 @@ void Launcher::refresh_status()
 		worker_->post([brought = brought_, internal = internal_memory_, system = interface_.settings().system_partitions && mount_system_partition()] {
 			if (!brought->closing)
 				brought->readings.put(read_console(internal, system));
+		});
+	}
+	// As soon as the tray moves, which the rest doesn't need.
+	if (!std::exchange(reading_disc_, true)) {
+		worker_->post([brought = brought_] {
+			if (!brought->closing)
+				brought->disc.put(read_disc());
 		});
 	}
 	// Games that came over FTP, once it's quiet.
@@ -530,20 +537,9 @@ bool Launcher::run()
 		const float gpu_ms = frame < CLOCKED ? 0
 			: static_cast<float>(xsdk_gpu_clock_value(words + XSDK_GPU_CLOCK_WORDS) - xsdk_gpu_clock_value(words)) / GPU_CLOCKS_PER_MS;
 		xsdk_gpu_write_clock(xsdk_gpu_address(words), true);
-		if (avatar_wanted_ && !avatar_thread_.joinable()) {
-			avatar_wanted_ = false;
-			xtreme360_avatar_load_begin();
-			avatar_thread_ = std::thread([this] { load_avatar(); });
-		}
-		if (avatar_loaded_.exchange(false))
-			take_avatar();
-		steps.mark("avatar");
 		frame_ = frame;
 		take_covers();
 		steps.mark("cover");
-		if (status_.has_avatar)
-			draw_avatar();
-		steps.mark("draw avatar");
 		ImGui_ImplXsdk_NewFrame(width_, height_);
 		ImGui::NewFrame();
 		interface_.draw(status_, static_cast<float>(width_), seconds);

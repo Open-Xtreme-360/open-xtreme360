@@ -49,13 +49,14 @@ struct Heat {
 	float cpu = 0, gpu = 0, memory = 0; // Celsius
 };
 
+enum class DiscDrive { Empty, Disc, Open };
+
 // What the screens show that comes from the console.
 struct Status {
 	std::string clock;
 	int64_t now = 0; // seconds since 1970, to tell today from yesterday
 	std::string profile; // empty if no one is signed in
-	bool has_avatar = false;
-	ImTextureRef avatar; // square, on a transparent background
+	std::optional<DiscDrive> disc; // nothing until it's known
 	std::vector<Pad> pads; // those that are connected
 	std::optional<Heat> heat;
 	uint64_t memory_total = 0, memory_used = 0;

@@ -3,7 +3,6 @@
 
 #include <algorithm>
 
-#include "platform/xbox/avatar_shim.h"
 #include "xsdk/gpu.h"
 #include "xsdk/log.h"
 #include "xsdk/thread.h"
@@ -12,7 +11,6 @@ namespace x360 {
 namespace {
 
 constexpr size_t COVERS_MAX = 64, WIDE_MAX = 4; // 8 and 3 MB of the console's 512
-constexpr uint32_t AVATAR_SIZE = 128;
 
 } // namespace
 
@@ -91,89 +89,6 @@ void Launcher::forget_cover(const std::string &path)
 		}
 		pictures.erase(at);
 	}
-}
-
-// On a thread of its own, as it reads the console's files for a quarter of a second.
-void Launcher::load_avatar()
-{
-	(void)xsdk_thread_move(AVATAR_THREAD);
-	const Clock::time_point began = Clock::now();
-	int result = XSDK_AVATAR_ERROR_NOT_FOUND;
-	for (uint32_t user = 0; user < CONTROLLERS && result != XSDK_AVATAR_OK; user++)
-		result = xsdk_avatar_load_profile(&new_avatar_, user);
-	// Read here, as the thread that draws would stop for them.
-	const XsdkAvatarAnimation *animation;
-	if (result == XSDK_AVATAR_OK) {
-		(void)xsdk_avatar_stock_animation(XSDK_AVATAR_ANIMATION_WAVE, &animation);
-		(void)xsdk_avatar_stock_animation(XSDK_AVATAR_ANIMATION_STAND, &animation);
-	}
-	xsdk_log_write("avatar: result %d in %.0f ms", result, static_cast<double>(milliseconds_since(began)));
-	if (result != XSDK_AVATAR_OK)
-		new_avatar_ = nullptr;
-	avatar_loaded_ = true;
-}
-
-// Back on the thread that draws.
-void Launcher::take_avatar()
-{
-	avatar_thread_.join();
-	xtreme360_avatar_load_end();
-	if (avatar_) {
-		// The last frames may still be drawing it.
-		(void)xsdk_gpu_wait(xsdk_gpu_fence(), BEGIN_TIMEOUT_MS);
-		xsdk_avatar_close(avatar_);
-	}
-	avatar_ = std::exchange(new_avatar_, nullptr);
-	status_.has_avatar = false;
-	if (!avatar_)
-		return;
-	if (!avatar_picture_.address
-		&& !NT_SUCCESS(xsdk_texture_create(&avatar_picture_, XSDK_FORMAT_A8R8G8B8, AVATAR_SIZE, AVATAR_SIZE, 1, true))) {
-		avatar_picture_ = {};
-		xsdk_avatar_close(std::exchange(avatar_, nullptr));
-		return;
-	}
-	if (xsdk_avatar_play(avatar_, XSDK_AVATAR_ANIMATION_WAVE, XSDK_AVATAR_ONCE) == XSDK_AVATAR_OK)
-		wave_ = xsdk_avatar_player(avatar_)->current.animation;
-	(void)xsdk_avatar_queue(avatar_, XSDK_AVATAR_ANIMATION_STAND, XSDK_AVATAR_LOOP);
-	status_.avatar = ImTextureRef(static_cast<ImTextureID>(reinterpret_cast<intptr_t>(&avatar_picture_)));
-	status_.has_avatar = true;
-}
-
-// It waves only as it arrives, and the wave takes 300 KB. An animation freed like this reads as one never loaded, so the
-// library loads it again when the next avatar waves.
-void Launcher::free_wave()
-{
-	const XsdkAvatarPlayer &player = *xsdk_avatar_player(avatar_);
-	for (const XsdkAvatarTrack &track : { player.previous, player.current, player.next }) {
-		if (track.animation == wave_)
-			return;
-	}
-	xsdk_avatar_animation_free(const_cast<XsdkAvatarAnimation *>(std::exchange(wave_, nullptr)));
-}
-
-// Head and shoulders, into a picture of their own, as at 1920x1080 the screen leaves eDRAM no room for depth.
-void Launcher::draw_avatar()
-{
-	// The first copy is only for the clear after it: the screen's color was where the depth goes.
-	xsdk_gpu_set_resolve_clears(true, true);
-	xsdk_gpu_set_target(AVATAR_SIZE, AVATAR_SIZE);
-	xsdk_gpu_resolve_texture(&avatar_picture_, 0);
-	xsdk_gpu_set_target(AVATAR_SIZE, AVATAR_SIZE);
-	const float eye[3] = { 0.0f, 1.3f, 2.6f }, target[3] = { 0.0f, 1.24f, 0.0f };
-	float view_projection[16];
-	xsdk_avatar_camera(view_projection, eye, target, 0.27f, 1.0f, 0.1f, 30.0f);
-	XsdkDepthStencil setting = {};
-	setting.depth_test = setting.depth_write = true;
-	setting.depth_compare = XSDK_COMPARE_LESS_EQUAL;
-	XsdkDepthStencilState depth;
-	xsdk_gpu_depth_stencil_state(&depth, &setting);
-	xsdk_gpu_set_depth_stencil(&depth);
-	xsdk_avatar_update(avatar_, 1.0f / 60.0f);
-	if (wave_)
-		free_wave();
-	xsdk_avatar_draw(avatar_, view_projection);
-	xsdk_gpu_resolve_texture(&avatar_picture_, 0);
 }
 
 } // namespace x360

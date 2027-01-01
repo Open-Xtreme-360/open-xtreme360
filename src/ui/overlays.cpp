@@ -249,14 +249,8 @@ void Interface::draw_sheet(Canvas &canvas, const Status &status, float seconds)
 	const float x = left ? LEFT_PANEL * (sheet_.shown - 1) + MARGIN : 1280 - PANEL * sheet_.shown + 32, width = PANEL - 64;
 	float y = 102;
 	if (sheet_.shows_status) {
-		const float name = status.has_avatar ? x + 92 : x;
-		if (status.has_avatar) {
-			canvas.circle(x + 38, 70, 38, raised());
-			canvas.image({ x, 32, 76, 76 }, status.avatar, 38);
-		}
-		canvas.text(Font::DisplayExtraBold, 28, name, 58, INK, status.profile.empty() ? texts_.get("menu_no_profile") : status.profile, Align::Left,
-			x + width - name);
-		canvas.text(Font::Text, 18, name, 90, DIM, status.clock);
+		canvas.text(Font::DisplayExtraBold, 28, x, 58, INK, status.profile.empty() ? texts_.get("menu_no_profile") : status.profile, Align::Left, width);
+		canvas.text(Font::Text, 18, x, 90, DIM, status.clock);
 		y = 140;
 	} else {
 		if (const auto wide = sheet_.face ? own_art(*sheet_.face, Art::Wide) : std::nullopt) {
@@ -301,6 +295,9 @@ void Interface::draw_sheet(Canvas &canvas, const Status &status, float seconds)
 		fact(x + 230, 516, "system_memory", degrees(status.heat->memory));
 	}
 	fact(x, 582, "settings_controllers", std::to_string(status.pads.size()));
+	constexpr const char *DISC[] = { "disc_empty", "disc_inside", "disc_open" };
+	if (status.disc)
+		fact(x + 120, 582, "disc_drive", texts_.get(DISC[static_cast<int>(*status.disc)]));
 }
 
 void Interface::draw_dialog(Canvas &canvas) const

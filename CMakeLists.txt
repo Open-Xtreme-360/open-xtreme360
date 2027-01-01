@@ -60,9 +60,6 @@ if(XSDK)
 	target_include_directories(imgui SYSTEM PUBLIC ${IMGUI}/backends)
 	set_source_files_properties(src/ui/assets.S PROPERTIES COMPILE_DEFINITIONS XSDK_ASSETS)
 
-	add_subdirectory(third_party/open-avatar-lib avatar EXCLUDE_FROM_ALL)
-	target_compile_options(xsdk_avatar PRIVATE $<$<COMPILE_LANGUAGE:C>:-include${CMAKE_CURRENT_SOURCE_DIR}/src/platform/xbox/avatar_shim.h> -DXTREME360_AVATAR_LIBRARY)
-
 	# With mbedtls-xenon's own targets, which carry the configuration it's built with.
 	set(MBEDTLS_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/mbedtls-xenon/include" CACHE PATH "")
 	set(MBEDTLS_LIBRARY mbedtls CACHE STRING "")
@@ -73,9 +70,8 @@ if(XSDK)
 
 	add_executable(xtreme360 src/app/frame_times.cpp src/app/launcher.cpp src/app/main.cpp src/app/online.cpp src/app/pads.cpp
 		src/app/pictures.cpp src/app/plugins.cpp src/app/readings.cpp src/app/remote.cpp src/app/requests.cpp
-		src/platform/xbox/console.cpp src/platform/xbox/https.cpp src/platform/xbox/resident.cpp
-		src/platform/xbox/avatar_shim.c)
-	target_link_libraries(xtreme360 PRIVATE ui xsdk_avatar CURL::libcurl mbedtls m)
+		src/platform/xbox/console.cpp src/platform/xbox/https.cpp src/platform/xbox/resident.cpp)
+	target_link_libraries(xtreme360 PRIVATE ui CURL::libcurl mbedtls m)
 	target_compile_options(xtreme360 PRIVATE ${warnings})
 	target_link_options(xtreme360 PRIVATE -Wl,--gc-sections)
 	target_compile_definitions(xtreme360 PRIVATE XTREME360_VERSION="${PROJECT_VERSION} beta" $<$<BOOL:${XTREME360_DEV}>:XTREME360_DEV>)

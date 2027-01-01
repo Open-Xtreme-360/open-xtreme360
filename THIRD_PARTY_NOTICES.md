@@ -4,7 +4,6 @@
 |---|---|---|
 | [xsdk](https://github.com/xenosworks/xsdk) | `third_party/xsdk` (submodule) | MIT |
 | [imgui-xenon](https://github.com/xenosworks/imgui-xenon), Dear ImGui with an Xbox 360 backend | `third_party/imgui-xenon` (submodule) | MIT |
-| [Open Avatar Lib](https://github.com/F4b1-/open-avatar-lib), which draws the profile's avatar from the console's own files | `third_party/open-avatar-lib` (submodule) | MIT |
 | [curl-xenon](https://github.com/xenosworks/curl-xenon), curl for the console | `third_party/curl-xenon` (submodule) | curl |
 | [mbedtls-xenon](https://github.com/xenosworks/mbedtls-xenon), Mbed TLS for the console | `third_party/mbedtls-xenon` (submodule) | Apache-2.0 or GPL-2.0-or-later |
 | [Mozilla's list of certificate authorities](https://curl.se/docs/caextract.html) | `third_party/mbedtls-xenon/programs/xsdk/cacert.pem` | MPL-2.0 |

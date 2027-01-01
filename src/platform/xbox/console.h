@@ -14,6 +14,12 @@ struct Temperatures {
 // Nothing if the reply isn't plausible, so a wrong value never shows.
 std::optional<Temperatures> read_temperatures();
 
+enum class Disc { Unknown, None, Inside, Open }; // Open while the tray moves too
+
+// Whether there's a disc in the drive. To be asked for over and over, always by the same thread: it only looks inside
+// after the tray closes, as that takes seconds.
+Disc read_disc();
+
 struct Space {
 	uint64_t total, free;
 };

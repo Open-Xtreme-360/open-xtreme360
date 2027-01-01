@@ -29,7 +29,6 @@
 #include "services/plugin_store.h"
 #include "services/updater.h"
 #include "ui/interface.h"
-#include "xsdk/avatar.h"
 #include "xsdk/kernel.h"
 #include "xsdk/system.h"
 #include "xsdk/texture.h"
@@ -53,7 +52,7 @@ constexpr char PLUGINS_NAME[] = "\\plugins\\";
 constexpr char CONTROLLERS_PLUGIN[] = "controllers"; // whose driver's controllers the launcher maps
 constexpr uint32_t CONTROLLERS = 4;
 constexpr uint32_t BEGIN_TIMEOUT_MS = 5000;
-constexpr uint32_t DISK_THREAD = 4, AVATAR_THREAD = 5;
+constexpr uint32_t DISK_THREAD = 4, SPARE_THREAD = 5;
 
 class Launcher {
 public:
@@ -102,10 +101,6 @@ private:
 	void take_cover(const Cover &loaded);
 	void watch_update();
 	void forget_cover(const std::string &path);
-	void load_avatar();
-	void take_avatar();
-	void free_wave();
-	void draw_avatar();
 	void save_settings();
 	void recover(const KeptFile &file, const char *name, Rewrite rewrite);
 	void look_after_kept_files();
@@ -124,6 +119,7 @@ private:
 	// What the disk's thread brings back. Its jobs hold on to it, as they may outlast a screen.
 	struct Brought {
 		Mailbox<Readings> readings;
+		Mailbox<Disc> disc;
 		Mailbox<std::pair<std::string, std::vector<FileEntry>>> folders[2];
 		Mailbox<std::pair<std::string, std::vector<Game>>> found;
 		Mailbox<std::vector<std::string>> images;
@@ -159,7 +155,7 @@ private:
 	bool looked_for_update_ = false;
 	bool updated_ = false;
 	uint32_t frame_ = 0;
-	bool reading_ = false;
+	bool reading_ = false, reading_disc_ = false;
 	std::vector<std::string> scanned_; // the drives with games, as they were when last looked through
 #ifdef XTREME360_DEV
 	std::vector<uint16_t> presses_;
@@ -181,13 +177,6 @@ private:
 	FrameTimes times_;
 	HANDLE system_events_ = XamNotifyCreateListener(1, 0);
 	bool menu_open_ = false; // the Xbox menu, over the launcher
-	XsdkAvatar *avatar_ = nullptr;
-	const XsdkAvatarAnimation *wave_ = nullptr; // until it's freed
-	XsdkTexture avatar_picture_ = {};
-	std::thread avatar_thread_;
-	std::atomic<bool> avatar_loaded_ = false;
-	XsdkAvatar *new_avatar_ = nullptr; // the loading thread's until avatar_loaded_
-	bool avatar_wanted_ = true;
 	bool profile_changed_ = true;
 	uint32_t width_ = 0, height_ = 0;
 	bool internal_memory_ = false;

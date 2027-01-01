@@ -274,6 +274,7 @@ void Interface::enter_screen(Canvas &canvas, int mark, float seconds)
 
 void Interface::draw_bar(Canvas &canvas, const Status &status) const
 {
+	constexpr float DISC = 50; // the drive's place, at the end
 	constexpr float MIDDLE = 60, SIZE = 21, SIZE_HERE = 28, GAP_MAX = 42;
 	const auto key = [&](float x, const char *name) {
 		const float width = Canvas::text_width(Font::TextSemiBold, 16, name) + 20;
@@ -284,7 +285,7 @@ void Interface::draw_bar(Canvas &canvas, const Status &status) const
 	float x = LEFT;
 	x += key(x, "LB") + 30;
 	// The names share the room there is up to the clock, whatever the language.
-	const float end = RIGHT - (status.has_avatar ? 80 : 0) - Canvas::text_width(Font::DisplayBold, 24, status.clock) - 40;
+	const float end = RIGHT - DISC - Canvas::text_width(Font::DisplayBold, 24, status.clock) - 40;
 	float names = 0;
 	for (int i = 0; i < Search; i++)
 		names += Canvas::text_width(i == tab_ ? Font::DisplayExtraBold : Font::Text, i == tab_ ? SIZE_HERE : SIZE, texts_.get(TAB_NAMES[i]));
@@ -302,13 +303,19 @@ void Interface::draw_bar(Canvas &canvas, const Status &status) const
 		here ? 4.2f : 2.4f);
 	key(x + size + gap, "RB");
 
-	float right = RIGHT;
-	if (status.has_avatar) {
-		canvas.circle(right - 32, MIDDLE, 32, raised());
-		canvas.image({ right - 64, MIDDLE - 32, 64, 64 }, status.avatar, 32);
-		right -= 80;
+	canvas.text(Font::DisplayBold, 24, RIGHT - DISC, MIDDLE, INK, status.clock, Align::Right);
+	constexpr float RADIUS = 15, AT = RIGHT - RADIUS;
+	if (status.disc == DiscDrive::Disc) {
+		canvas.circle(AT, MIDDLE, RADIUS, theme_.accent);
+		canvas.circle(AT, MIDDLE, 4.5f, theme_.background_top);
+	} else if (status.disc == DiscDrive::Empty) {
+		canvas.ring(AT, MIDDLE, RADIUS - 1, TAB_DIM, 2);
+		canvas.ring(AT, MIDDLE, 3.5f, TAB_DIM, 2);
+	} else if (status.disc == DiscDrive::Open) {
+		// As on the button that opens it.
+		canvas.line({ { AT - 11, MIDDLE + 3 }, { AT, MIDDLE - 9 }, { AT + 11, MIDDLE + 3 }, { AT - 11, MIDDLE + 3 } }, INK, 2.4f);
+		canvas.line({ { AT - 11, MIDDLE + 10 }, { AT + 11, MIDDLE + 10 } }, INK, 2.4f);
 	}
-	canvas.text(Font::DisplayBold, 24, right, MIDDLE, INK, status.clock, Align::Right);
 }
 
 void Interface::draw_hints(Canvas &canvas, const Status &status) const

@@ -176,6 +176,7 @@ int main(int argc, char **argv)
 
 	Status status;
 	status.clock = "21:40";
+	status.disc = DiscDrive::Disc;
 	status.now = 1798750000;
 	status.profile = english ? "Player 1" : "Jogador 1";
 	status.heat = Heat{ 58.4f, 55.1f, 49 };
@@ -317,6 +318,11 @@ int main(int argc, char **argv)
 	shot("mosaic", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT, BUTTON_DOWN }, 1280, {}, { .layout = Layout::Mosaic });
 	shot("showcase", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT }, 1280, {}, { .layout = Layout::Showcase });
 	shot("list", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_DOWN }, 1280, {}, { .layout = Layout::List, .sort = SortOrder::LastPlayed });
+	status.disc = DiscDrive::Empty;
+	shot("disc-empty", 14, 3, { BUTTON_BACK }, 1280);
+	status.disc = DiscDrive::Open;
+	shot("disc-open", 14, 3, { BUTTON_BACK }, 1280);
+	status.disc = DiscDrive::Disc;
 	shot("apps-none", 3, 0, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT_SHOULDER }, 1280);
 
 	constexpr uint16_t RB = BUTTON_RIGHT_SHOULDER, LB = BUTTON_LEFT_SHOULDER, DOWN = BUTTON_DOWN, RIGHT = BUTTON_RIGHT, A = BUTTON_A;

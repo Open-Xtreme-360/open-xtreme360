@@ -71,18 +71,38 @@ volatile uint8_t *process_type()
 	return reinterpret_cast<volatile uint8_t *>(thread + 0x73);
 }
 
+// Asks the chip that looks after the console's fans, tray and lights. False if this kernel has no way to.
+bool ask_smc(uint8_t question, uint8_t (&reply)[16])
+{
+	using SendMessage = void (*)(const void *request, void *reply);
+	static const auto send = find_export<SendMessage>("xboxkrnl.exe", ORDINAL_SEND_SMC_MESSAGE);
+	if (!send)
+		return false;
+	alignas(16) const uint8_t request[16] = { question };
+	send(request, reply);
+	return true;
+}
+
+NTSTATUS open_root(const char *root, HANDLE &handle)
+{
+	constexpr uint32_t CASE_INSENSITIVE = 0x40;
+	const ANSI_STRING name = ansi(root);
+	OBJECT_ATTRIBUTES attributes = {};
+	attributes.name = &name;
+	attributes.attributes = CASE_INSENSITIVE;
+	IO_STATUS_BLOCK io_status;
+	return NtCreateFile(&handle, GENERIC_READ | SYNCHRONIZE, &attributes, &io_status, nullptr, FILE_ATTRIBUTE_NORMAL,
+		FILE_SHARE_READ | FILE_SHARE_WRITE, FILE_OPEN, FILE_SYNCHRONOUS_IO_NONALERT);
+}
+
 } // namespace
 
 std::optional<Temperatures> read_temperatures()
 {
-	using SendMessage = void (*)(const void *request, void *reply);
-	constexpr uint8_t REQUEST_TEMPERATURES = 0x07;
-	static const auto send = find_export<SendMessage>("xboxkrnl.exe", ORDINAL_SEND_SMC_MESSAGE);
-	if (!send)
-		return std::nullopt;
-	alignas(16) uint8_t request[16] = { REQUEST_TEMPERATURES };
+	constexpr uint8_t TEMPERATURES = 0x07;
 	alignas(16) uint8_t reply[16] = {};
-	send(request, reply);
+	if (!ask_smc(TEMPERATURES, reply))
+		return std::nullopt;
 	float values[4];
 	for (int i = 0; i < 4; i++) {
 		// Little-endian, in 1/256 of a degree, after the reply's first byte.
@@ -93,18 +113,42 @@ std::optional<Temperatures> read_temperatures()
 	return Temperatures{ values[0], values[1], values[2], values[3] };
 }
 
+Disc read_disc()
+{
+	constexpr uint8_t TRAY = 0x0A, TRAY_OPEN = 0x60, TRAY_OPENING = 0x63, TRAY_CLOSING = 0x64;
+	constexpr auto NO_MEDIA = static_cast<NTSTATUS>(0xC0000013), NOT_READY = static_cast<NTSTATUS>(0xC00000A3);
+	constexpr int LOOKS = 10; // the drive says there's nothing while it still spins a disc up
+	static Disc disc = Disc::Unknown;
+	static uint8_t tray = 0;
+	static int looks = LOOKS;
+	alignas(16) uint8_t reply[16] = {};
+	if (!ask_smc(TRAY, reply))
+		return Disc::Unknown;
+	if (std::exchange(tray, reply[1]) != reply[1]) {
+		xsdk_log_write("disc: tray 0x%02X", tray);
+		looks = LOOKS;
+	}
+	if (tray == TRAY_OPEN || tray == TRAY_OPENING || tray == TRAY_CLOSING)
+		return disc = Disc::Open;
+	if (!looks)
+		return disc;
+	HANDLE handle = 0;
+	const NTSTATUS opened = open_root("\\Device\\Cdrom0\\", handle);
+	if (NT_SUCCESS(opened))
+		(void)NtClose(handle);
+	// One that the console doesn't read is a disc too.
+	const Disc now = opened == NO_MEDIA || opened == NOT_READY ? Disc::None : Disc::Inside;
+	looks = now == Disc::Inside ? 0 : looks - 1;
+	if (now != disc)
+		xsdk_log_write("disc: 0x%08X", static_cast<unsigned>(opened));
+	return disc = now;
+}
+
 std::optional<Space> read_space(const char *root, bool *unreadable)
 {
 	constexpr auto UNRECOGNIZED_VOLUME = static_cast<NTSTATUS>(0xC000014F);
-	constexpr uint32_t CASE_INSENSITIVE = 0x40;
-	const ANSI_STRING name = ansi(root);
-	OBJECT_ATTRIBUTES attributes = {};
-	attributes.name = &name;
-	attributes.attributes = CASE_INSENSITIVE;
-	IO_STATUS_BLOCK io_status;
 	HANDLE handle = 0;
-	const NTSTATUS opened = NtCreateFile(&handle, GENERIC_READ | SYNCHRONIZE, &attributes, &io_status, nullptr, FILE_ATTRIBUTE_NORMAL,
-		FILE_SHARE_READ | FILE_SHARE_WRITE, FILE_OPEN, FILE_SYNCHRONOUS_IO_NONALERT);
+	const NTSTATUS opened = open_root(root, handle);
 	if (unreadable) {
 		*unreadable = opened == UNRECOGNIZED_VOLUME;
 		static std::map<std::string, NTSTATUS> last;
@@ -113,6 +157,7 @@ std::optional<Space> read_space(const char *root, bool *unreadable)
 	}
 	if (!NT_SUCCESS(opened))
 		return std::nullopt;
+	IO_STATUS_BLOCK io_status;
 	FILE_FS_SIZE_INFORMATION size = {};
 	const NTSTATUS status = NtQueryVolumeInformationFile(handle, &io_status, &size, sizeof size, FILE_FS_SIZE_INFORMATION_CLASS);
 	(void)NtClose(handle);
