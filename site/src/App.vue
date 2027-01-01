@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watchEffect } from 'vue'
+import { ref, watchEffect } from 'vue'
 import Credits from './Credits.vue'
 import Install from './Install.vue'
 import Languages from './Languages.vue'
@@ -8,18 +8,18 @@ import Plugins from './Plugins.vue'
 import Tour from './Tour.vue'
 import { useLanguage } from './language'
 import { ACCENTS, GROUNDS } from './looks'
+import { screen } from './screens'
 import { TEXTS } from './texts'
 
-const BASE = import.meta.env.BASE_URL
 const REPO = 'https://github.com/Open-Xtreme-360/open-xtreme360'
 
 // The newest one, whatever its number.
 const RELEASE = `${REPO}/releases/latest`
 
 const { language, t } = useLanguage(TEXTS)
-const accent = ref(0)
+// The launcher's blue, as in the picture.
+const accent = ref(1)
 const ground = ref(0)
-const look = computed(() => `${BASE}looks/${language.value}/look-${accent.value}-${ground.value}.webp`)
 
 watchEffect(() => {
   const { top, bottom, surface } = GROUNDS[ground.value]
@@ -49,7 +49,7 @@ watchEffect(() => {
         <a class="button" :href="RELEASE">{{ t.download }}</a>
         <a class="button quiet" href="#install">{{ t.guide }}</a>
       </p>
-      <img class="screen" :src="look" :alt="t.screenAlt" width="1280" height="720" fetchpriority="high">
+      <img class="screen" :src="screen('home', language)" :alt="t.screenAlt" width="1280" height="720" fetchpriority="high">
       <LookPicker v-model:accent="accent" v-model:ground="ground" :t="t" />
     </section>
 

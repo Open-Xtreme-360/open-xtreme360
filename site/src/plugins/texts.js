@@ -23,8 +23,8 @@ export const PLUGINS = {
       title: 'Emulators for Xtreme360',
       headline: 'Your older games, in the same place',
       intro: 'Six systems in one plug-in. Your games show in the Games tab with all the others, and open in Full HD.',
-      screenAlt: 'A Mega Drive game with the menu of the emulator open at the side',
-      credit: 'Miniplanets, by Sik, on a real console.',
+      screenAlt: 'A Mega Drive game chosen in the Games tab, beside those of other consoles',
+      credit: 'Free games: Miniplanets, by Sik, uCity, Nova the Squirrel, He Run and others.',
       steps: [
         { name: 'Turn it on', text: 'In the Plug-ins tab, install Emulators and turn it on.' },
         { name: 'Copy your games', text: 'Put copies of your own games in Roms, in a folder for each system, such as Roms/SNES.' },
@@ -39,8 +39,8 @@ export const PLUGINS = {
       title: 'Emuladores para o Xtreme360',
       headline: 'Seus jogos antigos, no mesmo lugar',
       intro: 'Seis sistemas em um plug-in. Seus jogos aparecem na aba Jogos com todos os outros, e abrem em Full HD.',
-      screenAlt: 'Um jogo de Mega Drive com o menu do emulador aberto ao lado',
-      credit: 'Miniplanets, de Sik, em um console de verdade.',
+      screenAlt: 'Um jogo de Mega Drive escolhido na aba Jogos, ao lado dos de outros consoles',
+      credit: 'Jogos livres: Miniplanets, de Sik, uCity, Nova the Squirrel, He Run e outros.',
       steps: [
         { name: 'Ligue', text: 'Na aba Plug-ins, instale Emuladores e ligue.' },
         { name: 'Copie seus jogos', text: 'Ponha cópias dos seus próprios jogos em Roms, uma pasta por sistema, como Roms/SNES.' },
@@ -91,7 +91,7 @@ export const PLUGINS = {
       title: 'More controllers for Xtreme360',
       headline: 'Play with the controller you have',
       intro: 'PlayStation, Switch Pro, Xbox One, GameSir and generic USB controllers, on a cable, in the launcher and in games.',
-      screenAlt: 'The launcher asks for button A, lit on a drawing of the controller',
+      screenAlt: 'A GameSir controller, with what each button does',
       steps: [
         { name: 'Turn it on', text: 'With a controller that already works, install Controllers in the Plug-ins tab and turn it on.' },
         { name: 'Plug in the other one', text: 'On a cable. Known models should work at once.' },
@@ -106,7 +106,7 @@ export const PLUGINS = {
       title: 'Mais controles para o Xtreme360',
       headline: 'Jogue com o controle que você tem',
       intro: 'Controles de PlayStation, Switch Pro, Xbox One, GameSir e USB genéricos, no cabo, no launcher e nos jogos.',
-      screenAlt: 'O launcher pede o botão A, aceso em um desenho do controle',
+      screenAlt: 'Um controle GameSir, com o que cada botão faz',
       steps: [
         { name: 'Ligue', text: 'Com um controle que já funcione, instale Controles na aba Plug-ins e ligue.' },
         { name: 'Conecte o outro', text: 'No cabo. Os modelos conhecidos devem funcionar na hora.' },

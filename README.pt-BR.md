@@ -49,14 +49,15 @@ atualização, o `BUT_Y` pode ser `Hdd:\Xtreme360\previous.xex`, a versão anter
 
 ## Telas
 
+Fotos de um console de verdade, com jogos livres. O que é de terceiros, ou privado, está borrado.
+
 ### Jogos
 
 | | | |
 |---|---|---|
 | ![Capas](docs/screens/pt-BR/games.png)<br>**Capas**: em três tamanhos | ![Lista](docs/screens/pt-BR/list.png)<br>**Lista** | ![Mosaico](docs/screens/pt-BR/mosaic.png)<br>**Mosaico** |
 | ![Vitrine](docs/screens/pt-BR/showcase.png)<br>**Vitrine** | ![Por plataforma](docs/screens/pt-BR/games-platforms.png)<br>**Por plataforma** | ![Detalhes](docs/screens/pt-BR/details.png)<br>**Detalhes**: Y em qualquer jogo |
-| ![Seu servidor](docs/screens/pt-BR/games-servers.png)<br>**Seu servidor**: escurecidos até chegarem | ![Jogar ou baixar](docs/screens/pt-BR/games-offer-there.png)<br>**Jogar ou baixar** | ![Downloads](docs/screens/pt-BR/transfers.png)<br>**Downloads**: RS, e continuam se a rede cair |
-| ![Busca](docs/screens/pt-BR/games-search.png)<br>**Busca**: LS | ![Tudo](docs/screens/pt-BR/search-typed.png)<br>**Tudo**: jogos, apps, ajustes | ![Opções](docs/screens/pt-BR/panel.png)<br>**Opções**: START, em toda aba |
+| ![Jogar ou baixar](docs/screens/pt-BR/games-offer-there.png)<br>**Jogar ou baixar** | ![Busca](docs/screens/pt-BR/games-search.png)<br>**Busca**: LS | ![Tudo](docs/screens/pt-BR/search-typed.png)<br>**Tudo**: jogos, apps, ajustes |
 
 ### Arquivos e plugins
 
@@ -70,17 +71,8 @@ atualização, o `BUT_Y` pode ser `Hdd:\Xtreme360\previous.xex`, a versão anter
 | | | |
 |---|---|---|
 | ![Aparência](docs/screens/pt-BR/look.png)<br>**Aparência** | ![Sua cor](docs/screens/pt-BR/picker.png)<br>**Sua cor** | ![Teste do controle](docs/screens/pt-BR/pad-test.png)<br>**Teste do controle** |
-| ![Mapeador de botões](docs/screens/pt-BR/pad-map.png)<br>**Mapeador de botões** | ![Geral](docs/screens/pt-BR/general.png)<br>**Geral** | ![Endereços das capas](docs/screens/pt-BR/covers-list.png)<br>**Endereços das capas**: em verde quando funcionam |
-| ![Rede e FTP](docs/screens/pt-BR/network.png)<br>**Rede e FTP** | ![Sistema](docs/screens/pt-BR/system.png)<br>**Sistema** | ![Idioma](docs/screens/pt-BR/languages.png)<br>**Idioma** |
-
-### No console
-
-Fotos do console abaixo, com as cores escolhidas pelo dono.
-
-| | | |
-|---|---|---|
-| ![Início](docs/screens/console/home.png)<br>**Início** | ![Plugins](docs/screens/console/plugins.png)<br>**Plugins** | ![Controles](docs/screens/console/controllers.png)<br>**Controles** |
-| ![Aparência](docs/screens/console/look.png)<br>**Aparência** | ![Sistema](docs/screens/console/system.png)<br>**Sistema** | ![Idioma](docs/screens/console/language.png)<br>**Idioma** |
+| ![Geral](docs/screens/pt-BR/general.png)<br>**Geral** | ![Endereços das capas](docs/screens/pt-BR/covers-list.png)<br>**Endereços das capas**: em verde quando funcionam | ![Rede e FTP](docs/screens/pt-BR/network.png)<br>**Rede e FTP** |
+| ![Sistema](docs/screens/pt-BR/system.png)<br>**Sistema** | ![Idioma](docs/screens/pt-BR/languages.png)<br>**Idioma** | ![Opções](docs/screens/pt-BR/panel.png)<br>**Opções**: START, em toda aba |
 
 ## Todos os ajustes
 

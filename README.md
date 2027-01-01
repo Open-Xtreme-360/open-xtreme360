@@ -50,14 +50,15 @@ update, `BUT_Y` may be `Hdd:\Xtreme360\previous.xex`, the version before. More i
 
 ## Screens
 
+Pictures of a real console, with free games. What belongs to others, or is private, is blurred.
+
 ### Games
 
 | | | |
 |---|---|---|
 | ![Covers](docs/screens/games.png)<br>**Covers**: in three sizes | ![List](docs/screens/list.png)<br>**List** | ![Mosaic](docs/screens/mosaic.png)<br>**Mosaic** |
 | ![Showcase](docs/screens/showcase.png)<br>**Showcase** | ![By platform](docs/screens/games-platforms.png)<br>**By platform** | ![Details](docs/screens/details.png)<br>**Details**: Y on any game |
-| ![Your server](docs/screens/games-servers.png)<br>**Your server**: dimmed until they are here | ![Play or download](docs/screens/games-offer-there.png)<br>**Play or download** | ![Downloads](docs/screens/transfers.png)<br>**Downloads**: RS, and they go on if the network drops |
-| ![Search](docs/screens/games-search.png)<br>**Search**: LS | ![Everything](docs/screens/search-typed.png)<br>**Everything**: games, apps, settings | ![Options](docs/screens/panel.png)<br>**Options**: START, on every tab |
+| ![Play or download](docs/screens/games-offer-there.png)<br>**Play or download** | ![Search](docs/screens/games-search.png)<br>**Search**: LS | ![Everything](docs/screens/search-typed.png)<br>**Everything**: games, apps, settings |
 
 ### Files and plugins
 
@@ -71,17 +72,8 @@ update, `BUT_Y` may be `Hdd:\Xtreme360\previous.xex`, the version before. More i
 | | | |
 |---|---|---|
 | ![Look](docs/screens/look.png)<br>**Look** | ![Your color](docs/screens/picker.png)<br>**Your color** | ![Controller test](docs/screens/pad-test.png)<br>**Controller test** |
-| ![Button mapper](docs/screens/pad-map.png)<br>**Button mapper** | ![General](docs/screens/general.png)<br>**General** | ![Covers addresses](docs/screens/covers-list.png)<br>**Covers addresses**: in green when they work |
-| ![Network and FTP](docs/screens/network.png)<br>**Network and FTP** | ![System](docs/screens/system.png)<br>**System** | ![Language](docs/screens/languages.png)<br>**Language** |
-
-### On the console
-
-Taken on the console below, with colors of its owner's choice.
-
-| | | |
-|---|---|---|
-| ![Home](docs/screens/console/home.png)<br>**Home** | ![Plugins](docs/screens/console/plugins.png)<br>**Plugins** | ![Controllers](docs/screens/console/controllers.png)<br>**Controllers** |
-| ![Look](docs/screens/console/look.png)<br>**Look** | ![System](docs/screens/console/system.png)<br>**System** | ![Language](docs/screens/console/language.png)<br>**Language** |
+| ![General](docs/screens/general.png)<br>**General** | ![Covers addresses](docs/screens/covers-list.png)<br>**Covers addresses**: in green when they work | ![Network and FTP](docs/screens/network.png)<br>**Network and FTP** |
+| ![System](docs/screens/system.png)<br>**System** | ![Language](docs/screens/languages.png)<br>**Language** | ![Options](docs/screens/panel.png)<br>**Options**: START, on every tab |
 
 ## Every setting
 

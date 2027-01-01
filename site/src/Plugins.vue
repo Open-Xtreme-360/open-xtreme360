@@ -15,7 +15,7 @@ const cards = computed(() => {
     return { id, name, intro, short, steps, facts, limits, alt: screenAlt, picture: `${BASE}plugins/${props.language}/${id}.webp`, repo: GITHUB + plugin.repo }
   })
   const { steps, tree, note } = SERVER[props.language]
-  return [...plugins, { id: 'server', ...props.t.serverCard, steps, facts: tree, limits: note, picture: screen('games-servers', props.language), repo: `${GITHUB}server` }]
+  return [...plugins, { id: 'server', ...props.t.serverCard, steps, facts: tree, limits: note, picture: screen('games-offer-there', props.language), repo: `${GITHUB}server` }]
 })
 
 const open = ref(null)
