@@ -7,7 +7,7 @@ launcher que você usa hoje até ter certeza.
 
 ## 1. Copie
 
-1. Baixe o `.zip` mais novo na [página de versões](https://github.com/msntsroot/xtreme360/releases) e extraia.
+1. Baixe o `.zip` mais novo na [página de versões](https://github.com/Open-Xtreme-360/open-xtreme360/releases) e extraia.
 2. Copie a pasta `Xtreme360` para o pendrive e ligue-o no console.
 3. No gerenciador de arquivos do seu launcher atual (no Aurora: BACK > **File Manager**), copie essa pasta de `Usb0:` para a
    raiz de `Hdd1:`.
@@ -48,4 +48,4 @@ Segurar **Y** ao ligar abre o launcher antigo; segurar **RB**, o menu original d
 | Um jogo não aparece | Ele precisa estar em uma pasta própria dentro de `Games` |
 | Imagem pequena ou borrada | Escolha 1080p ou 720p nas configurações do Xbox, e não 1080i |
 
-Outro problema: [abra uma issue](https://github.com/msntsroot/xtreme360/issues) com o modelo do console.
+Outro problema: [abra uma issue](https://github.com/Open-Xtreme-360/open-xtreme360/issues) com o modelo do console.

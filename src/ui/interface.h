@@ -126,9 +126,8 @@ public:
 	bool update_ready() const { return update_.state == UpdateStatus::Available; }
 	const Settings &settings() const { return settings_; }
 	const std::string &language() const { return languages_[language_line_].code; }
-	// After they stopped the console.
-	void turn_off_other_pads() { settings_.other_pads = false; }
-	void turn_off_plugin(const std::string &id) { settings_.plugins_off.push_back(id); }
+	// After it stopped the console, or was removed.
+	void turn_off_plugin(const std::string &id) { std::erase(settings_.plugins_on, id); }
 	const Theme &theme() const { return theme_; }
 	void draw(const Status &status, float width, float seconds);
 
@@ -162,6 +161,9 @@ private:
 	};
 	struct Sheet {
 		std::string title;
+		// What's told above the items, which then go at the bottom.
+		std::string facts, note;
+		std::vector<std::string> steps;
 		std::vector<SheetItem> items;
 		size_t selected = 0;
 		bool shows_status = false;
@@ -254,6 +256,7 @@ private:
 	void button(Canvas &canvas, const Box &box, const std::string &text, bool on) const;
 	std::optional<ImTextureRef> own_art(const Game &game, Art art) const { return art_ ? art_(game, art) : std::nullopt; }
 	void cover(Canvas &canvas, const Box &box, const Game &game, float corner, ImDrawFlags corners, bool name, float strip = 0) const;
+	void enter_screen(Canvas &canvas, int mark, float seconds);
 	void draw_bar(Canvas &canvas, const Status &status) const;
 	void draw_hints(Canvas &canvas, const Status &status) const;
 	void draw_home(Canvas &canvas, const Status &status, float seconds);
@@ -307,8 +310,8 @@ private:
 	void draw_progress(Canvas &canvas, const Box &box) const;
 
 	// plugins.cpp
-	bool is_off(const Plugin &plugin) const;
-	void open_plugin_sheet(const PluginRow &row);
+	bool is_on(const Plugin &plugin) const;
+	void open_plugin_sheet(const PluginRow &row, bool details);
 	void update_plugins(uint16_t pressed, Request &request);
 	void draw_plugins(Canvas &canvas, float seconds);
 
@@ -353,6 +356,11 @@ private:
 	Section section_ = Controllers;
 	bool inside_ = false; // the focus is in the section rather than on the list of them
 	size_t look_line_ = 0, look_at_ = 0;
+	// The screen last drawn, and for how long the one that took its place has been coming in.
+	Tab drawn_tab_ = Home;
+	std::string drawn_details_;
+	float entering_ = 1; // in seconds
+	float entering_side_ = 1;
 	size_t language_line_ = 0, network_line_ = 0;
 	std::optional<Picker> picker_;
 

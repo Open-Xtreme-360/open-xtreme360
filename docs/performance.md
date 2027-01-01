@@ -24,7 +24,7 @@ Xtreme360 has to feel instant on a console from 2005. A change that breaks a lim
 
 ## Measuring
 
-Install a test build (`DEV=ON tools/build.sh`), and run the [test kit](https://github.com/msntsroot/xtreme360-testkit) on the
+Install a test build (`DEV=ON tools/build.sh`), and run the [test kit](https://github.com/Open-Xtreme-360/open-xtreme360-testkit) on the
 PC. It goes through the tabs, plays six free games and compares everything with this table:
 
 ```bash

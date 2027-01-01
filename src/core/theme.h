@@ -15,6 +15,8 @@ struct Theme {
 	uint32_t surface = 0x222827;
 	int corner_radius = 16; // pixels at 720p, 0 to 32
 	int shadow = 40;        // strength, 0 to 100
+	int transition = 2;       // how one screen gives way to another: 0 at once, 1 fading, 2 sliding, 3 growing
+	int transition_speed = 1; // 0 fast, 1 normal, 2 slow
 
 	bool operator==(const Theme &) const = default;
 };

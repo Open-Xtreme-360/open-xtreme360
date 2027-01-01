@@ -5,7 +5,7 @@ import { useLanguage } from '../language'
 import { check } from './check'
 import { TEXTS } from './texts'
 
-const REPO = 'https://github.com/msntsroot/xtreme360-server'
+const REPO = 'https://github.com/Open-Xtreme-360/open-xtreme360-server'
 const HOME = import.meta.env.BASE_URL
 const SHOWN = 8
 const INDEX = `{
@@ -117,7 +117,7 @@ async function choose(event) {
   </main>
 
   <footer>
-    <p>{{ t.license }} <a :href="REPO">github.com/msntsroot/xtreme360-server</a></p>
+    <p>{{ t.license }} <a :href="REPO">github.com/Open-Xtreme-360/open-xtreme360-server</a></p>
     <p>{{ t.disclaimer }}</p>
   </footer>
 </template>

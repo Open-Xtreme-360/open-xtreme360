@@ -213,8 +213,7 @@ std::vector<Interface::Option> Interface::options(Tab tab)
 			choice("option_sort", { "option_size", "sort_name" }, s.files_by_name),
 			choice("option_system_partitions", { "state_hidden", "state_visible" }, s.system_partitions) };
 	case Setup:
-		return { choice("option_other_pads", { "state_no", "state_yes" }, s.other_pads),
-			choice("option_update_check", { "state_no", "state_yes" }, s.check_updates) };
+		return { choice("option_update_check", { "state_no", "state_yes" }, s.check_updates) };
 	default: return {};
 	}
 }
@@ -626,6 +625,7 @@ void Interface::draw(const Status &status, float width, float seconds)
 	art_ = status.art;
 	canvas.gradient({ 0, 0, 1280, 720 }, theme_.background_top, theme_.background_bottom);
 	const Game *const details = find(details_);
+	const int mark = canvas.mark();
 	if (details) {
 		draw_details(canvas, *details, status);
 	} else {
@@ -639,6 +639,7 @@ void Interface::draw(const Status &status, float width, float seconds)
 		default: draw_grid(canvas, grid(), status, seconds); break;
 		}
 	}
+	enter_screen(canvas, mark, seconds);
 	draw_bar(canvas, status);
 	// The menu would cover the hints.
 	const bool menu = sheet_.open && sheet_.shows_status && !dialog_;
@@ -657,9 +658,31 @@ void Interface::draw(const Status &status, float width, float seconds)
 	draw_message(canvas, seconds);
 }
 
+// The new screen comes in over the background, and the bar and the hints stay.
+void Interface::enter_screen(Canvas &canvas, int mark, float seconds)
+{
+	constexpr float LASTS[] = { 0.12f, 0.2f, 0.34f }, SLIDE = 70, START_SIZE = 0.95f;
+	enum { AT_ONCE, FADE, GROW = 3 };
+	if (tab_ != drawn_tab_ || details_ != drawn_details_) {
+		// Round the end, the search is beside the start.
+		const bool next = tab_ != drawn_tab_ ? (tab_ - drawn_tab_ + TAB_COUNT) % TAB_COUNT <= TAB_COUNT / 2 : !details_.empty();
+		entering_side_ = next ? 1.0f : -1.0f;
+		entering_ = 0;
+		drawn_tab_ = tab_;
+		drawn_details_ = details_;
+	}
+	const float lasts = LASTS[theme_.transition_speed];
+	if (theme_.transition == AT_ONCE || entering_ >= lasts)
+		return;
+	entering_ += std::min(seconds, 1.0f / 30);
+	const float left = 1 - std::min(entering_ / lasts, 1.0f), still = left * left * left;
+	canvas.enter(mark, 1 - still, theme_.transition == FADE || theme_.transition == GROW ? 0 : SLIDE * still * entering_side_,
+		theme_.transition == GROW ? 1 - (1 - START_SIZE) * still : 1);
+}
+
 void Interface::draw_bar(Canvas &canvas, const Status &status) const
 {
-	constexpr float MIDDLE = 60;
+	constexpr float MIDDLE = 60, SIZE = 21, SIZE_HERE = 28, GAP_MAX = 42;
 	const auto key = [&](float x, const char *name) {
 		const float width = Canvas::text_width(Font::TextSemiBold, 16, name) + 20;
 		canvas.outline({ x, MIDDLE - 14, width, 28 }, KEY_EDGE, 8, 2);
@@ -668,19 +691,24 @@ void Interface::draw_bar(Canvas &canvas, const Status &status) const
 	};
 	float x = LEFT;
 	x += key(x, "LB") + 30;
+	// The names share the room there is up to the clock, whatever the language.
+	const float end = RIGHT - (status.has_avatar ? 80 : 0) - Canvas::text_width(Font::DisplayBold, 24, status.clock) - 40;
+	float names = 0;
+	for (int i = 0; i < Search; i++)
+		names += Canvas::text_width(i == tab_ ? Font::DisplayExtraBold : Font::Text, i == tab_ ? SIZE_HERE : SIZE, texts_.get(TAB_NAMES[i]));
+	const float search = tab_ == Search ? 32 : 24, key_width = Canvas::text_width(Font::TextSemiBold, 16, "RB") + 20;
+	const float gap = std::min((end - x - names - search - key_width) / (Search + 1), GAP_MAX);
 	for (int i = 0; i < Search; i++) {
 		const bool here = i == tab_;
-		x += canvas.text(here ? Font::DisplayExtraBold : Font::Text, here ? 34 : 24, x, MIDDLE, here ? INK : TAB_DIM,
-				 texts_.get(TAB_NAMES[i]))
-			+ 30;
+		x += canvas.text(here ? Font::DisplayExtraBold : Font::Text, here ? SIZE_HERE : SIZE, x, MIDDLE, here ? INK : TAB_DIM, texts_.get(TAB_NAMES[i])) + gap;
 	}
 	const bool here = tab_ == Search;
-	const float size = here ? 36 : 26, reach = size * 0.29f, middle = x + size * 0.44f;
+	const float size = search, reach = size * 0.29f, middle = x + size * 0.44f;
 	const uint32_t color = here ? INK : TAB_DIM;
 	canvas.ring(middle, MIDDLE - size * 0.06f, reach, color, here ? 4.2f : 2.4f);
 	canvas.line({ { middle + reach * 0.75f, MIDDLE - size * 0.06f + reach * 0.75f }, { middle + size * 0.42f, MIDDLE + size * 0.36f } }, color,
 		here ? 4.2f : 2.4f);
-	key(x + size + 30, "RB");
+	key(x + size + gap, "RB");
 
 	float right = RIGHT;
 	if (status.has_avatar) {
@@ -689,11 +717,20 @@ void Interface::draw_bar(Canvas &canvas, const Status &status) const
 		right -= 80;
 	}
 	canvas.text(Font::DisplayBold, 24, right, MIDDLE, INK, status.clock, Align::Right);
+
+	// The console's memory, in the lower right corner.
+	if (!status.memory_total)
+		return;
+	constexpr float BOTTOM = 697, NEARLY_FULL = 0.9f;
+	const float share = static_cast<float>(status.memory_used) / static_cast<float>(status.memory_total);
+	const float words = canvas.text(Font::Text, 15, RIGHT, BOTTOM, TAB_DIM,
+		texts_.get("memory_used", { std::to_string(status.memory_used >> 20), std::to_string(status.memory_total >> 20) }), Align::Right);
+	meter(canvas, { RIGHT - words - 74, BOTTOM - 3, 64, 6 }, share, share > NEARLY_FULL ? WARM : TAB_DIM);
 }
 
 void Interface::draw_hints(Canvas &canvas, const Status &status) const
 {
-	constexpr float MIDDLE = 672;
+	constexpr float MIDDLE = 660;
 	constexpr uint32_t GREEN = 0x5FD17C, RED = 0xF0776A, BLUE = 0x6DB3FF, YELLOW = 0xF2CF4A, GRAY = 0xC3CBC7;
 	float x = LEFT;
 	const auto hint = [&](const char *button, uint32_t color, const char *text) {
@@ -781,6 +818,8 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 	case Plugins:
 		if (!plugins_.empty())
 			hint("A", GREEN, plugins_[plugin_].installed ? "action_choose" : "plugin_install");
+		if (!plugins_.empty())
+			hint("Y", YELLOW, "action_details");
 		hint("X", BLUE, "plugins_look");
 		break;
 	case Setup:
@@ -962,6 +1001,18 @@ void Interface::draw_sheet(Canvas &canvas, const Status &status, float seconds)
 		y = 140;
 	} else {
 		canvas.text(Font::DisplayExtraBold, 30, x, 54, INK, sheet_.title, Align::Left, width);
+	}
+	if (!sheet_.note.empty()) {
+		y = 92 + 22 * static_cast<float>(canvas.paragraph(Font::Text, 16, x, 92, DIM, sheet_.facts, width, 3));
+		y += 16 + 26 * static_cast<float>(canvas.paragraph(Font::Text, 19, x, y + 16, INK, sheet_.note, width, 5));
+		if (!sheet_.steps.empty())
+			canvas.text(Font::DisplayBold, 22, x, y + 34, INK, texts_.get("plugin_how_to_use"));
+		y += 64;
+		for (size_t i = 0; i < sheet_.steps.size(); i++) {
+			canvas.text(Font::TextSemiBold, 18, x, y, theme_.accent, std::to_string(i + 1));
+			y += 10 + 24.3f * static_cast<float>(canvas.paragraph(Font::Text, 18, x + 24, y, DIM, sheet_.steps[i], width - 24, 4));
+		}
+		y = 720 - 32 - 68 * static_cast<float>(sheet_.items.size());
 	}
 	// A long list moves so that what's selected stays in sight.
 	constexpr size_t ROWS = 8;

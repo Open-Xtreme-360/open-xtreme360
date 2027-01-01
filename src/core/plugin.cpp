@@ -12,7 +12,7 @@ namespace {
 
 using Json = std::unique_ptr<cJSON, decltype(&cJSON_Delete)>;
 
-constexpr size_t FILES_MAX = 32, SYSTEMS_MAX = 32, ID_MAX = 32;
+constexpr size_t FILES_MAX = 32, STEPS_MAX = 6, SYSTEMS_MAX = 32, ID_MAX = 32;
 constexpr size_t NAME_MAX_FATX = 42;
 constexpr uint64_t FILE_BYTES_MAX = 32 * 1024 * 1024, BYTES_MAX = 128 * 1024 * 1024;
 
@@ -60,6 +60,14 @@ std::optional<Plugin> read_plugin(const cJSON *json)
 	plugin.launcher = text_of(json, "launcher");
 	plugin.names = texts_of(json, "name");
 	plugin.notes = texts_of(json, "note");
+	const cJSON *language;
+	cJSON_ArrayForEach(language, cJSON_GetObjectItemCaseSensitive(json, "help")) {
+		const cJSON *step;
+		cJSON_ArrayForEach(step, language) {
+			if (cJSON_IsString(step) && *step->valuestring && plugin.steps[language->string].size() < STEPS_MAX)
+				plugin.steps[language->string].push_back(step->valuestring);
+		}
+	}
 	plugin.program = text_of(json, "program");
 	plugin.resident = text_of(json, "resident");
 	plugin.url = text_of(json, "url");
@@ -122,6 +130,15 @@ const PluginFile *Plugin::file(const std::string &name) const
 
 const std::string &Plugin::name(const std::string &language) const { return in_language(names, language); }
 const std::string &Plugin::note(const std::string &language) const { return in_language(notes, language); }
+
+const std::vector<std::string> &Plugin::how_to_use(const std::string &language) const
+{
+	static const std::vector<std::string> NONE;
+	auto found = steps.find(language);
+	if (found == steps.end())
+		found = steps.find("en");
+	return found == steps.end() ? NONE : found->second;
+}
 
 std::optional<Plugin> parse_plugin(std::string_view text)
 {

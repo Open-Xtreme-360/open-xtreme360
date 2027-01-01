@@ -22,7 +22,3 @@ Facts, without code, came from:
   with `XamContentOpenFile`, and the SMC's temperature request.
 - [Xenia](https://github.com/xenia-project/xenia) (BSD-3-Clause): export ordinals.
 - [xsdk](https://github.com/xenosworks/xsdk)'s `tests/exfat_load.c` (MIT): loading a resident plugin from a title.
-- [UsbdSecPatch](https://github.com/InvoxiPlayGames/UsbdSecPatch) (MIT, Copyright (c) 2022 InvoxiPlayGames): the two places
-  in kernel 17559 that let a controller without authentication work.
-- [Xbox360-Series-Controllers-Native](https://github.com/Jacckii/Xbox360-Series-Controllers-Native) (GPL-3.0): how the
-  kernel's USB driver keeps its list of drivers, and how to have it offer a device again.

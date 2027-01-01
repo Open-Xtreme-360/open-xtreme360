@@ -15,18 +15,5 @@ extern XtremepadLink xtremepad_link;
 void *find_export(const char *module, uint32_t ordinal);
 void sleep_ms(uint32_t milliseconds);
 
-// Writes one instruction and makes every processor see it.
-void write_code(uint32_t *at, uint32_t instruction);
-
-// unlock.c. Turning it on fails, changing nothing, unless the code there is the one it expects.
-bool unlock_on(void);
-void unlock_off(void);
-
-// usb.c. Opening fails, changing nothing, on code it doesn't know. The plugin must stay loaded if closing fails.
-bool usb_open(void);
-bool usb_close(void);
-void usb_tick(void); // once a second
-void usb_offer_again(void); // soon, what no driver took
-
 // playtime.c, once a second.
 void playtime_tick(void);

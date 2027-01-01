@@ -1,12 +1,12 @@
 # Xtreme360
 
-[English](README.md) · [Site](https://msntsroot.github.io/xtreme360/)
+[English](README.md) · [Site](https://open-xtreme-360.github.io/open-xtreme360/)
 
 Launcher livre e de código aberto para Xbox 360 com RGH ou JTAG.
 
 ![Tela de início do Xtreme360](docs/screens/pt-BR/home.png)
 
-**Em beta**, testado em um só console. **[Baixe](https://github.com/msntsroot/xtreme360/releases)** e siga o
+**Em beta**, testado em um só console. **[Baixe](https://github.com/Open-Xtreme-360/open-xtreme360/releases)** e siga o
 **[guia de instalação](docs/instalar.md)**: leva poucos minutos.
 
 ## O que ele faz
@@ -14,7 +14,7 @@ Launcher livre e de código aberto para Xbox 360 com RGH ou JTAG.
 - Abre jogos em pasta, GOD e XBLA, e homebrews, com capas que ele mesmo baixa
 - Copia, move e apaga arquivos entre HD e pendrive, e por FTP
 - Atualiza a si mesmo e instala plug-ins, como emuladores (a partir da 0.0.3)
-- Instala jogos de [um servidor seu](https://msntsroot.github.io/xtreme360/server/), mesmo se a rede cair (a partir da
+- Instala jogos de [um servidor seu](https://open-xtreme-360.github.io/open-xtreme360/server/), mesmo se a rede cair (a partir da
   0.0.3)
 - Fica com as suas cores, em Full HD de verdade a 60 quadros por segundo
 
@@ -25,15 +25,15 @@ Launcher livre e de código aberto para Xbox 360 com RGH ou JTAG.
 
 ## Participar
 
-- **Avisar de um erro:** [abra uma issue](https://github.com/msntsroot/xtreme360/issues).
+- **Avisar de um erro:** [abra uma issue](https://github.com/Open-Xtreme-360/open-xtreme360/issues).
 - **Traduzir:** copie `lang/en.json` para o código do seu idioma, como `lang/es.json`, traduza os textos e abra um pull
   request.
 - **Criar um plug-in:** [docs/criar-plugins.md](docs/criar-plugins.md).
 - **Compilar:** no Linux, com Git e Podman. A primeira vez demora, porque compila o compilador, e usa cerca de 7 GB.
 
   ```bash
-  git clone --recurse-submodules https://github.com/msntsroot/xtreme360.git
-  cd xtreme360
+  git clone --recurse-submodules https://github.com/Open-Xtreme-360/open-xtreme360.git
+  cd open-xtreme360
   tools/test.sh     # testes, no PC
   tools/build.sh    # os .xex do console, em build-xbox/
   ```

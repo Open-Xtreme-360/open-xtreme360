@@ -216,6 +216,8 @@ int main(int argc, char **argv)
 		made.notes = { { "en", note_en }, { "pt-BR", note_pt } };
 		made.files = { { "default.xex", "", bytes } };
 		made.program = "default.xex";
+		made.steps = { { "en", { "Turn it on and choose Open.", "Write an address or a search.", "Secure sites need the console's date to be right." } },
+			{ "pt-BR", { "Ligue e escolha Abrir.", "Escreva um endereço ou uma pesquisa.", "Sites seguros precisam da data certa no console." } } };
 		return made;
 	};
 	const std::vector<Plugin> catalog = {
@@ -312,7 +314,7 @@ int main(int argc, char **argv)
 	shot("rename", 14, 3, { RB, RB, RB, DOWN, DOWN, A, DOWN, BUTTON_Y, DOWN, DOWN, A, A }, 1280, {}, { .files_by_folder = true });
 	shot("controllers", 14, 3, { LB, LB }, 1280);
 	shot("pad-test", 14, 3, { LB, LB, A, RB, DOWN, BUTTON_LEFT }, 1280);
-	shot("look", 14, 3, { LB, LB, DOWN, A, DOWN }, 1280);
+	shot("look", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN }, 1280);
 	shot("picker", 14, 3, { LB, LB, DOWN, A, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, A, RB, RB, RB, RB, RB, RB, RB, RB }, 1280);
 	shot("picker-ground", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT, RIGHT, RIGHT, RIGHT, A }, 1280);
 	shot("language", 14, 3, { LB, LB, DOWN, DOWN, A, BUTTON_UP, A }, 1280);
@@ -337,6 +339,7 @@ int main(int argc, char **argv)
 	installed[1].version = "0.1.0";
 	shot("plugins", 14, 3, { LB, LB, LB, DOWN }, 1280);
 	shot("plugin-install", 14, 3, { LB, LB, LB, DOWN, DOWN, A }, 1280);
+	shot("plugin-details", 14, 3, { LB, LB, LB, DOWN, BUTTON_Y }, 1280);
 	shot("plugin-actions", 14, 3, { LB, LB, LB, DOWN, A }, 1280);
 	plugin_status = { PluginStatus::Installing, "browser", 42 };
 	shot("plugin-coming", 14, 3, { LB, LB, LB, DOWN, DOWN }, 1280);

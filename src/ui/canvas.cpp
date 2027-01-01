@@ -298,9 +298,10 @@ float Canvas::text(Font font, float size, float x, float y, uint32_t color, std:
 	return width;
 }
 
-void Canvas::paragraph(Font font, float size, float x, float y, uint32_t color, std::string_view text, float width, int lines)
+int Canvas::paragraph(Font font, float size, float x, float y, uint32_t color, std::string_view text, float width, int lines)
 {
-	for (int line = 0; line < lines && !text.empty(); line++, y += size * 1.35f) {
+	int line = 0;
+	for (; line < lines && !text.empty(); line++, y += size * 1.35f) {
 		size_t end = text.size();
 		if (line + 1 < lines && text_width(font, size, text) > width) {
 			for (size_t space = text.find(' '), last = space;; last = space, space = text.find(' ', space + 1)) {
@@ -310,9 +311,24 @@ void Canvas::paragraph(Font font, float size, float x, float y, uint32_t color, 
 				}
 			}
 		}
-		end = std::min(end, text.size());
+		end = std::min({ end, text.size(), text.find('\n') });
 		this->text(font, size, x, y, color, text.substr(0, end), Align::Left, width);
 		text = text.substr(std::min(text.size(), end + 1));
+	}
+	return line;
+}
+
+int Canvas::mark() const { return list_->VtxBuffer.Size; }
+
+void Canvas::enter(int mark, float alpha, float across, float size)
+{
+	const ImVec2 middle = at(640, 360);
+	const float aside = across * scale_;
+	const auto share = static_cast<uint32_t>(std::clamp(alpha, 0.0f, 1.0f) * 256);
+	for (ImDrawVert *vertex = list_->VtxBuffer.Data + mark, *const end = list_->VtxBuffer.Data + list_->VtxBuffer.Size; vertex != end; vertex++) {
+		vertex->pos.x = middle.x + (vertex->pos.x - middle.x) * size + aside;
+		vertex->pos.y = middle.y + (vertex->pos.y - middle.y) * size;
+		vertex->col = (vertex->col & ~IM_COL32_A_MASK) | ((vertex->col >> IM_COL32_A_SHIFT & 0xFF) * share >> 8) << IM_COL32_A_SHIFT;
 	}
 }
 

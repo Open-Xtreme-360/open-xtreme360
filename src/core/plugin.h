@@ -23,6 +23,7 @@ struct Plugin {
 	std::string id, version, author, license;
 	std::string launcher; // the launcher's version it needs, at least
 	std::map<std::string, std::string> names, notes; // by language, always in "en"
+	std::map<std::string, std::vector<std::string>> steps; // how to use it, by language; may be empty
 	std::string program;  // what opens it; empty if there's nothing to open
 	std::string resident; // what stays loaded; empty if nothing does
 	std::vector<RomSystem> systems;
@@ -35,6 +36,7 @@ struct Plugin {
 	// In this language, or in English.
 	const std::string &name(const std::string &language) const;
 	const std::string &note(const std::string &language) const;
+	const std::vector<std::string> &how_to_use(const std::string &language) const;
 };
 
 // Nothing if anything in it doesn't make sense, such as a file's name that would leave the plug-in's folder.

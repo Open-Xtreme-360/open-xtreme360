@@ -1,12 +1,12 @@
 # Xtreme360
 
-[Português](README.pt-BR.md) · [Website](https://msntsroot.github.io/xtreme360/)
+[Português](README.pt-BR.md) · [Website](https://open-xtreme-360.github.io/open-xtreme360/)
 
 A free, open source launcher for Xbox 360 consoles with RGH or JTAG.
 
 ![Xtreme360's home screen](docs/screens/home.png)
 
-**In beta**, tested on a single console. **[Download](https://github.com/msntsroot/xtreme360/releases)** and follow the
+**In beta**, tested on a single console. **[Download](https://github.com/Open-Xtreme-360/open-xtreme360/releases)** and follow the
 **[installation guide](docs/install.md)**: it takes a few minutes.
 
 ## What it does
@@ -14,7 +14,7 @@ A free, open source launcher for Xbox 360 consoles with RGH or JTAG.
 - Opens extracted, GOD and XBLA games, and homebrew, with covers downloaded by itself
 - Copies, moves and deletes files between the hard drive and USB, and by FTP
 - Updates itself, and installs plug-ins such as emulators (from 0.0.3 on)
-- Installs games from [a server of your own](https://msntsroot.github.io/xtreme360/server/), even if the network drops (from
+- Installs games from [a server of your own](https://open-xtreme-360.github.io/open-xtreme360/server/), even if the network drops (from
   0.0.3 on)
 - Takes your colors, in real Full HD at 60 frames per second
 
@@ -25,15 +25,15 @@ A free, open source launcher for Xbox 360 consoles with RGH or JTAG.
 
 ## Taking part
 
-- **Report a bug:** [open an issue](https://github.com/msntsroot/xtreme360/issues).
+- **Report a bug:** [open an issue](https://github.com/Open-Xtreme-360/open-xtreme360/issues).
 - **Translate:** copy `lang/en.json` to your language's code, such as `lang/es.json`, translate the texts and open a pull
   request.
 - **Make a plug-in:** [docs/plugins.md](docs/plugins.md).
 - **Build:** on Linux with Git and Podman. The first time takes a while, as it builds the compiler, and about 7 GB.
 
   ```bash
-  git clone --recurse-submodules https://github.com/msntsroot/xtreme360.git
-  cd xtreme360
+  git clone --recurse-submodules https://github.com/Open-Xtreme-360/open-xtreme360.git
+  cd open-xtreme360
   tools/test.sh     # tests, on the PC
   tools/build.sh    # the console's .xex files, in build-xbox/
   ```

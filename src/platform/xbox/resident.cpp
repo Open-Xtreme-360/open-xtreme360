@@ -72,10 +72,8 @@ ResidentLink *find_plugin(const char *module)
 XtremepadLink *load_resident()
 {
 	XtremepadLink *link = find_link();
-	if (link && link->version == XTREMEPAD_VERSION && link->state == XTREMEPAD_READY && !link->quit) {
-		link->hold = 0;
+	if (link && link->version == XTREMEPAD_VERSION && link->state == XTREMEPAD_READY && !link->quit)
 		return link;
-	}
 	if (is_loaded()) {
 		xsdk_log_write("resident: replacing version %u", link ? static_cast<unsigned>(link->version) : 0u);
 		if (link)
@@ -107,8 +105,11 @@ ResidentLink *load_resident_plugin(const std::string &device_path)
 {
 	const char *const name = name_of(device_path);
 	ResidentLink *link = find_plugin(name);
-	if (link && link->state == READY && !link->quit)
+	if (link && link->state == READY && !link->quit) {
+		link->hold = 0;
+		xsdk_log_write("resident: %s was already loaded, for %u s", name, static_cast<unsigned>(link->beats));
 		return link;
+	}
 	if (!stop_resident_plugin(device_path))
 		return nullptr;
 	if (const std::string error = load_plugin(name, device_path.c_str()); !error.empty()) {
@@ -139,12 +140,19 @@ bool stop_resident_plugin(const std::string &device_path)
 	return false;
 }
 
-void hold_resident(XtremepadLink *link)
+void hold_resident_plugin(const std::string &device_path)
 {
+	ResidentLink *const link = find_plugin(name_of(device_path));
 	if (!link)
 		return;
 	link->hold = 1;
 	std::atomic_thread_fence(std::memory_order_seq_cst);
 	if (!wait_for([&] { return !link->busy; }, 10000))
-		xsdk_log_write("resident: the USB ports are still busy");
+		xsdk_log_write("resident: %s is still busy", name_of(device_path));
+}
+
+void release_resident_plugin(const std::string &device_path)
+{
+	if (ResidentLink *const link = find_plugin(name_of(device_path)))
+		link->hold = 0;
 }

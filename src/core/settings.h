@@ -29,10 +29,9 @@ struct Settings {
 	std::string language = {}; // such as "pt-BR"; empty follows the console's
 	bool ftp = false;
 	bool check_updates = true; // once each time it opens
-	bool other_pads = true;    // lets controllers that aren't the original's work
 
 	std::vector<std::string> servers = {}; // the addresses of the user's own, with games
-	std::vector<std::string> plugins_off = {}; // the ids of those that would stay loaded while games run
+	std::vector<std::string> plugins_on = {}; // by their ids; the others are as if they weren't installed
 
 	bool operator==(const Settings &) const = default;
 };

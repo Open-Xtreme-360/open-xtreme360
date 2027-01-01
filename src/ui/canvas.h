@@ -47,8 +47,14 @@ public:
 	float text(Font font, float size, float x, float y, uint32_t color, std::string_view text, Align align = Align::Left,
 		float max_width = 0);
 	// Several lines, broken between words. y is the first one's middle; the last ends in an ellipsis if there's more.
-	void paragraph(Font font, float size, float x, float y, uint32_t color, std::string_view text, float width, int lines);
+	// Returns how many lines it took.
+	int paragraph(Font font, float size, float x, float y, uint32_t color, std::string_view text, float width, int lines);
 	static float text_width(Font font, float size, std::string_view text);
+
+	// Takes what's drawn from a mark on to where it is on its way in: its share of the color, how far to the side and how
+	// large around the middle.
+	int mark() const;
+	void enter(int mark, float alpha, float across, float size);
 
 	void clip(const Box &box);
 	void unclip();

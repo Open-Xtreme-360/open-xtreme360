@@ -7,7 +7,7 @@ use today until you're sure.
 
 ## 1. Copy
 
-1. Download the newest `.zip` from the [releases](https://github.com/msntsroot/xtreme360/releases) and extract it.
+1. Download the newest `.zip` from the [releases](https://github.com/Open-Xtreme-360/open-xtreme360/releases) and extract it.
 2. Copy the `Xtreme360` folder to the USB drive, and plug it into the console.
 3. In your current launcher's file manager (in Aurora: BACK > **File Manager**), copy that folder from `Usb0:` to the root
    of `Hdd1:`.
@@ -48,4 +48,4 @@ Holding **Y** as the console turns on opens your old launcher; holding **RB**, t
 | A game doesn't show | It must be in a folder of its own inside `Games` |
 | Small or blurry picture | Choose 1080p or 720p in the Xbox settings, not 1080i |
 
-Anything else: [open an issue](https://github.com/msntsroot/xtreme360/issues) with your console's model.
+Anything else: [open an issue](https://github.com/Open-Xtreme-360/open-xtreme360/issues) with your console's model.

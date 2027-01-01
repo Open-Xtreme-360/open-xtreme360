@@ -56,13 +56,13 @@ void Interface::set_plugin_status(const PluginStatus &status)
 	}
 }
 
-bool Interface::is_off(const Plugin &plugin) const
+bool Interface::is_on(const Plugin &plugin) const
 {
-	const std::vector<std::string> &off = settings_.plugins_off;
-	return !plugin.resident.empty() && std::find(off.begin(), off.end(), plugin.id) != off.end();
+	const std::vector<std::string> &on = settings_.plugins_on;
+	return std::find(on.begin(), on.end(), plugin.id) != on.end();
 }
 
-void Interface::open_plugin_sheet(const PluginRow &row)
+void Interface::open_plugin_sheet(const PluginRow &row, bool details)
 {
 	const std::string name = row.plugin.name(language()), id = row.plugin.id;
 	const auto leave = [this, name, id](Request &request) {
@@ -73,18 +73,24 @@ void Interface::open_plugin_sheet(const PluginRow &row)
 	};
 	Sheet sheet;
 	sheet.title = name;
-	if (!row.plugin.program.empty())
-		sheet.items.push_back({ texts_.get("action_open"), false, leave });
-	if (!row.plugin.resident.empty()) {
-		const bool off = is_off(row.plugin);
-		sheet.items.push_back({ texts_.get(off ? "plugin_turn_on" : "plugin_turn_off"), false, [this, id, off](Request &request) {
-			if (off)
-				std::erase(settings_.plugins_off, id);
-			else
-				settings_.plugins_off.push_back(id);
-			request.save_settings = true;
-		} });
+	if (details) {
+		sheet.facts = row.plugin.version + "  ·  " + row.plugin.author + "  ·  " + bytes_text(row.plugin.bytes()) + "\n" + row.plugin.license;
+		sheet.note = row.plugin.note(language());
+		sheet.steps = row.plugin.how_to_use(language());
 	}
+	if (!row.installed) {
+		sheet.items.push_back({ texts_.get("plugin_install"), false, [id](Request &request) { request.install_plugin = id; } });
+		return open_sheet(std::move(sheet));
+	}
+	const bool on = is_on(row.plugin);
+	if (on && !row.plugin.program.empty())
+		sheet.items.push_back({ texts_.get("action_open"), false, leave });
+	sheet.items.push_back({ texts_.get(on ? "plugin_turn_off" : "plugin_turn_on"), false, [this, id, on](Request &request) {
+		std::erase(settings_.plugins_on, id);
+		if (!on)
+			settings_.plugins_on.push_back(id);
+		request.save_settings = true;
+	} });
 	if (!row.update.empty())
 		sheet.items.push_back({ texts_.get("plugin_update", { row.update }), false, [id](Request &request) { request.install_plugin = id; } });
 	sheet.items.push_back({ texts_.get("plugin_remove"), true, [this, name, id](Request &) {
@@ -103,13 +109,15 @@ void Interface::update_plugins(uint16_t pressed, Request &request)
 	if (pressed & BUTTON_DOWN && plugin_ + 1 < plugins_.size())
 		plugin_++;
 	const bool idle = plugin_status_.state == PluginStatus::Idle;
+	if (pressed & BUTTON_Y && idle && !plugins_.empty())
+		return open_plugin_sheet(plugins_[plugin_], true);
 	if (pressed & BUTTON_X && idle)
 		request.look_for_plugins = true;
 	if (!(pressed & BUTTON_A) || !idle || plugins_.empty())
 		return;
 	const PluginRow &row = plugins_[plugin_];
 	if (row.installed)
-		return open_plugin_sheet(row);
+		return open_plugin_sheet(row, false);
 	ask(texts_.get("plugin_install_title", { row.plugin.name(language()) }),
 		texts_.get("plugin_install_note", { row.plugin.author, row.plugin.license, bytes_text(row.plugin.bytes()) }), texts_.get("plugin_install"),
 		[id = row.plugin.id](Request &r) { r.install_plugin = id; });
@@ -134,10 +142,11 @@ void Interface::draw_plugins(Canvas &canvas, float seconds)
 		if (box.y > TOP + height || box.y + ROW < TOP - 12)
 			continue;
 		const bool busy = plugin_status_.id == row.plugin.id && plugin_status_.state != PluginStatus::Idle;
+		const bool on = row.installed && is_on(row.plugin);
 		const float middle = box.y + ROW / 2;
 		canvas.fill(box, theme_.surface, 1, radius());
-		canvas.fill({ box.x + 16, middle - 30, 60, 60 }, row.installed ? theme_.accent : raised(), 1, small_radius());
-		canvas.path_outline(ICON_PLUGIN, { box.x + 28, middle - 18, 1.5f, 1.5f }, row.installed ? text_color_on(theme_.accent) : INK, 2);
+		canvas.fill({ box.x + 16, middle - 30, 60, 60 }, on ? theme_.accent : raised(), 1, small_radius());
+		canvas.path_outline(ICON_PLUGIN, { box.x + 28, middle - 18, 1.5f, 1.5f }, on ? text_color_on(theme_.accent) : INK, 2);
 		const float width = canvas.text(Font::DisplayBold, 24, box.x + 96, box.y + 32, INK, row.plugin.name(language()), Align::Left, 560);
 		canvas.text(Font::Text, 16, box.x + 96 + width + 12, box.y + 34, TAB_DIM, row.plugin.version);
 		canvas.text(Font::Text, 18, box.x + 96, box.y + 62, DIM, row.plugin.note(language()), Align::Left, 740);
@@ -146,9 +155,9 @@ void Interface::draw_plugins(Canvas &canvas, float seconds)
 			meter(canvas, { right - 250, middle - 5, 180, 10 }, static_cast<float>(plugin_status_.percent) / 100, theme_.accent);
 			canvas.text(Font::TextSemiBold, 18, right, middle, INK, std::to_string(plugin_status_.percent) + "%", Align::Right);
 		} else {
-			canvas.text(Font::TextSemiBold, 18, right, middle, row.update.empty() ? row.installed ? theme_.accent : INK : STAR,
+			canvas.text(Font::TextSemiBold, 18, right, middle, !row.update.empty() ? STAR : on ? theme_.accent : row.installed ? DIM : INK,
 				busy ? texts_.get("plugin_removing") : !row.update.empty() ? texts_.get("plugin_update", { row.update })
-											  : texts_.get(!row.installed ? "plugin_install" : is_off(row.plugin) ? "plugin_off" : "plugin_here"), Align::Right, 260);
+											  : texts_.get(!row.installed ? "plugin_install" : on ? "plugin_on" : "plugin_off"), Align::Right, 260);
 		}
 	}
 	focus(canvas, { LEFT, TOP + (static_cast<float>(plugin_) - plugin_scroll_) * (ROW + GAP), WIDTH, ROW }, radius());

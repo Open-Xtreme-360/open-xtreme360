@@ -557,7 +557,8 @@ static void test_settings()
 	settings.apps_list = true;
 	settings.apps_sort = SortOrder::LastPlayed;
 	settings.files_by_folder = settings.files_by_name = settings.system_partitions = settings.ftp = true;
-	settings.other_pads = settings.check_updates = false;
+	settings.check_updates = false;
+	settings.plugins_on = { "browser", "emulators" };
 	settings.language = "pt-BR";
 	CHECK(parse_settings(write_settings(settings)) == settings && parse_settings(write_settings({})) == Settings());
 	CHECK(parse_settings("{") == Settings() && parse_settings(R"({"ftp":1,"language":5,"games":[],"apps":7})") == Settings());
@@ -868,6 +869,8 @@ static void test_plugin_format()
 	for (const char *const id : { "", "..", "a/b", "Upper", "a b", "x.new" })
 		CHECK(!parse_plugin(plugin_json(id, "1.0.0", { { "app.xex", "X" } }, app)));
 	const auto stays = parse_plugin(plugin_json("controllers", "1.0.0", { { "a.xex", "X" } }, ",\"resident\":\"a.xex\""));
+	const auto told = parse_plugin(plugin_json("browser", "1.0.0", { { "app.xex", "X" } }, app + ",\"help\":{\"en\":[\"One\",2,\"Two\"]}"));
+	CHECK(told && told->how_to_use("pt-BR") == std::vector<std::string>({ "One", "Two" }) && stays->how_to_use("en").empty());
 	CHECK(stays && stays->resident == "a.xex" && stays->file("a.xex") && !stays->file("b.xex") && !parse_plugin(plugin_json("controllers", "1.0.0", { { "a.xex", "X" } }, ",\"resident\":\"b.xex\"")));
 	CHECK(!parse_plugin(plugin_json("browser", "one", { { "app.xex", "X" } }, app)) && !parse_plugin("") && !parse_plugin("[]") && !parse_plugin("{}"));
 	CHECK(!parse_catalog("{}") && !parse_catalog(R"({"app":"xtreme360","number":1})") && !parse_catalog(R"({"app":"xtreme360-plugins","number":0})"));

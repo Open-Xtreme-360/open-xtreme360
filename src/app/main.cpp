@@ -64,16 +64,15 @@ constexpr size_t COVERS_MAX = 64, WIDE_MAX = 4; // 8 and 3 MB of the console's 5
 constexpr char THEME_FILE[] = "game:/theme.json";
 constexpr char PROFILE_FILE[] = "game:/profile.txt";
 constexpr char PLAYED_FILE[] = "game:/playing.txt", PLAYED_NAME[] = "\\playing.txt";
-// There while the resident plugin starts. If it's still there the next time, the console stopped in the middle.
-constexpr char RESIDENT_MARK[] = "game:/xtremepad.starting";
-constexpr uint32_t RESIDENT_SURE_SECONDS = 5;
-// The same for the plug-ins that stay loaded: their ids, a line each.
+// There while the plug-ins that stay loaded start: their ids, a line each. If it's still there the next time, the console
+// stopped in the middle.
 constexpr char PLUGINS_MARK[] = "game:/plugins.starting";
+constexpr int PLUGINS_SURE_SECONDS = 5;
 constexpr char DOWNLOADS_FOLDER[] = "hdd:/Xtreme360/downloads"; // where the games go too, wherever this is
 constexpr char PLUGINS_FOLDER[] = "game:/plugins", PLUGINS_NAME[] = "\\plugins\\";
-constexpr char CATALOG_URL[] = "https://raw.githubusercontent.com/msntsroot/xtreme360/main/plugins/catalog.json";
+constexpr char CATALOG_URL[] = "https://raw.githubusercontent.com/Open-Xtreme-360/open-xtreme360/main/plugins/catalog.json";
 constexpr char PROGRAM_FILE[] = "game:/default.xex", PREVIOUS_FILE[] = "game:/previous.xex";
-constexpr char RELEASES_URL[] = "https://api.github.com/repos/msntsroot/xtreme360/releases?per_page=10";
+constexpr char RELEASES_URL[] = "https://api.github.com/repos/Open-Xtreme-360/open-xtreme360/releases?per_page=10";
 constexpr char SHOT_FILE[] = "hdd:/xtreme360-shot.tga";
 constexpr char INTERNAL_FOLDER[] = "xtmu:/Xtreme360";
 constexpr char INTERNAL_CHECK[] = "xtmu:/Xtreme360/check";
@@ -101,17 +100,6 @@ x360::Mailbox<std::vector<uint16_t>> remote_presses;
 x360::Mailbox<std::string> remote_play; // part of a game's path, or a plug-in's id
 #endif
 std::atomic<int> want_check = 0; // 1 for the internal memory, 2 for the hard drive
-
-std::string resident_text(const XtremepadLink &link)
-{
-	char text[160];
-	snprintf(text, sizeof text, "resident: wanted %u, on %u, refused %u, parked %u, resets %u; found %08X, %08X %08X %08X",
-		static_cast<unsigned>(link.wanted),
-		static_cast<unsigned>(link.active), static_cast<unsigned>(link.refused),
-		static_cast<unsigned>(link.parked), static_cast<unsigned>(link.resets), static_cast<unsigned>(link.seen[0]),
-		static_cast<unsigned>(link.seen[1]), static_cast<unsigned>(link.seen[2]), static_cast<unsigned>(link.seen[3]));
-	return text;
-}
 
 float milliseconds_since(Clock::time_point start)
 {
@@ -225,8 +213,11 @@ private:
 	void name_pad(uint32_t user);
 	void start_resident();
 	void watch_resident();
-	void set_other_pads();
 	void watch_resident_plugins();
+	// The plug-ins' own file, by which the console knows it.
+	static std::string resident_path(const x360::Plugin &plugin);
+	std::vector<x360::Plugin> plugins_on() const;
+	void leave_residents();
 	void take_play_time();
 	void answer(const x360::Request &request);
 	void scan();
@@ -277,6 +268,7 @@ private:
 	std::vector<x360::Plugin> plugins_; // those installed
 	uint32_t plugin_changes_ = 0;
 	bool plugins_read_ = false, residents_checked_ = false;
+	std::vector<std::string> plugins_were_on_; // when the games were last looked for
 	bool looked_for_update_ = false;
 	bool updated_ = false;
 	uint32_t frame_ = 0;
@@ -290,9 +282,6 @@ private:
 	uint32_t pads_were_ = 0; // a bit for each player with a controller
 	std::string pad_names_[CONTROLLERS];
 	uint32_t last_pad_ = 0; // the player who pressed something last, whose controller shows first
-	bool resident_marked_ = false;
-	bool resident_answered_ = false;
-	uint32_t resident_beats_ = 0, offers_seen_ = 0;
 	struct ResidentFile {
 		std::string id, path, sha256;
 		bool operator==(const ResidentFile &) const = default;
@@ -362,7 +351,8 @@ void Launcher::scan()
 		roms.push_back(root + "Roms");
 	}
 	std::vector<x360::RomSystem> systems;
-	for (const x360::Plugin &plugin : plugins_)
+	plugins_were_on_ = interface_.settings().plugins_on;
+	for (const x360::Plugin &plugin : plugins_on())
 		systems.insert(systems.end(), plugin.systems.begin(), plugin.systems.end());
 	worker_->scan({ std::move(folders), std::move(packages), std::move(roms), std::move(systems) });
 }
@@ -721,22 +711,11 @@ void Launcher::sign_in_last()
 	});
 }
 
-// Loads the plugin that counts play time and lets other controllers in, unless it stopped the console the last time.
+// Loads the plugin that counts play time.
 void Launcher::start_resident()
 {
-	resident_marked_ = !x360::load_file(RESIDENT_MARK, 16).empty();
-	if (resident_marked_) {
-		(void)remove(RESIDENT_MARK);
-		resident_marked_ = false;
-		interface_.turn_off_other_pads();
-		interface_.say("other_pads_off");
-		worker_->save_text(SETTINGS_FILE, x360::write_settings(interface_.settings()));
-		take_play_time();
-		return;
-	}
-	resident_marked_ = true;
 	worker_->post([brought = brought_] {
-		if (!brought->closing && x360::save_file(RESIDENT_MARK, "starting"))
+		if (!brought->closing)
 			brought->resident.put(load_resident());
 	});
 }
@@ -745,39 +724,42 @@ void Launcher::watch_resident()
 {
 	if (const auto loaded = brought_->resident.take()) {
 		resident_ = *loaded;
-		resident_answered_ = true;
 		take_play_time();
-		set_other_pads();
 	}
-	if (resident_ && resident_->offered_count - offers_seen_ > XTREMEPAD_OFFERS)
-		offers_seen_ = resident_->offered_count - XTREMEPAD_OFFERS;
-	for (; resident_ && offers_seen_ != resident_->offered_count; offers_seen_++) {
-		const XtremepadOffer &offer = resident_->offered[offers_seen_ % XTREMEPAD_OFFERS];
-		char text[96];
-		snprintf(text, sizeof text, "usb: %08X, interface %08X; parked %u, resets %u", static_cast<unsigned>(offer.model),
-			static_cast<unsigned>(offer.kind), static_cast<unsigned>(resident_->parked), static_cast<unsigned>(resident_->resets));
-		log(text);
-	}
-	// It has run with everything on for a while, or there's none to wait for.
-	if (resident_marked_ && resident_answered_ && (!resident_ || resident_->beats - resident_beats_ >= RESIDENT_SURE_SECONDS)) {
-		resident_marked_ = false;
-		worker_->post([] { (void)remove(RESIDENT_MARK); });
-		if (resident_)
-			log(resident_text(*resident_));
-	}
+}
+
+std::vector<x360::Plugin> Launcher::plugins_on() const
+{
+	const std::vector<std::string> &on = interface_.settings().plugins_on;
+	std::vector<x360::Plugin> found;
+	std::copy_if(plugins_.begin(), plugins_.end(), std::back_inserter(found),
+		[&](const x360::Plugin &plugin) { return std::find(on.begin(), on.end(), plugin.id) != on.end(); });
+	return found;
+}
+
+std::string Launcher::resident_path(const x360::Plugin &plugin) { return own_folder() + PLUGINS_NAME + plugin.id + "\\" + plugin.resident; }
+
+// Before this title ends. They go on, and nothing is left to be sure of.
+void Launcher::leave_residents()
+{
+	for (const ResidentFile &file : residents_)
+		hold_resident_plugin(file.path);
+	(void)remove(PLUGINS_MARK);
 }
 
 // Keeps loaded the plug-ins that want it and are on, and no others.
 void Launcher::watch_resident_plugins()
 {
-	// After the launcher's own, so that each answers for itself if the console stops.
-	if (!resident_answered_ || resident_marked_ || !plugins_read_)
+	if (!plugins_read_)
 		return;
 	if (!residents_checked_) {
 		residents_checked_ = true;
 		const std::string stopped = x360::load_file(PLUGINS_MARK, 1024);
 		(void)remove(PLUGINS_MARK);
 		for (const x360::Plugin &plugin : plugins_) {
+			// One loaded before this title that's off now has to leave.
+			if (!plugin.resident.empty())
+				residents_.push_back({ plugin.id, resident_path(plugin), "" });
 			if (!stopped.contains(plugin.id + "\n"))
 				continue;
 			interface_.turn_off_plugin(plugin.id);
@@ -791,26 +773,23 @@ void Launcher::watch_resident_plugins()
 			if (std::find(refused->begin(), refused->end(), plugin.id) != refused->end())
 				interface_.say("plugin_not_started", { plugin.name(interface_.language()) });
 		}
-		// A controller may have been waiting for it.
-		if (resident_ && refused->size() < residents_.size())
-			resident_->offer = resident_->offer + 1;
 	}
-	if (residents_started_ && Clock::now() - *residents_started_ > std::chrono::seconds(RESIDENT_SURE_SECONDS)) {
+	if (residents_started_ && Clock::now() - *residents_started_ > std::chrono::seconds(PLUGINS_SURE_SECONDS)) {
 		residents_started_.reset();
 		worker_->post([] { (void)remove(PLUGINS_MARK); });
 	}
 	std::vector<ResidentFile> wanted;
-	const std::vector<std::string> &off = interface_.settings().plugins_off;
-	for (const x360::Plugin &plugin : plugins_) {
-		if (!plugin.resident.empty() && std::find(off.begin(), off.end(), plugin.id) == off.end())
-			wanted.push_back({ plugin.id, own_folder() + PLUGINS_NAME + plugin.id + "\\" + plugin.resident, plugin.file(plugin.resident)->sha256 });
+	for (const x360::Plugin &plugin : plugins_on()) {
+		if (!plugin.resident.empty())
+			wanted.push_back({ plugin.id, resident_path(plugin), plugin.file(plugin.resident)->sha256 });
 	}
 	if (wanted == residents_)
 		return;
 	worker_->post([brought = brought_, before = std::exchange(residents_, wanted), wanted] {
 		const auto in = [](const std::vector<ResidentFile> &list, const ResidentFile &file) { return std::find(list.begin(), list.end(), file) != list.end(); };
 		for (const ResidentFile &file : before) {
-			if (!in(wanted, file))
+			const bool stays = std::any_of(wanted.begin(), wanted.end(), [&](const ResidentFile &one) { return one.path == file.path; });
+			if (!stays || (!file.sha256.empty() && !in(wanted, file)))
 				(void)stop_resident_plugin(file.path);
 		}
 		std::string ids;
@@ -828,14 +807,6 @@ void Launcher::watch_resident_plugins()
 		}
 		brought->residents_refused.put(std::move(refused));
 	});
-}
-
-void Launcher::set_other_pads()
-{
-	if (!resident_)
-		return;
-	resident_beats_ = resident_->beats;
-	resident_->wanted = interface_.settings().other_pads ? XTREMEPAD_UNLOCK : 0;
 }
 
 // What was played since the launcher last ran: from the plugin, or from the file it keeps if the console was turned off.
@@ -861,7 +832,12 @@ void Launcher::answer(const x360::Request &request)
 {
 	if (request.save_settings) {
 		worker_->save_text(SETTINGS_FILE, x360::write_settings(interface_.settings()));
-		set_other_pads();
+		// Emulators come and go with their games.
+		if (const std::vector<std::string> &on = interface_.settings().plugins_on; on != plugins_were_on_) {
+			plugins_were_on_ = on;
+			if (!scanned_.empty())
+				scan();
+		}
 		if (interface_.settings().ftp && !ftp_)
 			start_ftp();
 		else if (!interface_.settings().ftp && ftp_)
@@ -885,8 +861,12 @@ void Launcher::answer(const x360::Request &request)
 		store_->look();
 	if (!request.install_plugin.empty())
 		store_->install(request.install_plugin);
-	if (!request.remove_plugin.empty())
+	if (!request.remove_plugin.empty()) {
+		// So that it comes turned off if it's ever installed again.
+		interface_.turn_off_plugin(request.remove_plugin);
+		worker_->save_text(SETTINGS_FILE, x360::write_settings(interface_.settings()));
 		store_->remove(request.remove_plugin);
+	}
 	if (!request.open_plugin.empty())
 		open_plugin(request.open_plugin);
 	if (request.look_at_servers)
@@ -943,9 +923,7 @@ void Launcher::answer(const x360::Request &request)
 		runner_->cancel();
 	if (request.power != x360::Power::None) {
 		stop_threads();
-		hold_resident(resident_);
-		(void)remove(RESIDENT_MARK);
-		(void)remove(PLUGINS_MARK);
+		leave_residents();
 		if (request.power == x360::Power::OriginalMenu)
 			(void)launch_original_menu();
 		else
@@ -1015,8 +993,9 @@ std::string Launcher::plugin_data(const std::string &rom) const
 
 void Launcher::open_plugin(const std::string &id)
 {
-	const auto plugin = std::find_if(plugins_.begin(), plugins_.end(), [&](const x360::Plugin &one) { return one.id == id; });
-	if (plugin == plugins_.end())
+	const std::vector<x360::Plugin> on = plugins_on();
+	const auto plugin = std::find_if(on.begin(), on.end(), [&](const x360::Plugin &one) { return one.id == id; });
+	if (plugin == on.end() || plugin->program.empty())
 		return;
 	leave_for([path = own_folder() + PLUGINS_NAME + id + "\\" + plugin->program, data = plugin_data("")] { return launch_plugin(path, data); });
 }
@@ -1171,14 +1150,13 @@ void Launcher::save_shot(uint32_t address) const
 void Launcher::leave_for(const std::function<std::string()> &launch)
 {
 	stop_threads();
-	hold_resident(resident_);
-	(void)remove(RESIDENT_MARK);
-	(void)remove(PLUGINS_MARK);
+	leave_residents();
 	xsdk_log_write("start: %s", launch().c_str());
 	if (resident_) {
 		resident_->play_state = XTREMEPAD_IDLE;
-		resident_->hold = 0;
 	}
+	for (const ResidentFile &file : residents_)
+		release_resident_plugin(file.path);
 	interface_.set_library(library_.games);
 	start_threads();
 }
@@ -1188,7 +1166,7 @@ void Launcher::start(const x360::Game &game)
 	std::function<std::string()> launch = [&game] { return game.kind == x360::GameKind::Folder ? launch_xex(game.path) : launch_package(game.path); };
 	if (game.kind == x360::GameKind::Rom) {
 		std::string program;
-		for (const x360::Plugin &plugin : plugins_) {
+		for (const x360::Plugin &plugin : plugins_on()) {
 			for (const x360::RomSystem &system : plugin.systems) {
 				if (system.name == game.system)
 					program = own_folder() + PLUGINS_NAME + plugin.id + "\\" + system.program;
@@ -1299,8 +1277,7 @@ bool Launcher::run()
 		frame++;
 	}
 	stop_threads();
-	hold_resident(resident_);
-	(void)remove(RESIDENT_MARK);
+	leave_residents();
 	(void)launch_xex(updated_ ? PROGRAM_FILE : ExLoadedImageName);
 	return false;
 }

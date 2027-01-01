@@ -79,7 +79,7 @@ if(XSDK)
 		--out "${CMAKE_CURRENT_BINARY_DIR}/god" --image "${CMAKE_CURRENT_BINARY_DIR}/test_game.iso")
 
 	# Between hud.xex and ximecore.xex, where kernel 17559 keeps no module of its own.
-	add_library(xtremepad OBJECT plugin/xtremepad.c plugin/playtime.c plugin/unlock.c plugin/usb.c)
+	add_library(xtremepad OBJECT plugin/xtremepad.c plugin/playtime.c)
 	target_include_directories(xtremepad PRIVATE src)
 	target_compile_options(xtremepad PRIVATE ${warnings})
 	xsdk_add_plugin(xtremepad BASE 0x91440000)

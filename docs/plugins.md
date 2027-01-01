@@ -8,7 +8,7 @@ A plug-in is a folder with a `plugin.json` and one or more `.xex` files. It can 
 - **an emulator**, whose games show in the Games tab;
 - **a resident**, which stays loaded while games run, such as a driver.
 
-Start from [xtreme360-emulators](https://github.com/msntsroot/xtreme360-emulators), a complete example.
+Start from [open-xtreme360-emulators](https://github.com/Open-Xtreme-360/open-xtreme360-emulators), a complete example.
 
 ## 1. Describe it
 
@@ -21,6 +21,7 @@ Start from [xtreme360-emulators](https://github.com/msntsroot/xtreme360-emulator
 	"license": "MIT",
 	"name": { "en": "Hello", "pt-BR": "Olá" },
 	"note": { "en": "Says hello.", "pt-BR": "Diz olá." },
+	"help": { "en": ["Turn it on.", "Choose Open."], "pt-BR": ["Ligue.", "Escolha Abrir."] },
 	"program": "hello.xex",
 	"files": [{ "name": "hello.xex", "size": 1048576, "sha256": "…" }]
 }
@@ -28,6 +29,7 @@ Start from [xtreme360-emulators](https://github.com/msntsroot/xtreme360-emulator
 
 - `id`: lower case letters, digits and `-`. It's also the folder's name.
 - `launcher`: the oldest Xtreme360 it works with.
+- `help`: up to 6 short steps, shown with Y in the Plug-ins tab.
 - `files`: every file but `plugin.json`, up to 32 MB each.
 - An emulator has `systems` in place of `program`:
   `"systems": [{ "name": "NES", "program": "nes.xex", "extensions": ["nes"] }]`
@@ -61,20 +63,22 @@ struct {
 	volatile uint32_t state; // 0 starting, 1 ready, 2 doesn't work on this console, 3 about to unload
 	volatile uint32_t quit;  // the launcher's: put everything back and unload
 	volatile uint32_t beats; // one more each second
+	volatile uint32_t hold;  // the launcher's: a game is about to open, so start nothing now
+	volatile uint32_t busy;  // in the middle of something a game has to wait for
 };
 ```
 
-The launcher loads it as it opens, and takes it out when it's turned off, updated or removed. If the console stops in the
-first 5 seconds, it's turned off. [xtreme360-controllers](https://github.com/msntsroot/xtreme360-controllers) is an example.
+The launcher loads it as it opens, if the user turned it on, and takes it out when it's turned off, updated or removed. If
+the console stops in the first 5 seconds, it's turned off. [open-xtreme360-controllers](https://github.com/Open-Xtreme-360/open-xtreme360-controllers) is an example.
 
 ## 4. Try it
 
-Send the folder by FTP to `Hdd1/Xtreme360/plugins/<id>/` and open the launcher again. If it isn't in the Plug-ins tab,
-something in `plugin.json` is wrong.
+Send the folder by FTP to `Hdd1/Xtreme360/plugins/<id>/` and open the launcher again. Every plug-in comes
+turned off: turn it on in the Plug-ins tab. If it isn't there, something in `plugin.json` is wrong.
 
 ## 5. Publish it
 
-Put each file, without a `.zip`, in a GitHub release and [open an issue](https://github.com/msntsroot/xtreme360/issues)
+Put each file, without a `.zip`, in a GitHub release and [open an issue](https://github.com/Open-Xtreme-360/open-xtreme360/issues)
 with the link. We look at the source, try it and add it to the signed catalog, the only place the launcher installs from.
 
 It must be open source, with no games, BIOS files or material from Microsoft's development kit (XDK).

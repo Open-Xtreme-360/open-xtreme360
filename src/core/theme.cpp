@@ -14,6 +14,7 @@ constexpr size_t THEME_BYTES_MAX = 64 * 1024;
 constexpr size_t NAME_BYTES_MAX = 64;
 constexpr int RADIUS_MAX = 32;
 constexpr int SHADOW_MAX = 100;
+constexpr int TRANSITION_MAX = 3, TRANSITION_SPEED_MAX = 2;
 
 struct DeleteJson {
 	void operator()(cJSON *json) const { cJSON_Delete(json); }
@@ -155,6 +156,8 @@ Theme parse_theme(std::string_view text)
 	read_color(json.get(), "surface", theme.surface);
 	read_number(json.get(), "corner_radius", RADIUS_MAX, theme.corner_radius);
 	read_number(json.get(), "shadow", SHADOW_MAX, theme.shadow);
+	read_number(json.get(), "transition", TRANSITION_MAX, theme.transition);
+	read_number(json.get(), "transition_speed", TRANSITION_SPEED_MAX, theme.transition_speed);
 	return theme;
 }
 
@@ -169,6 +172,8 @@ std::string write_theme(const Theme &theme)
 	add_color(json.get(), "surface", theme.surface);
 	cJSON_AddNumberToObject(json.get(), "corner_radius", theme.corner_radius);
 	cJSON_AddNumberToObject(json.get(), "shadow", theme.shadow);
+	cJSON_AddNumberToObject(json.get(), "transition", theme.transition);
+	cJSON_AddNumberToObject(json.get(), "transition_speed", theme.transition_speed);
 	const std::unique_ptr<char, void (*)(void *)> text(cJSON_Print(json.get()), cJSON_free);
 	return text ? std::string(text.get()) + "\n" : std::string();
 }

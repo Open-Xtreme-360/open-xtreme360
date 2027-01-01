@@ -8,7 +8,7 @@ import { ACCENTS, GROUNDS } from './looks'
 import { TEXTS } from './texts'
 
 const BASE = import.meta.env.BASE_URL
-const REPO = 'https://github.com/msntsroot/xtreme360'
+const REPO = 'https://github.com/Open-Xtreme-360/open-xtreme360'
 
 const { language, t } = useLanguage(TEXTS)
 const accent = ref(0)
@@ -81,7 +81,7 @@ watchEffect(() => {
   </main>
 
   <footer>
-    <p>{{ t.license }} <a :href="REPO">github.com/msntsroot/xtreme360</a></p>
+    <p>{{ t.license }} <a :href="REPO">github.com/Open-Xtreme-360/open-xtreme360</a></p>
     <p>{{ t.disclaimer }}</p>
   </footer>
 </template>
