@@ -289,13 +289,14 @@ std::vector<Profile> list_profiles()
 	return profiles;
 }
 
-bool sign_in(uint64_t profile)
+bool sign_in(uint64_t profile, uint32_t user)
 {
 	using Logon = uint32_t (*)(const uint64_t *profiles, uint32_t flags, void *overlapped);
 	constexpr uint32_t ADD = 0x4, NO_DIALOG = 0x20, ALLOW_MESSAGE = 0x400;
-	constexpr uint64_t NO_ONE = 0;
+	constexpr uint32_t USERS = 4;
 	static const auto logon = find_export<Logon>("xam.xex", ORDINAL_USER_LOGON);
-	const uint64_t profiles[4] = { profile, NO_ONE, NO_ONE, NO_ONE };
+	uint64_t profiles[USERS] = {}; // no one on the others
+	profiles[user % USERS] = profile;
 	const uint32_t result = logon ? logon(profiles, ADD | NO_DIALOG | ALLOW_MESSAGE, nullptr) : ~0u;
 	xsdk_log_write("profile: signing in gave 0x%08X", static_cast<unsigned>(result));
 	return result == ERROR_SUCCESS;

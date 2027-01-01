@@ -113,6 +113,7 @@ private:
 	static std::shared_ptr<DrawnAvatar> draw_avatar(FoundAvatar found);
 	static FoundAvatar keep_avatar(DrawnAvatar &drawn);
 	void sign_in_last();
+	void follow_pad();
 	void name_pad(uint32_t user);
 	int place_of(uint32_t user) const;
 	void start_resident();

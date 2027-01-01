@@ -54,8 +54,9 @@ struct Profile {
 };
 // Those saved on the console, signed in or not. Reads the disks.
 std::vector<Profile> list_profiles();
-// Signs a profile in on the first controller, with no dialog. False if the console refused.
-bool sign_in(uint64_t profile);
+// Signs a profile in on a controller, the first if it isn't said, with no dialog. One that's on another goes to this one. False
+// if the console refused.
+bool sign_in(uint64_t profile, uint32_t user = 0);
 // The first one signed in; nothing if no one is.
 std::optional<Profile> signed_in();
 

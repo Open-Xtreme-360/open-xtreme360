@@ -491,6 +491,16 @@ void Launcher::sign_in_last()
 	});
 }
 
+// Many games listen only to the controller the profile is on, and ask for it to be connected if it isn't there. So it goes to
+// the one in use, whatever its number.
+void Launcher::follow_pad()
+{
+	if (!(pads_were_ & 1u << last_pad_))
+		return;
+	if (const auto profile = signed_in(); profile && profile->user != last_pad_)
+		(void)sign_in(profile->id, last_pad_);
+}
+
 bool Launcher::run()
 {
 	if (!NT_SUCCESS(xsdk_present_open(XSDK_DISPLAY_1080P, 2, 1, &width_, &height_)))

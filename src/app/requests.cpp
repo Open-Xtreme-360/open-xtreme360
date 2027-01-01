@@ -257,6 +257,7 @@ void Launcher::watch_assistant()
 // Ends the launcher for another title. Returns only if that one didn't start.
 void Launcher::leave_for(const std::string &what, const std::function<std::string()> &launch)
 {
+	follow_pad();
 	stop_threads();
 	leave_residents();
 	events().end("Opening " + what + ", with controller " + std::to_string(last_pad_ + 1)); // games may listen only to the first
