@@ -33,6 +33,7 @@ int main()
 	(void)mallopt(M_MMAP_THRESHOLD, APART);
 #ifdef XTREME360_DEV
 	watch_stack();
+	time_heap_waits();
 #endif
 	MEMORY("at the start");
 	if (!NT_SUCCESS(xsdk_gpu_open())) {

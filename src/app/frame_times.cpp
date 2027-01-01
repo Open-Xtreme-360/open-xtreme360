@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <utility>
 
 #include "platform/xbox/console.h"
 #include "xsdk/present.h"
@@ -48,5 +49,42 @@ std::string FrameTimes::add(float cpu_ms, float gpu_ms)
 	return count <= 3 || late ? text : "";
 #endif
 }
+
+#ifdef XTREME360_DEV
+void FrameSteps::mark(const char *step)
+{
+	const auto now = std::chrono::steady_clock::now();
+	if (count_ < STEPS)
+		steps_[count_++] = { step, std::chrono::duration<float, std::milli>(now - last_).count() };
+	last_ = now;
+}
+
+std::string FrameSteps::finish(uint32_t frame)
+{
+	constexpr float SLOW_MS = 25, WORTH_SAYING_MS = 1;
+	XsdkPresentStats shown;
+	xsdk_present_stats(&shown);
+	const uint32_t missed = shown.missed - std::exchange(missed_, shown.missed);
+	const uint32_t heap_us = take_heap_wait();
+	float total = 0;
+	for (size_t i = 0; i < count_; i++)
+		total += steps_[i].ms;
+	std::string line;
+	if (total > SLOW_MS || missed) {
+		char text[64];
+		snprintf(text, sizeof text, "slow: frame %u, %u late, %.0f ms, heap %.0f:", static_cast<unsigned>(frame), static_cast<unsigned>(missed),
+			static_cast<double>(total), heap_us / 1000.0);
+		line = text;
+		for (size_t i = 0; i < count_; i++) {
+			if (steps_[i].ms < WORTH_SAYING_MS)
+				continue;
+			snprintf(text, sizeof text, " %s %.1f", steps_[i].name, static_cast<double>(steps_[i].ms));
+			line += text;
+		}
+	}
+	count_ = 0;
+	return line;
+}
+#endif
 
 } // namespace x360

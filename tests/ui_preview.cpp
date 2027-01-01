@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Presses buttons at random to see that the screens hold. With a folder it draws them there instead, as .tga files: all
 // of them, or only those named after it. The texts are in Portuguese, or in English with --en after the folder.
+// With --costs and a file, it also compares what each screen costs with the file; with --save after it, it writes the file.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -14,6 +15,7 @@
 #include "demo_art.h"
 #include "ui/assets.h"
 #include "pad/models.h"
+#include "screen_cost.h"
 #include "ui/interface.h"
 
 using namespace x360;
@@ -161,9 +163,11 @@ static std::vector<Game> make_library(size_t games, size_t apps)
 
 int main(int argc, char **argv)
 {
-	const std::string folder = argc > 1 ? argv[1] : "";
+	const bool costs_wanted = argc > 2 && std::string_view(argv[1]) == "--costs", save_costs = costs_wanted && argc > 3;
+	const std::string folder = argc > 1 && !costs_wanted ? argv[1] : "";
+	ScreenCosts costs(costs_wanted ? argv[2] : "");
 	english = argc > 2 && std::string_view(argv[2]) == "--en";
-	char **const wanted_names = argv + std::min(argc, english ? 3 : 2);
+	char **const wanted_names = argv + std::min(argc, costs_wanted ? argc : english ? 3 : 2);
 	ImGui::CreateContext();
 	ImGuiIO &io = ImGui::GetIO();
 	io.IniFilename = nullptr;
@@ -265,7 +269,9 @@ int main(int argc, char **argv)
 		// Until a screen that's coming in has come.
 		for (int i = 0; i < 12; i++)
 			frame(interface, status, picture, 0.05f, false);
+		const unsigned long before = allocations_so_far();
 		frame(interface, status, picture, 0.5f, !folder.empty());
+		costs.add(name, cost_of(*ImGui::GetDrawData(), allocations_so_far() - before));
 		if (!folder.empty())
 			save(picture, folder + "/" + name + ".tga");
 	};
@@ -474,6 +480,10 @@ int main(int argc, char **argv)
 	CHECK(started > 100 && changes > 100 && jobs > 10 && asked > 0);
 	const ImDrawData *const data = ImGui::GetDrawData();
 	printf("%zu games started, %zu file jobs, %zu downloads, %d vertices in the last frame\n", started, jobs, asked, data->TotalVtxCount);
+	if (save_costs)
+		CHECK(costs.save());
+	else if (costs_wanted)
+		CHECK(costs.compare() == 0);
 	printf(failures ? "%d checks failed\n" : "all checks passed\n", failures);
 	return failures ? 1 : 0;
 }

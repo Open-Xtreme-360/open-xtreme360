@@ -2,9 +2,11 @@
 #include "platform/xbox/memory_map.h"
 
 #include <array>
+#include <chrono>
 #include <cstdio>
 #include <malloc.h>
 #include <mutex>
+#include <utility>
 
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -20,6 +22,9 @@ NTSTATUS __real_xsdk_thread_create(HANDLE *thread, uint32_t stack_bytes, XsdkThr
 volatile uint32_t *__wrap_xsdk_gpu_alloc(uint32_t size_bytes);
 void __wrap_xsdk_gpu_free(volatile uint32_t *memory);
 NTSTATUS __wrap_xsdk_thread_create(HANDLE *thread, uint32_t stack_bytes, XsdkThreadEntry entry, void *context);
+struct __lock;
+void __real___retarget_lock_acquire_recursive(struct __lock *lock);
+void __wrap___retarget_lock_acquire_recursive(struct __lock *lock);
 }
 
 namespace {
@@ -93,6 +98,16 @@ uint32_t run_watched(void *context)
 		stack->top = nullptr;
 	}
 	return code;
+}
+
+uint32_t drawing_thread, heap_wait_us;
+
+uint32_t this_thread()
+{
+	constexpr uint32_t CURRENT_THREAD = 0x100; // in the processor's region, which r13 points at
+	uint32_t region;
+	__asm__ volatile("mr %0, 13" : "=r"(region));
+	return *reinterpret_cast<volatile uint32_t *>(region + CURRENT_THREAD);
 }
 
 } // namespace
@@ -184,3 +199,18 @@ std::string list_memory()
 	}
 	return list;
 }
+
+void __wrap___retarget_lock_acquire_recursive(struct __lock *lock)
+{
+	if (this_thread() != drawing_thread) {
+		__real___retarget_lock_acquire_recursive(lock);
+		return;
+	}
+	const auto began = std::chrono::steady_clock::now();
+	__real___retarget_lock_acquire_recursive(lock);
+	heap_wait_us += static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - began).count());
+}
+
+void time_heap_waits() { drawing_thread = this_thread(); }
+
+uint32_t take_heap_wait() { return std::exchange(heap_wait_us, 0); }
