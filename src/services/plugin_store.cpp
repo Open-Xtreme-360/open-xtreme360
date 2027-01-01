@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utility>
 
 #include "core/file.h"
 #include "core/files.h"
@@ -133,7 +134,8 @@ void PluginStore::run()
 		lock.lock();
 		jobs_.erase(jobs_.begin());
 		status_.error = error;
-		status_.looked |= job.kind == PluginStatus::Looking && error == UpdateStatus::None;
+		if (job.kind == PluginStatus::Looking && error == UpdateStatus::None && !std::exchange(status_.looked, true))
+			changes_++; // the catalog's own may have been seen before this
 	}
 }
 
