@@ -284,7 +284,8 @@ private:
 	void outline_chosen(Canvas &canvas, const Box &box, uint32_t gap, uint32_t color) const;
 	// Where the focus is on its way to a line, in whatever list the tab has.
 	const Box &line_ring(const Box &line) { return line_ring_.follow(line, 10 * static_cast<int>(tab_) + static_cast<int>(section_), frame_, seconds_); }
-	void toggle(Canvas &canvas, const Box &track, bool on, uint32_t color, uint32_t knob) const;
+	// lit is on a line that has the focus.
+	void toggle(Canvas &canvas, const Box &track, bool on, bool lit, Elastic &knob) const;
 	void meter(Canvas &canvas, const Box &box, float share, uint32_t color) const;
 	void button(Canvas &canvas, const Box &box, const std::string &text, bool on) const;
 	std::optional<ImTextureRef> own_art(const Game &game, Art art) const { return art_ ? art_(game, art) : std::nullopt; }
@@ -330,8 +331,8 @@ private:
 	void draw_picker(Canvas &canvas) const;
 	void draw_language(Canvas &canvas) const;
 	void update_general(uint16_t pressed, Request &request);
-	void draw_general(Canvas &canvas) const;
-	void draw_network(Canvas &canvas, const Status &status) const;
+	void draw_general(Canvas &canvas);
+	void draw_network(Canvas &canvas, const Status &status);
 	void draw_system(Canvas &canvas, const Status &status) const;
 	std::string version_text(const std::string &running) const;
 
@@ -400,6 +401,7 @@ private:
 	std::optional<NameEntry> name_;
 	std::string message_;
 	float message_left_ = 0;
+	Elastic general_knobs_[8], ftp_knob_;
 	Elastic tile_ring_, line_ring_, panel_ring_; // where the focus is on its way to the one selected
 	Box ring_; // the tiles', now
 	bool ring_placed_ = false;

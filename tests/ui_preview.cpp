@@ -426,6 +426,28 @@ int main(int argc, char **argv)
 	shot("search", 14, 3, { LB }, 1280);
 	shot("search-typed", 14, 3, { LB, DOWN, DOWN, DOWN, A, BUTTON_UP, RIGHT, RIGHT, A }, 1920);
 
+	// What moves, a frame out of two after a press: asked for by its name only.
+	const auto moving = [&](const std::string &name, std::initializer_list<uint16_t> presses, uint16_t last, Settings settings) {
+		Interface interface({}, languages(), english ? "en" : "pt-BR", settings);
+		interface.set_library(make_library(24, 3));
+		Picture picture{ 1280, 720 };
+		for (const uint16_t press : presses) {
+			(void)interface.update(press);
+			for (int i = 0; i < 20; i++)
+				frame(interface, status, picture, 0.05f, false);
+		}
+		(void)interface.update(last);
+		for (int i = 0; i < 12; i++) {
+			frame(interface, status, picture, 1 / 60.0f, i % 2);
+			if (i % 2)
+				save(picture, folder + "/" + name + "-" + std::to_string(i) + ".tga");
+		}
+	};
+	if (!folder.empty() && std::any_of(wanted_names, argv + argc, [](const char *name) { return std::string_view(name) == "moving"; })) {
+		moving("moving-switches", { LB, LB, DOWN, DOWN, DOWN, A }, A, { .auto_update = true });
+		moving("moving-games", { RB, RIGHT }, RIGHT, {});
+	}
+
 	if (!folder.empty())
 		return failures ? 1 : 0;
 

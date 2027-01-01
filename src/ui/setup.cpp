@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The Settings tab: its sections, and the general, language, network and system ones.
 #include <iterator>
+#include <type_traits>
 
 #include "core/clock.h"
 #include "core/navigation.h"
@@ -237,8 +238,9 @@ void Interface::choose_covers()
 	open_sheet(std::move(sheet));
 }
 
-void Interface::draw_general(Canvas &canvas) const
+void Interface::draw_general(Canvas &canvas)
 {
+	static_assert(std::size(GENERAL) <= std::extent_v<decltype(general_knobs_)>);
 	constexpr float FIRST = 192, PITCH = 57;
 	canvas.text(Font::DisplayExtraBold, 30, INSIDE, 161, INK, texts_.get("general_title"));
 	for (size_t i = 0; i < std::size(GENERAL); i++) {
@@ -258,13 +260,12 @@ void Interface::draw_general(Canvas &canvas) const
 			continue;
 		}
 		const Box track = { box.x + box.w - 78, middle - 16, 56, 32 };
-		const bool on = settings_.*line.on;
-		toggle(canvas, track, on, lit ? ink : on ? theme_.accent : EDGE, lit ? theme_.accent : text_color_on(theme_.accent));
+		toggle(canvas, track, settings_.*line.on, lit, general_knobs_[i]);
 	}
 	canvas.paragraph(Font::Text, 19, INSIDE, 550, DIM, texts_.get(GENERAL[general_line_].note), INSIDE_WIDTH, 2);
 }
 
-void Interface::draw_network(Canvas &canvas, const Status &status) const
+void Interface::draw_network(Canvas &canvas, const Status &status)
 {
 	const bool on = settings_.ftp;
 	canvas.text(Font::DisplayExtraBold, 30, INSIDE, 161, INK, texts_.get("ftp_title"));
@@ -276,7 +277,7 @@ void Interface::draw_network(Canvas &canvas, const Status &status) const
 	canvas.text(Font::DisplayBold, 24, box.x + 24, box.y + 35, INK, texts_.get("ftp_server"));
 	canvas.text(Font::Text, 18, box.x + 24, box.y + 65, DIM, texts_.get(on ? "ftp_on" : "ftp_off"));
 	const Box track = { box.x + box.w - 100, box.y + 28, 76, 42 };
-	toggle(canvas, track, on, on ? theme_.accent : EDGE, text_color_on(theme_.accent));
+	toggle(canvas, track, on, false, ftp_knob_);
 	if (!on)
 		return;
 	canvas.text(Font::DisplayExtraBold, 38, INSIDE, 389, INK, status.ftp_address.empty() ? texts_.get("ftp_waiting") : "ftp://" + status.ftp_address);

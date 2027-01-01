@@ -194,15 +194,18 @@ void Interface::outline_chosen(Canvas &canvas, const Box &box, uint32_t gap, uin
 
 void Interface::focus(Canvas &canvas, const Box &box) const { outline_chosen(canvas, box, theme_.background_top, covered() ? EDGE : theme_.accent); }
 
-// Filled when it's on.
-void Interface::toggle(Canvas &canvas, const Box &track, bool on, uint32_t color, uint32_t knob) const
+// Its color comes as the knob goes over.
+void Interface::toggle(Canvas &canvas, const Box &track, bool on, bool lit, Elastic &knob) const
 {
-	const float half = track.h / 2, size = track.h * 0.64f;
-	if (on)
-		canvas.fill(track, color, 1, round(half));
-	else
-		canvas.outline(track, color, round(half), track.h / 14);
-	canvas.fill({ (on ? track.x + track.w - half : track.x + half) - size / 2, track.y + half - size / 2, size, size }, on ? knob : color, 1, round(size / 2));
+	const uint32_t ink = text_color_on(theme_.accent), off = lit ? ink : EDGE;
+	const float size = track.h * 0.64f, edge = (track.h - size) / 2, across = track.w - track.h;
+	const Box now = knob.follow({ edge + (on ? across : 0), edge, size, size }, 0, frame_, seconds_);
+	const float share = std::clamp((now.x + now.w / 2 - track.h / 2) / across, 0.0f, 1.0f);
+	if (share < 1)
+		canvas.outline(track, off, round(track.h / 2), track.h / 14, 1 - share);
+	if (share > 0)
+		canvas.fill(track, lit ? ink : theme_.accent, share, round(track.h / 2));
+	canvas.fill({ track.x + now.x, track.y + now.y, now.w, now.h }, share < 0.5f ? off : lit ? theme_.accent : ink, 1, round(size / 2));
 }
 
 void Interface::draw_ring(Canvas &canvas, float across, float down) const
