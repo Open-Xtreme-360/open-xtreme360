@@ -133,6 +133,6 @@ async function choose(event) {
 
   <footer>
     <p>{{ t.license }} <a :href="REPO">github.com/Open-Xtreme-360/open-xtreme360-server</a></p>
-    <p>{{ t.disclaimer }}</p>
+    <p>{{ t.disclaimer }} <a :href="`${HOME}legal/`">{{ t.legal }}</a></p>
   </footer>
 </template>

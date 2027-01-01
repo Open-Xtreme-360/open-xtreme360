@@ -132,3 +132,4 @@ the codes for your phone.
 ## License
 
 GPL-3.0, with [third-party components](THIRD_PARTY_NOTICES.md). Not affiliated with Microsoft; Xbox is its trademark.
+[Terms and privacy](docs/legal.md): no warranty, no games, and nothing is collected about you.

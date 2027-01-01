@@ -10,6 +10,7 @@ import { useLanguage } from './language'
 import { ACCENTS, GROUNDS } from './looks'
 import { TEXTS } from './texts'
 
+const BASE = import.meta.env.BASE_URL
 const REPO = 'https://github.com/Open-Xtreme-360/open-xtreme360'
 
 // The newest one, whatever its number.
@@ -18,7 +19,7 @@ const RELEASE = `${REPO}/releases/latest`
 const { language, t } = useLanguage(TEXTS)
 const accent = ref(1)
 const ground = ref(0)
-const look = computed(() => `${import.meta.env.BASE_URL}looks/${language.value}/look-${accent.value}-${ground.value}.webp`)
+const look = computed(() => `${BASE}looks/${language.value}/look-${accent.value}-${ground.value}.webp`)
 
 watchEffect(() => {
   const { top, bottom, surface } = GROUNDS[ground.value]
@@ -63,6 +64,6 @@ watchEffect(() => {
 
   <footer>
     <p>{{ t.license }} <a :href="REPO">github.com/Open-Xtreme-360/open-xtreme360</a></p>
-    <p>{{ t.disclaimer }}</p>
+    <p>{{ t.disclaimer }} <a :href="`${BASE}legal/`">{{ t.legal }}</a></p>
   </footer>
 </template>

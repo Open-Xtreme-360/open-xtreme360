@@ -44,6 +44,7 @@ export const TEXTS = {
       badHash: 'has a sha256 that isn\'t 64 small hexadecimal digits',
     },
     license: 'Free software under the GPL-3.0.',
+    legal: 'Terms and privacy',
     disclaimer: 'An independent project, not affiliated with Microsoft. Xbox is a registered trademark of Microsoft.',
   },
   'pt-BR': {
@@ -91,6 +92,7 @@ export const TEXTS = {
       badHash: 'tem um sha256 que não são 64 dígitos hexadecimais minúsculos',
     },
     license: 'Software livre, sob a GPL-3.0.',
+    legal: 'Termos e privacidade',
     disclaimer: 'Projeto independente, sem vínculo com a Microsoft. Xbox é marca registrada da Microsoft.',
   },
 }

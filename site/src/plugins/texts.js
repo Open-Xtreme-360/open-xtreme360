@@ -4,12 +4,14 @@ export const COMMON = {
     use: 'How to use it',
     launcher: 'Get Xtreme360',
     license: 'Free software.',
+    legal: 'Terms and privacy',
     disclaimer: 'An independent project, not affiliated with Microsoft. Xbox is a registered trademark of Microsoft.',
   },
   'pt-BR': {
     use: 'Como usar',
     launcher: 'Baixar o Xtreme360',
     license: 'Software livre.',
+    legal: 'Termos e privacidade',
     disclaimer: 'Projeto independente, sem vínculo com a Microsoft. Xbox é marca registrada da Microsoft.',
   },
 }

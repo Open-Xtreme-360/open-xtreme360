@@ -78,6 +78,7 @@ export const TEXTS = {
     issues: 'Report a bug',
     creditsTitle: 'Built with',
     license: 'Free software under the GPL-3.0.',
+    legal: 'Terms and privacy',
     disclaimer: 'An independent project, not affiliated with Microsoft. Xbox is a registered trademark of Microsoft.',
   },
   'pt-BR': {
@@ -158,6 +159,7 @@ export const TEXTS = {
     issues: 'Avisar de um erro',
     creditsTitle: 'Feito com',
     license: 'Software livre, sob a GPL-3.0.',
+    legal: 'Termos e privacidade',
     disclaimer: 'Projeto independente, sem vínculo com a Microsoft. Xbox é marca registrada da Microsoft.',
   },
 }

@@ -132,3 +132,4 @@ códigos para o celular.
 ## Licença
 
 GPL-3.0, com [componentes de terceiros](THIRD_PARTY_NOTICES.md). Sem vínculo com a Microsoft; Xbox é marca dela.
+[Termos e privacidade](docs/termos.md): sem garantia, sem jogos, e nada é coletado sobre você.

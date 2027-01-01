@@ -59,6 +59,6 @@ const { language, t } = useLanguage(PLUGINS[props.id])
 
   <footer>
     <p>{{ COMMON[language].license }} <a :href="REPO">{{ REPO.slice(8) }}</a></p>
-    <p>{{ COMMON[language].disclaimer }}</p>
+    <p>{{ COMMON[language].disclaimer }} <a :href="`${HOME}legal/`">{{ COMMON[language].legal }}</a></p>
   </footer>
 </template>
