@@ -83,7 +83,7 @@ uint64_t image_mark(const std::string &path)
 	constexpr off_t AURORA_EMPTY = 2048;
 	if (stat(path.c_str(), &info) != 0 || info.st_size <= (path.ends_with(".asset") ? AURORA_EMPTY : 0))
 		return 0;
-	uint64_t mark = mix(static_cast<uint64_t>(info.st_size), static_cast<uint64_t>(info.st_mtime));
+	uint64_t mark = mix(file_bytes(info.st_size), static_cast<uint64_t>(info.st_mtime));
 	for (const char c : path)
 		mark = mix(mark, static_cast<uint8_t>(c));
 	return mark ? mark : 1;

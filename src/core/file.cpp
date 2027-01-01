@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/file.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -58,6 +59,19 @@ SaveResult save_file(const std::string &path, std::string_view text, LoadFile re
 	for (const std::string &part : bad)
 		keep_bad(part, path);
 	return result;
+}
+
+bool seek_to(int file, uint64_t at)
+{
+	constexpr uint64_t STEP = 1 << 30;
+	if (lseek(file, 0, SEEK_SET) != 0)
+		return false;
+	// Past 2 GB what it returns is negative, and only -1 is an error.
+	for (; at; at -= std::min(at, STEP)) {
+		if (lseek(file, static_cast<off_t>(std::min(at, STEP)), SEEK_CUR) == -1)
+			return false;
+	}
+	return true;
 }
 
 std::string load_file(const std::string &path, size_t bytes_max)

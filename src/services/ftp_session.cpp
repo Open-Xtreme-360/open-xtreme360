@@ -20,6 +20,7 @@
 #include <unistd.h>
 #include <utility>
 
+#include "core/file.h"
 #include "services/ftp_shared.h"
 
 namespace x360 {
@@ -286,7 +287,7 @@ private:
 
 	void send_file(std::string_view argument)
 	{
-		const off_t offset = std::exchange(offset_, 0);
+		const uint64_t offset = std::exchange(offset_, 0);
 		const auto path = resolve(folder_, argument);
 		const std::string found = path ? real(*path) : std::string();
 		struct stat info;
@@ -295,7 +296,7 @@ private:
 			return;
 		}
 		const File file(open(found.c_str(), O_RDONLY));
-		if (!file || lseek(file.get(), offset, SEEK_SET) != offset) {
+		if (!file || !seek_to(file.get(), offset)) {
 			reply(550, strerror(errno));
 			return;
 		}
@@ -327,12 +328,12 @@ private:
 
 	void receive_file(std::string_view argument, bool append)
 	{
-		const off_t offset = std::exchange(offset_, 0);
+		const uint64_t offset = std::exchange(offset_, 0);
 		const std::string path = changeable(argument);
 		if (path.empty())
 			return;
 		File file(open(path.c_str(), O_WRONLY | O_CREAT | (append || offset ? 0 : O_TRUNC), 0644));
-		if (!file || lseek(file.get(), append ? 0 : offset, append ? SEEK_END : SEEK_SET) < 0) {
+		if (!file || (append ? lseek(file.get(), 0, SEEK_END) == -1 : !seek_to(file.get(), offset))) {
 			reply(550, strerror(errno));
 			return;
 		}
@@ -396,7 +397,7 @@ private:
 	static std::string describe(const std::string &name, const struct stat &info, Listing listing)
 	{
 		const bool folder = S_ISDIR(info.st_mode);
-		const auto bytes = static_cast<unsigned long long>(folder ? 0 : info.st_size);
+		const auto bytes = static_cast<unsigned long long>(folder ? 0 : file_bytes(info.st_size));
 		char text[96];
 		switch (listing) {
 		case Listing::Names: return name + "\r\n";
@@ -491,7 +492,7 @@ private:
 		if (found.empty() || stat(found.c_str(), &info) != 0 || !S_ISREG(info.st_mode))
 			reply(550, "No such file");
 		else
-			reply(213, size ? std::to_string(static_cast<unsigned long long>(info.st_size))
+			reply(213, size ? std::to_string(file_bytes(info.st_size))
 				: listing_time(info.st_mtime, "%Y%m%d%H%M%S"));
 	}
 
@@ -574,7 +575,7 @@ private:
 			const auto end = argument.data() + argument.size();
 			const auto [last, error] = std::from_chars(argument.data(), end, offset);
 			const bool valid = error == std::errc() && last == end && offset >= 0;
-			offset_ = valid ? static_cast<off_t>(offset) : 0;
+			offset_ = valid ? static_cast<uint64_t>(offset) : 0;
 			reply(valid ? 350 : 501, valid ? "Send RETR or STOR" : "Not a position");
 		} else if (command == "SIZE" || command == "MDTM") {
 			show_file(argument, command == "SIZE");
@@ -618,7 +619,7 @@ private:
 	sockaddr_in peer_ = {};
 	std::string input_, folder_ = "/", user_, rename_from_;
 	std::vector<char> buffer_;
-	off_t offset_ = 0;
+	uint64_t offset_ = 0;
 	uint32_t wrong_ = 0;
 	bool logged_in_ = false, leaving_ = false;
 };

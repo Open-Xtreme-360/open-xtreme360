@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <fcntl.h>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -374,6 +375,15 @@ static void test_saved_library()
 	fs::create_directories(folder);
 	const std::string path = (folder / "library.json").string();
 	CHECK(save_file(path, "one") && save_file(path, whole) && load_file(path, 1 << 20) == whole);
+	// Past 2 GB the console's sizes come negative, and going there takes steps.
+	CHECK(file_bytes(int32_t{ -1532850176 }) == 2'762'117'120 && file_bytes(int32_t{ 5 }) == 5 && file_bytes(int64_t{ 2'762'117'120 }) == 2'762'117'120);
+	{
+		const std::string large = path + ".large";
+		const int file = open(large.c_str(), O_RDWR | O_CREAT | O_TRUNC, 0644);
+		CHECK(seek_to(file, 2'762'117'120) && write(file, "end", 3) == 3 && fs::file_size(large) == 2'762'117'123 && seek_to(file, 1) && lseek(file, 0, SEEK_CUR) == 1);
+		close(file);
+		fs::remove(large);
+	}
 	CHECK(load_file(path, 10).empty() && load_file(path + ".none", 10).empty() && !fs::exists(path + ".part0"));
 	CHECK(!save_file((folder / "missing" / "library.json").string(), "x"));
 	fs::remove_all(folder);

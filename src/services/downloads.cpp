@@ -5,6 +5,7 @@
 #include <cJSON.h>
 #include <chrono>
 #include <cstdio>
+#include <fcntl.h>
 #include <memory>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -31,8 +32,32 @@ int64_t milliseconds() { return std::chrono::duration_cast<std::chrono::millisec
 std::optional<uint64_t> size_of(const std::string &path)
 {
 	struct stat info;
-	return stat(path.c_str(), &info) ? std::nullopt : std::optional(static_cast<uint64_t>(info.st_size));
+	return stat(path.c_str(), &info) ? std::nullopt : std::optional(file_bytes(info.st_size));
 }
+
+struct OpenFile {
+	explicit OpenFile(int opened) : file(opened) {}
+	~OpenFile()
+	{
+		if (file >= 0)
+			(void)close(file);
+	}
+	OpenFile(const OpenFile &) = delete;
+	OpenFile &operator=(const OpenFile &) = delete;
+
+	bool put(std::string_view bytes) const
+	{
+		while (!bytes.empty()) {
+			const ssize_t count = write(file, bytes.data(), bytes.size());
+			if (count <= 0)
+				return false;
+			bytes.remove_prefix(static_cast<size_t>(count));
+		}
+		return true;
+	}
+
+	const int file;
+};
 
 void make_folders(const std::string &path)
 {
@@ -346,8 +371,8 @@ Download::Error Downloads::bring_file(const Download &download, const ServerFile
 		if (Item *const item = find(download.game.id))
 			item->shown.done += at;
 	}
-	const std::unique_ptr<FILE, int (*)(FILE *)> out(fopen(part.c_str(), at ? "r+b" : "wb"), fclose);
-	if (!out || fseeko(out.get(), static_cast<off_t>(at), SEEK_SET))
+	const OpenFile out(open(part.c_str(), O_WRONLY | O_CREAT | (at ? 0 : O_TRUNC), 0644));
+	if (out.file < 0 || !seek_to(out.file, at))
 		return Download::Storage;
 	std::string block;
 	block.reserve(static_cast<size_t>(std::min(SERVER_BLOCK, file.bytes - at)));
@@ -369,7 +394,7 @@ Download::Error Downloads::bring_file(const Download &download, const ServerFile
 						damaged = true;
 						return false;
 					}
-					if (fwrite(block.data(), 1, size, out.get()) != size || fflush(out.get())) {
+					if (!out.put(block)) {
 						full = true;
 						return false;
 					}
