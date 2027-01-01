@@ -285,6 +285,23 @@ std::optional<std::pair<std::string, CoversState>> CoverLoader::take_tried()
 	return one;
 }
 
+void CoverLoader::bring(std::string url, int side)
+{
+	{
+		const std::lock_guard lock(mutex_);
+		to_bring_ = { std::move(url), side };
+	}
+	wake_online_.notify_one();
+}
+
+std::optional<Image> CoverLoader::take_brought()
+{
+	if (!any_brought_.exchange(false, std::memory_order_acquire))
+		return std::nullopt;
+	const std::lock_guard lock(mutex_);
+	return std::exchange(brought_, std::nullopt);
+}
+
 void CoverLoader::set_servers(std::vector<std::string> servers)
 {
 	const std::lock_guard lock(mutex_);
@@ -627,7 +644,7 @@ void CoverLoader::run_online(void (*on_start)())
 	std::unique_lock lock(mutex_);
 	while (true) {
 		const auto may_go = [this] { return !wanted_online_.empty() && std::chrono::steady_clock::now() >= online_from_; };
-		while (!stop_ && to_try_.empty() && !may_go()) {
+		while (!stop_ && to_try_.empty() && to_bring_.first.empty() && !may_go()) {
 			if (wanted_online_.empty() || online_from_ == std::chrono::steady_clock::time_point::max())
 				wake_online_.wait(lock);
 			else
@@ -635,6 +652,18 @@ void CoverLoader::run_online(void (*on_start)())
 		}
 		if (stop_)
 			return;
+		if (!to_bring_.first.empty()) {
+			const auto [url, side] = std::exchange(to_bring_, {});
+			lock.unlock();
+			const HttpAnswer answer = fetch_ ? fetch_({ url, FILE_BYTES_MAX, &stop_ }) : HttpAnswer();
+			auto image = answer.status == OK ? make_square(bytes_of(answer.body), side) : std::nullopt;
+			lock.lock();
+			if (image) {
+				brought_ = std::move(image);
+				any_brought_.store(true, std::memory_order_release);
+			}
+			continue;
+		}
 		if (!to_try_.empty()) {
 			const std::string address = to_try_.front();
 			to_try_.erase(to_try_.begin());

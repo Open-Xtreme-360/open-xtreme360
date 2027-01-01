@@ -12,6 +12,9 @@
 namespace x360 {
 void Interface::update_setup(uint16_t pressed, Request &request)
 {
+	// Each time it's gone to, as the network may not have been there before.
+	request.author_picture = section_ == Credits && !about_shown_;
+	about_shown_ = section_ == Credits;
 	if (!inside_) {
 		if (pressed & BUTTON_B)
 			return go_to(Home);
@@ -19,6 +22,7 @@ void Interface::update_setup(uint16_t pressed, Request &request)
 		if (pressed & (BUTTON_A | BUTTON_RIGHT) && section_ != System && section_ != Credits) {
 			inside_ = true;
 			enter_look();
+			request.list_themes = section_ == Look;
 			return;
 		}
 	}
@@ -110,10 +114,10 @@ void Interface::draw_setup(Canvas &canvas, const Status &status)
 	}
 	switch (section_) {
 	case Controllers: draw_controllers(canvas, status); break;
-	case Look: draw_look(canvas); break;
+	case Look: draw_look(canvas, seconds_); break;
 	case Tongue: draw_language(canvas); break;
 	case General: draw_general(canvas); break;
-	case Credits: draw_credits(canvas); break;
+	case Credits: draw_credits(canvas, status); break;
 	case News: draw_news(canvas, seconds_); break;
 	case Network: draw_network(canvas, status); break;
 	default: draw_system(canvas, status); break;

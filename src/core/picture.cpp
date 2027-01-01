@@ -197,6 +197,17 @@ std::optional<Image> make_wide(Bytes file)
 	return image;
 }
 
+std::optional<Image> make_square(Bytes file, int side)
+{
+	const Pixels pixels = decode(file, Art::Wide);
+	if (!pixels.data())
+		return std::nullopt;
+	Image image = { side, side, std::vector<uint32_t>(static_cast<size_t>(side) * static_cast<size_t>(side)) };
+	const float width = static_cast<float>(pixels.width), height = static_cast<float>(pixels.height), least = std::min(width, height);
+	draw(image, { pixels.data(), pixels.width, pixels.height }, (width - least) / 2, (height - least) / 2, least, least, 0, 0, side, side);
+	return image;
+}
+
 std::optional<Image> make_cover(Bytes file)
 {
 	const Pixels pixels = decode(file, Art::Cover);

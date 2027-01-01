@@ -34,7 +34,7 @@ struct Settings {
 	bool check_updates = true; // the launcher's and the plug-ins', once each time it opens
 	bool auto_update = false;  // and installs them by itself
 	bool set_clock = true;     // the console's, from the internet
-	bool hide_private = false; // addresses, the FTP password and the profile become dots, to record the screen
+	bool hide_private = false; // addresses and the FTP password become dots, to record the screen
 	bool assistants = false;   // may open games and see the screen, over FTP
 	static constexpr int CONSOLES_ZONE = 9999;
 	int time_zone = CONSOLES_ZONE; // minutes ahead of UTC

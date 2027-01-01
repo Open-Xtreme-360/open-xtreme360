@@ -27,6 +27,7 @@ Your settings, games list and play time, covers, the profile you chose, the brow
 As on any site, whoever answers sees your IP address.
 
 - **Updates:** when it opens, the launcher asks GitHub for new versions, and for the list of plug-ins. Turn it off in Settings > General.
+- **About:** opening it in Settings brings the author's picture from GitHub.
 - **Date and time:** from `time.cloudflare.com` or `pool.ntp.org`. Turn it off in the same place.
 - **Covers and game servers:** only at the addresses you add. They receive the code or the name of the game asked for.
 - **Browser:** the sites you open, and DuckDuckGo for searches. Cookies are forgotten when it closes.

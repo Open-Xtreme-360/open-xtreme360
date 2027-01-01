@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 #include <utility>
 
+#include "core/file.h"
 #include "core/package.h"
 #include "core/text.h"
 #include "core/xbe.h"
@@ -253,7 +254,7 @@ void scan_roms(const std::string &folder, int levels, const std::vector<RomSyste
 		game.system = system->name;
 		for (const std::string &path : rom_files(game.path)) {
 			if (stat(path.c_str(), &info) == 0)
-				game.size_bytes += static_cast<uint64_t>(info.st_size);
+				game.size_bytes += file_bytes(info.st_size);
 		}
 		games.push_back(std::move(game));
 	}
@@ -372,7 +373,7 @@ uint64_t folder_bytes(const std::string &folder, const std::atomic<bool> *stop)
 		if (stopped(stop))
 			return 0;
 		if (stat((folder + "/" + name).c_str(), &info) == 0)
-			bytes += static_cast<uint64_t>(info.st_size);
+			bytes += file_bytes(info.st_size);
 	}
 	for (const std::string &name : list(folder, true)) {
 		if (stopped(stop))

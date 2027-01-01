@@ -121,10 +121,12 @@ void Launcher::save_settings()
 	worker_->save_text(SETTINGS_FILE, write_settings(interface_.settings()), [](const std::string &text) { return write_settings(parse_settings(text)); });
 }
 
-// Brings back what's the user's in the plug-ins, if it's gone, and takes a snapshot of everything if it's time.
+// Brings back what's the user's in the plug-ins, if it's gone, and takes a snapshot of everything if it's time. And finds the
+// user's themes, as an assistant may ask for one before the screen does.
 void Launcher::look_after_kept_files()
 {
 	worker_->post([brought = brought_] {
+		brought->themes.put(read_themes(THEMES_FOLDER));
 		const std::string backup = std::string(OWN_FOLDER) + BACKUP_FOLDER;
 		// In a snapshot they're called browser.user-favorites.txt.
 		constexpr char USERS[] = "user-";
@@ -357,6 +359,8 @@ void Launcher::take_results()
 		interface_.set_found(found->first, std::move(found->second));
 	if (const auto images = brought_->images.take())
 		interface_.set_images(*images);
+	if (auto themes = brought_->themes.take())
+		interface_.set_themes(std::move(*themes));
 	if (brought_->recovered.take())
 		interface_.say("kept_recovered");
 	if (const auto saved = brought_->events_saved.take())
@@ -416,7 +420,7 @@ void Launcher::refresh_status()
 	if (remote.assistants) {
 		const Heat heat = status_.heat.value_or(Heat{});
 		char text[256];
-		snprintf(text, sizeof text, R"({"version":"%s","clock":"%s","degrees":{"processor":%d,"graphics":%d,"memory":%d},"memory_mb":{"used":%u,"total":%u},"controllers":%u,"covers":)",
+		snprintf(text, sizeof text, R"({"version":"%s","clock":"%s","degrees":{"processor":%d,"graphics":%d,"memory":%d},"memory_mb":{"used":%u,"total":%u},"controllers":%u,"asks":true,"covers":)",
 			XTREME360_VERSION, status_.clock.c_str(), static_cast<int>(heat.cpu), static_cast<int>(heat.gpu), static_cast<int>(heat.memory),
 			static_cast<unsigned>(status_.memory_used >> 20), static_cast<unsigned>(status_.memory_total >> 20), static_cast<unsigned>(status_.pads.size()));
 		std::vector<std::pair<std::string, CoversState>> covers;
@@ -485,6 +489,21 @@ void Launcher::sign_in_last()
 		else if (profiles.size() == 1)
 			(void)sign_in(profiles[0].id);
 	});
+}
+
+// Many games listen only to the first player, or to the one with the profile. So the controller in use becomes the first, and
+// the profile goes to it.
+void Launcher::follow_pad()
+{
+	if (!(pads_were_ & 1u << last_pad_))
+		return;
+	if (last_pad_ != 0 && put_pad_first(last_pad_)) {
+		events().add("Controller " + std::to_string(last_pad_ + 1) + " is now the first");
+		last_pad_ = 0;
+		pads_were_ = 0; // all are named again
+	}
+	if (const auto profile = signed_in(); profile && profile->user != last_pad_)
+		(void)sign_in(profile->id, last_pad_);
 }
 
 bool Launcher::run()
@@ -569,6 +588,7 @@ bool Launcher::run()
 			const size_t space = std::min(wanted->find(' '), wanted->size());
 			answer(interface_.add_covers(wanted->substr(0, space), wanted->substr(std::min(space + 1, wanted->size()))));
 		}
+		watch_assistant();
 		steps.mark("update");
 		if (request.play) {
 			const Game game = *request.play;

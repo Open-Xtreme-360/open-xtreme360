@@ -27,6 +27,7 @@ Seus ajustes, a lista de jogos e o tempo de jogo, as capas, o perfil que você e
 Como em qualquer site, quem responde vê seu endereço IP.
 
 - **Atualizações:** ao abrir, o launcher pergunta ao GitHub se há versões novas e qual é a lista de plug-ins. Desligue em Ajustes > Geral.
+- **Sobre:** ao abrir essa parte dos Ajustes, a foto do autor vem do GitHub.
 - **Data e hora:** de `time.cloudflare.com` ou `pool.ntp.org`. Desligue no mesmo lugar.
 - **Capas e servidores de jogos:** só nos endereços que você adicionar. Eles recebem o código ou o nome do jogo procurado.
 - **Navegador:** os sites que você abre, e o DuckDuckGo nas pesquisas. Os cookies são esquecidos ao fechar.

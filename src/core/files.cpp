@@ -12,6 +12,7 @@
 #include <unistd.h>
 #include <utility>
 
+#include "core/file.h"
 #include "core/text.h"
 
 namespace x360 {
@@ -92,8 +93,8 @@ void measure(const std::string &path, uint64_t &bytes, uint64_t &space)
 			measure(join_path(path, entry.name), bytes, space);
 		return;
 	}
-	bytes += static_cast<uint64_t>(info.st_size);
-	space += static_cast<uint64_t>(info.st_size);
+	bytes += file_bytes(info.st_size);
+	space += file_bytes(info.st_size);
 }
 
 } // namespace
@@ -108,7 +109,7 @@ std::vector<FileEntry> list_entries(const std::string &folder)
 		if (entry.name == "." || entry.name == ".." || stat(join_path(folder, entry.name).c_str(), &info) != 0)
 			continue;
 		entry.folder = S_ISDIR(info.st_mode);
-		entry.bytes = entry.folder ? 0 : static_cast<uint64_t>(info.st_size);
+		entry.bytes = entry.folder ? 0 : file_bytes(info.st_size);
 		entries.push_back(std::move(entry));
 	}
 	if (directory)
@@ -319,7 +320,7 @@ FileError FileRunner::copy_tree(const std::string &from, const std::string &to, 
 	if (stat(from.c_str(), &info) != 0)
 		return FileError::Read;
 	if (!S_ISDIR(info.st_mode)) {
-		const FileError error = copy_file(from, to, static_cast<uint64_t>(info.st_size));
+		const FileError error = copy_file(from, to, file_bytes(info.st_size));
 		return error == FileError::None && verify ? compare(from, to) : error;
 	}
 	if (mkdir(to.c_str(), 0777) != 0)

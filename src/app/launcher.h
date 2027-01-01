@@ -48,7 +48,7 @@ inline float milliseconds_since(Clock::time_point start)
 constexpr char OWN_FOLDER[] = "game:/";
 constexpr char SETTINGS_FILE[] = "game:/settings.json";
 constexpr char COVERS_FOLDER[] = "game:/covers";
-constexpr char THEME_FILE[] = "game:/theme.json";
+constexpr char THEME_FILE[] = "game:/theme.json", THEMES_FOLDER[] = "game:/themes";
 constexpr char PLAYED_FILE[] = "game:/playing.txt", PLAYED_NAME[] = "\\playing.txt";
 constexpr char PLUGINS_NAME[] = "\\plugins\\";
 constexpr char CONTROLLERS_PLUGIN[] = "controllers"; // whose driver's controllers the launcher maps
@@ -113,6 +113,7 @@ private:
 	static std::shared_ptr<DrawnAvatar> draw_avatar(FoundAvatar found);
 	static FoundAvatar keep_avatar(DrawnAvatar &drawn);
 	void sign_in_last();
+	void follow_pad();
 	void name_pad(uint32_t user);
 	int place_of(uint32_t user) const;
 	void start_resident();
@@ -123,10 +124,13 @@ private:
 	void leave_residents();
 	void take_play_time(const std::string &kept);
 	void answer(const Request &request);
+	std::string answer_assistant(const std::string &command);
+	void watch_assistant();
 	void scan();
 	void new_password();
 	std::optional<ImTextureRef> art(const Game &game, Art kind);
 	void take_covers();
+	void take_author();
 	void take_cover(const Cover &loaded);
 	void watch_update();
 	void forget_cover(const std::string &path);
@@ -153,6 +157,7 @@ private:
 		Mailbox<std::pair<std::string, std::vector<FileEntry>>> folders[2];
 		Mailbox<std::pair<std::string, std::vector<Game>>> found;
 		Mailbox<std::vector<std::string>> images;
+		Mailbox<std::vector<ThemeFile>> themes;
 		Mailbox<std::string> new_cover;
 		Mailbox<std::pair<XtremepadLink *, std::string>> resident; // and the time it left in PLAYED_FILE
 		Mailbox<std::string> plugins_stopped; // those the console stopped on, twice in a row
@@ -192,15 +197,14 @@ private:
 	uint32_t frame_ = 0;
 	bool reading_ = false, reading_disc_ = false;
 	std::vector<std::string> scanned_; // the drives with games, as they were when last looked through
-#ifdef XTREME360_DEV
-	std::vector<uint16_t> presses_;
-#endif
+	std::vector<uint16_t> presses_; // from a computer, to come one after the other
+	std::optional<std::pair<Request, int>> leaving_; // what an assistant asked for that ends this, and the frames left
 	std::string profile_id_;
 	uint64_t avatar_of_ = 0;
 	uint32_t avatar_user_ = 0;
 	bool avatar_wanted_ = false, avatar_busy_ = false;
 	std::shared_ptr<DrawnAvatar> drawn_avatar_; // until the GPU is done
-	XsdkTexture avatar_picture_ = {};
+	XsdkTexture avatar_picture_ = {}, author_picture_ = {};
 	XtremepadLink *resident_ = nullptr; // the plugin's memory, once it's loaded
 	uint32_t pads_were_ = 0; // a bit for each player with a controller
 	std::string pad_names_[CONTROLLERS];

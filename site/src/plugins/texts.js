@@ -166,7 +166,7 @@ export const PLUGINS = {
         { name: 'Add it to your assistant', text: 'On Linux, install it as a service, with the address and password the console shows in /etc/xtreme360/mcp.conf.' },
         { name: 'Ask', text: '"What did I play the most?" "Open uCity."' },
       ],
-      facts: [['list_games', 'what you have'], ['console_status', 'temperatures, memory'], ['screenshot', 'what the TV shows'], ['open_game', 'opens one'], ['add_covers_address', 'finds more covers']],
+      facts: [['list_games', 'what you have'], ['console_status', 'temperatures, memory'], ['screenshot', 'what the TV shows'], ['open_game', 'opens one'], ['add_covers_address', 'finds more covers'], ['downloads', 'how much is done'], ['recent_events', 'what went wrong'], ['list_folder, read_text', 'folders and logs'], ['restart_or_turn_off', 'opens the launcher again']],
       limits: 'Off until you turn it on. It works while the launcher is open, not during a game, and only on your own network.',
     },
     'pt-BR': {
@@ -181,7 +181,7 @@ export const PLUGINS = {
         { name: 'Adicione ao seu assistente', text: 'No Linux, instale como serviço, com o endereço e a senha que o console mostra em /etc/xtreme360/mcp.conf.' },
         { name: 'Peça', text: '"O que eu mais joguei?" "Abre o uCity."' },
       ],
-      facts: [['list_games', 'o que você tem'], ['console_status', 'temperaturas, memória'], ['screenshot', 'o que está na TV'], ['open_game', 'abre um jogo'], ['add_covers_address', 'acha mais capas']],
+      facts: [['list_games', 'o que você tem'], ['console_status', 'temperaturas, memória'], ['screenshot', 'o que está na TV'], ['open_game', 'abre um jogo'], ['add_covers_address', 'acha mais capas'], ['downloads', 'quanto já baixou'], ['recent_events', 'o que deu errado'], ['list_folder, read_text', 'pastas e logs'], ['restart_or_turn_off', 'reabre o launcher']],
       limits: 'Vem desligado. Funciona com o launcher aberto, não durante um jogo, e só na sua própria rede.',
     },
   },

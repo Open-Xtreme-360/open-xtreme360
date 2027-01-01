@@ -265,14 +265,14 @@ void Interface::draw_sheet(Canvas &canvas, const Status &status, float seconds)
 	float y = 102;
 	if (sheet_.shows_status) {
 		constexpr float RADIUS = 36, MIDDLE = 74;
-		const bool someone = !status.profile.empty(), seen = someone && !settings_.hide_private;
-		canvas.circle(x + RADIUS, MIDDLE, RADIUS, someone && !(seen && status.avatar) ? theme_.accent : raised());
-		if (seen && status.avatar)
+		const bool someone = !status.profile.empty();
+		canvas.circle(x + RADIUS, MIDDLE, RADIUS, someone && !status.avatar ? theme_.accent : raised());
+		if (someone && status.avatar)
 			canvas.image({ x, MIDDLE - RADIUS, 2 * RADIUS, 2 * RADIUS }, *status.avatar, RADIUS);
 		else
-			canvas.text(Font::DisplayExtraBold, 34, x + RADIUS, MIDDLE, someone ? text_color_on(theme_.accent) : DIM, seen ? first_letter(status.profile) : "?", Align::Center);
+			canvas.text(Font::DisplayExtraBold, 34, x + RADIUS, MIDDLE, someone ? text_color_on(theme_.accent) : DIM, someone ? first_letter(status.profile) : "?", Align::Center);
 		const float name = x + 2 * RADIUS + 16;
-		canvas.text(Font::DisplayExtraBold, 26, name, MIDDLE - 12, INK, someone ? veiled(status.profile) : texts_.get("menu_no_profile"), Align::Left, x + width - name);
+		canvas.text(Font::DisplayExtraBold, 26, name, MIDDLE - 12, INK, someone ? status.profile : texts_.get("menu_no_profile"), Align::Left, x + width - name);
 		canvas.text(Font::Text, 17, name, MIDDLE + 16, DIM, texts_.get(someone ? "menu_profile_active" : "menu_profile_choose"), Align::Left, x + width - name);
 		y = 140;
 	} else {

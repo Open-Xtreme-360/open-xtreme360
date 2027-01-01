@@ -334,8 +334,10 @@ void Interface::enter_screen(Canvas &canvas, int mark, float seconds)
 		drawn_details_ = details_;
 	}
 	const float lasts = LASTS[theme_.transition_speed];
-	if (theme_.transition == AT_ONCE || entering_ >= lasts)
+	if (theme_.transition == AT_ONCE || entering_ >= lasts) {
+		entering_ = 1; // over, even if the next theme's lasts longer
 		return;
+	}
 	entering_ += std::min(seconds, 1.0f / 30);
 	const float left = 1 - std::min(entering_ / lasts, 1.0f), still = left * left * left;
 	canvas.enter(mark, 1 - still, theme_.transition == FADE || theme_.transition == GROW ? 0 : SLIDE * still * entering_side_,
@@ -530,6 +532,11 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 			hint("A", GREEN, "news_browse");
 		if (section_ == Controllers && !inside_ && can_map())
 			hint("Y", YELLOW, "pad_map");
+		if (section_ == Look && inside_ && !look_line_ && theme_at_ < themes_.size() && !themes_[theme_at_].file.empty())
+			hint("Y", YELLOW, "action_delete");
+		// Once something of one's own is confirmed, until it's a theme.
+		if (can_save_look())
+			hint("X", BLUE, "look_save");
 		if (section_ == System && update_.state == UpdateStatus::Available)
 			hint("A", GREEN, "update_now");
 		else if (section_ == System && (update_.state <= UpdateStatus::Current || update_.state == UpdateStatus::Failed) && update_.state != UpdateStatus::Checking)

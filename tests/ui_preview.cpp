@@ -305,6 +305,7 @@ int main(int argc, char **argv)
 	};
 	ControllersLink *driven = nullptr;
 	std::vector<Game> library;
+	std::vector<ThemeFile> more_themes;
 	const auto shot = [&](const char *name, size_t games, size_t apps, std::initializer_list<uint16_t> presses, int width, Theme theme = {}, Settings settings = {}) {
 		if (wanted_names != argv + argc && std::none_of(wanted_names, argv + argc, [&](const char *wanted) { return std::string_view(wanted) == name; }))
 			return;
@@ -317,6 +318,7 @@ int main(int argc, char **argv)
 		interface.set_servers(servers, shelf);
 		interface.set_downloads(downloads);
 		interface.set_controllers(driven);
+		interface.set_themes(more_themes);
 		if (std::string_view(name).starts_with("release")) {
 			interface.set_release_notes(std::make_shared<const std::string>(load_file("docs/releases/0.0.4-beta.md", 16384)));
 			interface.show_news_of("0.0.4");
@@ -460,10 +462,13 @@ int main(int argc, char **argv)
 	shot("pad-map-stick", 14, 3, { LB, LB, BUTTON_Y, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, A }, 1280);
 	driven = nullptr;
 	status.pads = { { .name = "Xbox 360", .buttons = BUTTON_A, .left_x = 20000 } };
-	shot("look", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN }, 1280);
-	shot("look-shown", 14, 3, { LB, LB, DOWN, A, RIGHT, RIGHT, A, RIGHT, RIGHT, RIGHT }, 1280);
-	shot("look-straight", 30, 3, { LB, LB, DOWN, A, RIGHT, RIGHT, RIGHT }, 1280, { .corner_radius = 0 });
+	shot("look", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280);
+	shot("look-own", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT, A }, 1280);
+	shot("look-shown", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT, RIGHT, A, RIGHT, RIGHT, RIGHT }, 1280);
+	shot("look-straight", 30, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT, RIGHT, RIGHT }, 1280, { .corner_radius = 0 });
+	status.author = drawn_cover(2);
 	shot("credits", 14, 3, { LB, LB, BUTTON_UP, BUTTON_UP }, 1920);
+	status.author.reset();
 	shot("release", 14, 3, { 0, 0 }, 1280);
 	shot("release-all", 14, 3, { 0, 0, RIGHT, A }, 1280);
 	shot("release-waits", 14, 3, { 0, 0, A, RB }, 1280);
@@ -472,8 +477,21 @@ int main(int argc, char **argv)
 	shot("news-end", 14, 3, { LB, LB, BUTTON_UP, A, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280);
 	shot("general-straight", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN }, 1280, { .corner_radius = 0 });
 	shot("games-straight", 30, 3, { RB, RIGHT, RIGHT }, 1280, { .corner_radius = 0 });
-	shot("picker", 14, 3, { LB, LB, DOWN, A, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, A, RB, RB, RB, RB, RB, RB, RB, RB }, 1280);
-	shot("picker-ground", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT, RIGHT, RIGHT, RIGHT, A }, 1280);
+	shot("picker", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, A, RB, RB, RB, RB, RB, RB, RB, RB }, 1280);
+	shot("picker-ground", 14, 3, { LB, LB, DOWN, A, BUTTON_UP, RIGHT, RIGHT, RIGHT, RIGHT, A }, 1280);
+	shot("themes", 14, 3, { LB, LB, DOWN, A }, 1280);
+	shot("themes-shown", 14, 3, { LB, LB, DOWN, A, RIGHT, RIGHT }, 1280);
+	{
+		std::vector<ThemeFile> users;
+		for (const auto &[name, accent] : std::initializer_list<std::pair<const char *, uint32_t>>{ { "Neon", 0x00E5FF }, { "Forest", 0x9CCC65 }, { "Coral", 0xFF7F6B }, { "Gold", 0xF2CF4A }, { "Berry", 0xD16BFF }, { "Mint", 0x7FE0C0 } }) {
+			Theme theme = { .name = name, .accent = accent };
+			set_background(theme, accent);
+			users.push_back({ theme, name });
+		}
+		more_themes = std::move(users);
+		shot("themes-full", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN }, 1280);
+		more_themes.clear();
+	}
 	shot("language", 14, 3, { LB, LB, DOWN, DOWN, A, BUTTON_UP, A }, 1280);
 	shot("languages", 14, 3, { LB, LB, DOWN, DOWN, A }, 1280);
 	shot("general", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN }, 1280);
@@ -657,14 +675,58 @@ int main(int argc, char **argv)
 				saved |= look.update(one).save_theme;
 			return saved;
 		};
-		CHECK(!press({ LB, LB, DOWN, A, RIGHT, RIGHT }) && look.theme().accent == 0xFF9A4D);
+		CHECK(!press({ LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT, RIGHT }) && look.theme().accent == 0xFF9A4D);
 		CHECK(!press({ DOWN }) && look.theme() == Theme{} && !press({ BUTTON_UP, RIGHT, LB }) && look.theme() == Theme{});
 		CHECK(!press({ RB, A, RIGHT }) && look.theme().accent == 0x5AA9FF);
 		CHECK(press({ A }) && look.theme().accent == 0x5AA9FF);
 		CHECK(press({ A }) && look.theme().corner_radius == 0);
 		press({ A, A, A, A, A, A, A });
 		CHECK(look.theme().accent == 0x5AA9FF && look.theme().corner_radius == 0 && look.theme().shadow == 0);
+		// The themes come after the last line, and are left by either side.
 		CHECK(press({ DOWN, A }) && look.theme() == Theme{});
+		CHECK(!press({ BUTTON_UP, RIGHT }) && look.theme().background_top == 0x1A2A3F && !press({ DOWN, RIGHT }) && look.theme().name == "Zorin");
+	}
+
+	// Going along the themes nothing moves, whatever transition each has. Choosing a transition shows it.
+	{
+		Interface still({ .transition = 0 }, languages(), "en", {});
+		Picture none{ 1280, 720 };
+		const auto drawn = [&] {
+			frame(still, status, none, 1 / 60.0f, false);
+			std::vector<float> all;
+			for (const ImDrawList *const list : ImGui::GetDrawData()->CmdLists) {
+				for (const ImDrawVert &vertex : list->VtxBuffer)
+					all.insert(all.end(), { vertex.pos.x, vertex.pos.y, static_cast<float>(vertex.col >> IM_COL32_A_SHIFT) });
+			}
+			return all;
+		};
+		const auto moves = [&](uint16_t press) {
+			(void)still.update(press);
+			const std::vector<float> first = drawn();
+			for (int i = 0; i < 90; i++)
+				(void)drawn();
+			return first != drawn();
+		};
+		(void)drawn();
+		for (const uint16_t one : { LB, LB, DOWN, A })
+			(void)moves(one);
+		for (const uint16_t one : std::initializer_list<uint16_t>{ RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, BUTTON_LEFT, BUTTON_LEFT, BUTTON_UP, BUTTON_LEFT })
+			CHECK(!moves(one));
+		for (const uint16_t one : { A, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN })
+			(void)moves(one);
+		CHECK(moves(RIGHT));
+	}
+
+	// The author's picture is asked for once each time that section is gone to, and never before.
+	{
+		Interface about({}, languages(), "en", {});
+		const auto asks = [&](std::initializer_list<uint16_t> presses) {
+			int times = 0;
+			for (const uint16_t one : presses)
+				times += about.update(one).author_picture;
+			return times;
+		};
+		CHECK(asks({ 0, LB, LB, 0, BUTTON_UP, 0 }) == 0 && asks({ BUTTON_UP, 0, 0, 0 }) == 1 && asks({ BUTTON_UP, 0, DOWN, 0, 0 }) == 1);
 	}
 
 	// Without looking for updates none installs by itself, and one that does has to be looked for.
@@ -817,16 +879,16 @@ int main(int argc, char **argv)
 		CHECK(some.update(BUTTON_Y).save_events == "usb1:/" && some.take_said().empty());
 	}
 
-	// With private data hidden, the screens are the same whoever it is, and aren't otherwise.
+	// With private data hidden, the screens are the same wherever it is, and aren't otherwise. The profile always shows.
 	{
-		const auto draw = [&](bool hide, bool other, std::initializer_list<uint16_t> buttons) {
+		const auto draw = [&](bool hide, bool other, std::initializer_list<uint16_t> buttons, const char *profile = "Player 1") {
 			const std::string url = other ? "http://10.1.2.3:8361/" : "http://192.168.0.5:8360/";
 			const auto index = std::make_shared<ServerIndex>(ServerIndex{ other ? "Ana's" : "Shelf", { { .id = "z", .name = "Zebra", .system = "Xbox 360", .bytes = 1000, .files = "x.json" } } });
 			Interface some({}, languages(), "en", { .ftp = true, .hide_private = hide, .covers = { url + "Covers/" }, .servers = { url } });
 			some.set_library({});
 			some.set_servers({ { url, GameServer::Ready, index } }, make_shelf({ { index, url } }));
 			Status mine = status;
-			mine.profile = other ? "Ana" : "Player 1";
+			mine.profile = profile;
 			mine.ftp_address = other ? "10.1.2.4" : "192.168.0.10";
 			mine.ftp_password = other ? "87654321" : "12345678";
 			for (const uint16_t button : buttons)
@@ -837,7 +899,6 @@ int main(int argc, char **argv)
 			return picture.rgb;
 		};
 		const std::initializer_list<uint16_t> SCREENS[] = {
-			{ BUTTON_BACK }, // the menu, with the profile
 			{ LB, LB, DOWN, DOWN, DOWN, A }, // General
 			{ LB, LB, DOWN, DOWN, DOWN, A, BUTTON_UP, A }, // the servers
 			{ LB, LB, DOWN, DOWN, DOWN, A, BUTTON_UP, A, A }, // one of them
@@ -849,6 +910,7 @@ int main(int argc, char **argv)
 			CHECK(draw(true, false, screen) == draw(true, true, screen));
 			CHECK(draw(false, false, screen) != draw(false, true, screen));
 		}
+		CHECK(draw(true, false, { BUTTON_BACK }, "Ana") != draw(true, false, { BUTTON_BACK }));
 	}
 
 	// With a download on its way nothing opens, but it offers to pause them all.
@@ -951,6 +1013,108 @@ int main(int argc, char **argv)
 		CHECK(chosen("Xbox 360", "Games/Zebra/default.xex", "http://192.168.0.5:8360/", 0, false) == "download");
 		CHECK(chosen("NES", "Roms/nes/zebra.nes", "http://192.168.0.5:8360/", 0) == "download and play");
 		CHECK(chosen("NES", "Roms/nes/zebra.nes", "http://192.168.0.5:8360/", 1) == "download");
+	}
+
+	// What an assistant changes: the same the screens can, and nothing it makes no sense of.
+	{
+		Interface some({}, languages(), "en", {});
+		CHECK(some.change("games.layout", "\"list\"")->save_settings && some.settings().layout == Layout::List);
+		CHECK(some.change("home.side", "\"favorites\"") && some.change("language", "\"pt-BR\"") && some.language() == "pt-BR");
+		CHECK(some.change("auto_update", "true") && some.change("check_updates", "false") && !some.settings().auto_update);
+		CHECK(some.change("time_zone", "-180") && some.settings().time_zone == -180 && some.change("time_zone", "null") && some.settings().time_zone == Settings::CONSOLES_ZONE);
+		CHECK(some.change("theme.accent", "\"#FF8800\"")->save_theme && some.theme().accent == 0xFF8800 && some.change("theme.corner_radius", "0") && !some.theme().corner_radius);
+		CHECK(some.change("theme.background", "\"#FFFFFF\"") && contrast(some.theme().surface, 0xFFFFFF) > 4.5);
+		const Settings before = some.settings();
+		const Theme theme = some.theme();
+		for (const auto &[name, value] : std::initializer_list<std::pair<const char *, const char *>>{ { "games.layout", "\"other\"" }, { "games.layout", "1" }, { "games", "1" }, { "none", "1" }, { "", "" },
+				 { "ftp", "true" }, { "assistants", "false" }, { "covers", "\"https://example.com/\"" }, { "language", "\"xx\"" }, { "time_zone", "7" }, { "servers", "[]" }, { "games.reversed", "tru" },
+				 { "theme.corner_radius", "99" }, { "theme.accent", "\"red\"" }, { "theme.surface", "\"#FFFFFF\"" }, { "theme.version", "9" } })
+			CHECK(!some.change(name, value));
+		CHECK(some.settings() == before && some.theme() == theme);
+		CHECK(some.change_theme(R"({"name":"Mine","accent":"#123456","background":"#FFFFFF"})")->save_theme && some.theme().name == "Mine" && contrast(some.theme().background_top, 0xFFFFFF) > 4.5);
+		CHECK(!some.change_theme("[]") && !some.change_theme("") && !some.use_theme("None") && some.use_theme("Terminal") && some.theme().corner_radius == 0);
+		CHECK(!some.keep_theme("Terminal") && !some.keep_theme("../x") && some.keep_theme("Green")->keep_theme->file == "Green" && some.theme().name == "Green");
+		CHECK(some.keep_theme(std::string(60, 'a'))->keep_theme->file.size() == 36);
+		// Going along them shows each, A chooses it and leaving brings back the one there was.
+		Interface walk({}, languages(), "en", {});
+		const auto press = [&](std::initializer_list<uint16_t> buttons) {
+			Request all;
+			for (const uint16_t one : buttons) {
+				const Request request = walk.update(one);
+				all.save_theme |= request.save_theme, all.list_themes |= request.list_themes;
+				if (!request.remove_theme.empty())
+					all.remove_theme = request.remove_theme;
+			}
+			return all;
+		};
+		CHECK(press({ LB, LB, DOWN, A }).list_themes);
+		CHECK(!press({ RIGHT }).save_theme && walk.theme().name == "Zorin");
+		CHECK(!press({ BUTTON_B }).save_theme && walk.theme() == Theme{});
+		CHECK(press({ A, RIGHT, RIGHT, A }).save_theme && walk.theme().name == "Ubuntu" && !press({ DOWN, BUTTON_B }).save_theme && walk.theme().name == "Ubuntu");
+		walk.set_themes({ { { .name = "Mine" }, "x/Mine.json" } });
+		// Only the user's can be deleted, and after a question.
+		CHECK(press({ A, BUTTON_Y, RIGHT, A }).remove_theme.empty());
+		Interface mine({ .name = "Mine" }, languages(), "en", {});
+		mine.set_themes({ { { .name = "Mine" }, "x/Mine.json" } });
+		std::string removed;
+		for (const uint16_t one : { LB, LB, DOWN, A, uint16_t{ BUTTON_Y }, RIGHT, A })
+			removed += mine.update(one).remove_theme;
+		CHECK(removed == "x/Mine.json");
+		// A look that's in no file gets one before another takes its place, or there's a question if there's no room.
+		{
+			Interface own({ .accent = 0x123456 }, languages(), "en", {});
+			const Request kept = *own.use_theme("Ubuntu");
+			CHECK(kept.save_theme && kept.keep_theme->theme.accent == 0x123456 && kept.keep_theme->file == "My look" && own.theme().name == "Ubuntu");
+			CHECK(!own.use_theme("Zorin")->keep_theme);
+			Interface full({ .accent = 0x123456 }, languages(), "en", {});
+			std::vector<ThemeFile> six;
+			for (int i = 0; i < 6; i++)
+				six.push_back({ { .name = "S" + std::to_string(i) }, "x" });
+			full.set_themes(six);
+			for (const uint16_t one : { LB, LB, DOWN, A, RIGHT, A })
+				CHECK(!full.update(one).save_theme);
+			CHECK(!full.update(RIGHT).save_theme && full.update(A).save_theme && full.theme().name == "Zorin");
+		}
+		// What's put together in Look can be a theme once A confirms it, and not while it's only shown.
+		{
+			Interface own({}, languages(), "en", {});
+			const auto last = [&](std::initializer_list<uint16_t> buttons) {
+				Request request;
+				for (const uint16_t one : buttons)
+					request = own.update(one);
+				return request;
+			};
+			(void)last({ LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT });
+			CHECK(!last({ BUTTON_X, BUTTON_START }).keep_theme && own.theme().accent == 0x5AA9FF);
+			CHECK(last({ A }).save_theme);
+			// A letter, and that's its name.
+			const auto kept = last({ BUTTON_X, A, BUTTON_START }).keep_theme;
+			CHECK(kept && kept->file.size() == 1 && kept->theme.accent == 0x5AA9FF && own.theme().name == kept->file);
+		}
+		// Twelve in all. Then it's one in place of another, and the files that don't fit aren't touched.
+		std::vector<ThemeFile> many;
+		for (int i = 0; i < 9; i++)
+			many.push_back({ { .name = "T" + std::to_string(i) }, "x/" + std::to_string(i) });
+		mine.set_themes(many);
+		CHECK(!mine.keep_theme("New") && mine.keep_theme("T0") && !mine.remove_theme("T8") && !mine.remove_theme("Zorin") && mine.remove_theme("T1")->remove_theme == "x/1");
+		many.resize(2);
+		mine.set_themes(many);
+		CHECK(mine.keep_theme("New").has_value());
+		CHECK(some.change_address(true, true, "me:secret@192.168.0.5:8360")->look_at_servers && !some.change_address(true, true, "me:secret@192.168.0.5:8360"));
+		CHECK(some.change_address(false, true, "https://example.com/{id}.png")->look_for_covers && !some.change_address(false, true, "ftp://x"));
+		const std::string told = some.told();
+		CHECK(!told.contains("secret") && !told.contains('\n') && told.contains("192.168.0.5:8360") && told.contains("example.com/{id}.png") && told.contains(R"("layout":"list")") && told.contains(R"("languages":["en",)"));
+		CHECK(!some.change_address(true, false, "other") && some.change_address(true, false, "http://192.168.0.5:8360/") && some.settings().servers.empty());
+		CHECK(some.change_address(false, false, "example.com/{id}.png") && some.settings().covers.empty());
+		Plugin plugin;
+		plugin.id = "one";
+		plugin.names = { { "en", "One" } };
+		plugin.program = "one.xex";
+		some.set_plugins({}, { plugin });
+		CHECK(!some.change_plugin("ON", "one") && !some.change_plugin("OPEN", "one") && some.change_plugin("INSTALL", "one")->install_plugin == "one");
+		some.set_plugins({ plugin }, { plugin });
+		CHECK(!some.change_plugin("OPEN", "one") && !some.change_plugin("OFF", "one") && !some.change_plugin("ON", "two") && !some.change_plugin("INSTALL", "one"));
+		CHECK(some.change_plugin("ON", "one")->save_settings && some.change_plugin("OPEN", "one")->open_plugin == "one" && some.change_plugin("REMOVE", "one")->remove_plugin == "one");
 	}
 
 	std::mt19937 random(360);

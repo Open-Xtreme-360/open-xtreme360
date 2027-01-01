@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Settings, Credits and support: who makes it, and codes for a phone to send support.
+// Settings, About: who makes it, and codes for a phone to send support.
 #include <algorithm>
 #include <cmath>
 #include <iterator>
@@ -10,11 +10,16 @@
 
 namespace x360 {
 
-void Interface::draw_credits(Canvas &canvas) const
+void Interface::draw_credits(Canvas &canvas, const Status &status) const
 {
 	canvas.text(Font::DisplayExtraBold, 30, INSIDE, 161, INK, texts_.get("settings_credits"), Align::Left, INSIDE_WIDTH);
-	canvas.text(Font::TextSemiBold, 20, INSIDE, 200, INK, std::string(AUTHOR), Align::Left, INSIDE_WIDTH);
-	canvas.text(Font::Text, 18, INSIDE, 229, DIM, texts_.get("credits_note"), Align::Left, INSIDE_WIDTH);
+	constexpr float FACE = 52, BESIDE_FACE = INSIDE + FACE + 14, BESIDE_WIDTH = INSIDE_WIDTH - FACE - 14;
+	constexpr Box FACE_BOX = { INSIDE, 188, FACE, FACE };
+	canvas.fill(FACE_BOX, raised(), 1, FACE / 2);
+	if (status.author)
+		canvas.image(FACE_BOX, *status.author, FACE / 2);
+	canvas.text(Font::TextSemiBold, 20, BESIDE_FACE, 201, INK, std::string(AUTHOR), Align::Left, BESIDE_WIDTH);
+	canvas.text(Font::Text, 18, BESIDE_FACE, 228, DIM, texts_.get("credits_note"), Align::Left, BESIDE_WIDTH);
 
 	struct Way {
 		const char *logo, *name;

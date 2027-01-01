@@ -29,6 +29,7 @@ constexpr uint32_t ORDINAL_PROFILE_ENUMERATE = 0x232;
 constexpr uint32_t ORDINAL_XEX_LOAD_IMAGE = 0x199;
 constexpr uint32_t ORDINAL_CONTENT_OPEN_FILE = 0x269;
 constexpr uint32_t ORDINAL_INPUT_CAPABILITIES_EX = 0x2AD;
+constexpr uint32_t ORDINAL_CALL_DPC = 0x376;
 
 constexpr char PACKAGE_LINK[] = "\\??\\xtpack:";
 constexpr char PACKAGE_DRIVE[] = "xtgame";
@@ -289,13 +290,14 @@ std::vector<Profile> list_profiles()
 	return profiles;
 }
 
-bool sign_in(uint64_t profile)
+bool sign_in(uint64_t profile, uint32_t user)
 {
 	using Logon = uint32_t (*)(const uint64_t *profiles, uint32_t flags, void *overlapped);
 	constexpr uint32_t ADD = 0x4, NO_DIALOG = 0x20, ALLOW_MESSAGE = 0x400;
-	constexpr uint64_t NO_ONE = 0;
+	constexpr uint32_t USERS = 4;
 	static const auto logon = find_export<Logon>("xam.xex", ORDINAL_USER_LOGON);
-	const uint64_t profiles[4] = { profile, NO_ONE, NO_ONE, NO_ONE };
+	uint64_t profiles[USERS] = {}; // no one on the others
+	profiles[user % USERS] = profile;
 	const uint32_t result = logon ? logon(profiles, ADD | NO_DIALOG | ALLOW_MESSAGE, nullptr) : ~0u;
 	xsdk_log_write("profile: signing in gave 0x%08X", static_cast<unsigned>(result));
 	return result == ERROR_SUCCESS;
@@ -315,6 +317,30 @@ std::optional<Profile> signed_in()
 		return profile;
 	}
 	return std::nullopt;
+}
+
+bool put_pad_first(uint32_t user)
+{
+	// What XamDeviceRemap runs, found by reading XAM in memory: the function itself refuses when a place is empty, as the first is
+	// once its controller is turned off.
+	using Remap = void (*)(void *dpc, void *context, const uint32_t *from, void *nothing);
+	using CallDpc = void (*)(Remap routine, void *context, uint32_t processor, const uint32_t *from, void *nothing);
+	constexpr uintptr_t REMAP = 0x816DA550;
+	constexpr uint32_t REMAP_START[] = { 0x7D8802A6, 0x48052E61, 0x9421FE60, 0x3D6081A8 };
+	constexpr uint32_t PROCESSOR = 2, USERS = 4;
+	static const auto call = find_export<CallDpc>("xboxkrnl.exe", ORDINAL_CALL_DPC);
+	if (user == 0 || user >= USERS)
+		return user == 0;
+	const auto *const start = reinterpret_cast<const uint32_t *>(REMAP);
+	if (!call || !MmIsAddressValid(reinterpret_cast<void *>(REMAP)) || !std::equal(std::begin(REMAP_START), std::end(REMAP_START), start))
+		return false;
+	// Each place's new controller, by its old place.
+	static uint32_t from[USERS];
+	for (uint32_t i = 0; i < USERS; i++)
+		from[i] = i;
+	std::swap(from[0], from[user]);
+	call(reinterpret_cast<Remap>(REMAP), nullptr, PROCESSOR, from, nullptr);
+	return true;
 }
 
 void leave_to_firmware(Firmware action)

@@ -63,6 +63,7 @@ struct Status {
 	int64_t now = 0; // seconds since 1970, to tell today from yesterday
 	std::string profile; // empty if no one is signed in
 	std::optional<ImTextureRef> avatar; // the profile's, square, on a transparent background
+	std::optional<ImTextureRef> author; // the picture of who makes it, square
 	float holding_b = 0; // how far it's from closing, up to 1
 	std::optional<DiscDrive> disc; // nothing until it's known
 	std::vector<Pad> pads; // those that are connected
@@ -85,12 +86,16 @@ struct Request {
 	std::string favorite;       // the path of the game to turn it on or off for
 	bool save_settings = false;
 	bool save_theme = false;
+	bool list_themes = false;
+	std::optional<ThemeFile> keep_theme; // one to make a file of, with this name
+	std::string remove_theme; // a file
 	bool save_profiles = false; // the controllers', which the plug-in's driver has
 	bool new_password = false;
 	bool check_memory = false;
 	std::string save_events; // the drive to copy the event log to
 	bool check_update = false;
 	bool install_update = false;
+	bool author_picture = false;
 	bool sign_in = false; // the console's own choice of profile
 	Power power = Power::None;
 	std::vector<std::pair<int, std::string>> list; // sides and the folders they're to show
@@ -129,6 +134,7 @@ public:
 	void set_library(const std::vector<Game> &games);
 	void set_drives(const std::vector<Drive> &drives);
 	// The answer to list_images.
+	void set_themes(std::vector<ThemeFile> users);
 	void set_images(const std::vector<std::string> &images);
 	// What a Request's list and find brought.
 	void set_folder(int side, const std::string &folder, std::vector<FileEntry> entries);
@@ -150,6 +156,16 @@ public:
 	CoversState covers_state(const std::string &address) const;
 	// From an assistant. instead_of is one that's there, as it's shown, or nothing.
 	Request add_covers(const std::string &address, const std::string &instead_of);
+	// The settings, the theme, the addresses and the plug-ins, in JSON, with no password.
+	std::string told() const;
+	// Nothing if it's refused. The value is in JSON, and its name is such as "games.layout" or "theme.accent".
+	std::optional<Request> change(std::string_view name, const std::string &value);
+	std::optional<Request> change_theme(const std::string &json); // all of it, as in a file, with "background" for all that's behind
+	std::optional<Request> use_theme(std::string_view name);
+	std::optional<Request> keep_theme(const std::string &name);
+	std::optional<Request> remove_theme(std::string_view name); // only one of the user's
+	std::optional<Request> change_address(bool server, bool add, const std::string &address);
+	std::optional<Request> change_plugin(std::string_view action, const std::string &id); // ON, OFF, INSTALL, REMOVE or OPEN
 	void set_covers_state(const std::string &address, CoversState state) { covers_states_[address] = state; }
 	// The controllers plug-in's driver, or null while it isn't loaded.
 	void set_controllers(ControllersLink *link);
@@ -346,6 +362,14 @@ private:
 	void update_look(uint16_t pressed, Request &request);
 	void update_picker(uint16_t pressed, Request &request);
 	void enter_look();
+	void enter_themes();
+	bool has_look(const Theme &theme) const;
+	bool can_save_look() const { return section_ == Look && inside_ && !has_look(look_before_ ? *look_before_ : theme_); }
+	void save_look();
+	void choose_theme(size_t at, Request &request);
+	bool update_themes(uint16_t pressed, Request &request);
+	float draw_themes(Canvas &canvas, float top) const;
+	Box theme_box(float top) const; // of the one that has the focus
 	void next_look_line();
 	void undo_look();
 	void open_picker(bool background);
@@ -360,7 +384,8 @@ private:
 	void follow_mapping(const Status &status, float seconds);
 	void draw_mapping(Canvas &canvas) const;
 	void draw_controllers(Canvas &canvas, const Status &status) const;
-	void draw_look(Canvas &canvas);
+	void draw_look(Canvas &canvas, float seconds);
+	void outline_look(Canvas &canvas, const Box &box, float corner, uint32_t color) const;
 	void draw_picker(Canvas &canvas) const;
 	void draw_language(Canvas &canvas) const;
 	void update_news(uint16_t pressed);
@@ -369,7 +394,7 @@ private:
 	void watch_news(float seconds);
 	void update_release(uint16_t pressed, Request &request);
 	void draw_release(Canvas &canvas) const;
-	void draw_credits(Canvas &canvas) const;
+	void draw_credits(Canvas &canvas, const Status &status) const;
 	void update_general(uint16_t pressed, Request &request);
 	void draw_general(Canvas &canvas);
 	void draw_network(Canvas &canvas, const Status &status);
@@ -495,6 +520,9 @@ private:
 	Section section_ = Controllers;
 	bool inside_ = false; // the focus is in the section rather than on the list of them
 	size_t look_line_ = 0, look_at_ = 0;
+	std::vector<ThemeFile> themes_ = own_themes(); // and the user's
+	size_t theme_at_ = 0; // the last is to save this one
+	float look_scroll_ = 0;
 	std::optional<Theme> look_before_; // the one confirmed, while another is shown
 	size_t general_line_ = 0;
 	size_t news_line_ = 0; // the section at the top
@@ -520,6 +548,7 @@ private:
 	std::string drawn_details_;
 	float entering_ = 1; // in seconds
 	float entering_side_ = 1;
+	bool about_shown_ = false;
 	size_t language_line_ = 0, network_line_ = 0;
 	std::optional<Picker> picker_;
 

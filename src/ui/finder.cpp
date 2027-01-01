@@ -39,6 +39,7 @@ void Interface::build_index()
 		{ "look_background", "cor tema color theme wallpaper", Look },
 		{ "look_corners", "tema theme", Look },
 		{ "look_shadow", "tema theme", Look },
+		{ "look_themes", "tema theme cor color aparencia json ubuntu zorin", Look },
 		{ "settings_language", "english portugues idioma language", Tongue },
 		{ "option_update_check", "atualizacao atualizar update version", General },
 		{ "option_auto_update", "atualizacao atualizar automatico update automatic", General },
@@ -54,7 +55,7 @@ void Interface::build_index()
 		{ "system_check", "defeito saves interna internal", System },
 		{ "events_save", "erro problema defeito relatar bug issue log registro report usb pendrive", System },
 		{ "system_storage", "hd disco disk memoria memory", System },
-		{ "settings_credits", "doar doacao apoiar bitcoin pix autor donate donation support author", Credits },
+		{ "settings_credits", "creditos credits doar doacao apoiar bitcoin pix autor donate donation support author", Credits },
 		{ "settings_news", "changelog recursos versao ajuda guia manual docs github features help guide", News },
 	};
 	for (const auto &[name, tags, section] : PLACES)
