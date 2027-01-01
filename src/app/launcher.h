@@ -100,6 +100,7 @@ private:
 	void forget_cover(const std::string &path);
 	void load_avatar();
 	void take_avatar();
+	void free_wave();
 	void draw_avatar();
 	void save_shot(uint32_t address) const;
 	void take_photo();
@@ -172,6 +173,7 @@ private:
 	HANDLE system_events_ = XamNotifyCreateListener(1, 0);
 	bool menu_open_ = false; // the Xbox menu, over the launcher
 	XsdkAvatar *avatar_ = nullptr;
+	const XsdkAvatarAnimation *wave_ = nullptr; // until it's freed
 	XsdkTexture avatar_picture_ = {};
 	std::thread avatar_thread_;
 	std::atomic<bool> avatar_loaded_ = false;

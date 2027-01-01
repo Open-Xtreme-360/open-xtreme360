@@ -84,6 +84,12 @@ void Launcher::load_avatar()
 	int result = XSDK_AVATAR_ERROR_NOT_FOUND;
 	for (uint32_t user = 0; user < CONTROLLERS && result != XSDK_AVATAR_OK; user++)
 		result = xsdk_avatar_load_profile(&new_avatar_, user);
+	// Read here, as the thread that draws would stop for them.
+	const XsdkAvatarAnimation *animation;
+	if (result == XSDK_AVATAR_OK) {
+		(void)xsdk_avatar_stock_animation(XSDK_AVATAR_ANIMATION_WAVE, &animation);
+		(void)xsdk_avatar_stock_animation(XSDK_AVATAR_ANIMATION_STAND, &animation);
+	}
 	xsdk_log_write("avatar: result %d in %.0f ms", result, static_cast<double>(milliseconds_since(began)));
 	if (result != XSDK_AVATAR_OK)
 		new_avatar_ = nullptr;
@@ -110,10 +116,23 @@ void Launcher::take_avatar()
 		xsdk_avatar_close(std::exchange(avatar_, nullptr));
 		return;
 	}
-	(void)xsdk_avatar_play(avatar_, XSDK_AVATAR_ANIMATION_WAVE, XSDK_AVATAR_ONCE);
+	if (xsdk_avatar_play(avatar_, XSDK_AVATAR_ANIMATION_WAVE, XSDK_AVATAR_ONCE) == XSDK_AVATAR_OK)
+		wave_ = xsdk_avatar_player(avatar_)->current.animation;
 	(void)xsdk_avatar_queue(avatar_, XSDK_AVATAR_ANIMATION_STAND, XSDK_AVATAR_LOOP);
 	status_.avatar = ImTextureRef(static_cast<ImTextureID>(reinterpret_cast<intptr_t>(&avatar_picture_)));
 	status_.has_avatar = true;
+}
+
+// It waves only as it arrives, and the wave takes 300 KB. An animation freed like this reads as one never loaded, so the
+// library loads it again when the next avatar waves.
+void Launcher::free_wave()
+{
+	const XsdkAvatarPlayer &player = *xsdk_avatar_player(avatar_);
+	for (const XsdkAvatarTrack &track : { player.previous, player.current, player.next }) {
+		if (track.animation == wave_)
+			return;
+	}
+	xsdk_avatar_animation_free(const_cast<XsdkAvatarAnimation *>(std::exchange(wave_, nullptr)));
 }
 
 // Head and shoulders, into a picture of their own, as at 1920x1080 the screen leaves eDRAM no room for depth.
@@ -134,6 +153,8 @@ void Launcher::draw_avatar()
 	xsdk_gpu_depth_stencil_state(&depth, &setting);
 	xsdk_gpu_set_depth_stencil(&depth);
 	xsdk_avatar_update(avatar_, 1.0f / 60.0f);
+	if (wave_)
+		free_wave();
 	xsdk_avatar_draw(avatar_, view_projection);
 	xsdk_gpu_resolve_texture(&avatar_picture_, 0);
 }
