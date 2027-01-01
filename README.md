@@ -127,6 +127,7 @@ the codes for your phone.
 
 - **Bitcoin:** `BC1QP8ZTY39CFJZ2S42H2WKZ5LS2JX3ARF4KT4VUFN`
 - **Pix** (Brazil), key: `dfc107e6-b3ef-4144-b8f7-2bee7e774e0e`
+- **PayPal**, on a phone with its app: [send](https://www.paypal.com/qrcodes/p2pqrc/KK7WMZJYRRJLG)
 
 ## License
 

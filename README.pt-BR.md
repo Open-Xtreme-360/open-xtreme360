@@ -127,6 +127,7 @@ códigos para o celular.
 
 - **Bitcoin:** `BC1QP8ZTY39CFJZ2S42H2WKZ5LS2JX3ARF4KT4VUFN`
 - **Pix**, chave aleatória: `dfc107e6-b3ef-4144-b8f7-2bee7e774e0e`
+- **PayPal**, em um celular com o app dele: [enviar](https://www.paypal.com/qrcodes/p2pqrc/KK7WMZJYRRJLG)
 
 ## Licença
 

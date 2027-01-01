@@ -11,5 +11,6 @@ inline constexpr std::string_view BITCOIN = "bitcoin:BC1QP8ZTY39CFJZ2S42H2WKZ5LS
 // the key's owner, whatever its name here.
 inline constexpr std::string_view PIX_KEY = "dfc107e6-b3ef-4144-b8f7-2bee7e774e0e";
 inline constexpr std::string_view PIX = "00020126580014br.gov.bcb.pix0136dfc107e6-b3ef-4144-b8f7-2bee7e774e0e5204000053039865802BR5909XTREME3606006BRASIL62070503***6304E0D9";
+inline constexpr std::string_view PAYPAL = "https://www.paypal.com/qrcodes/p2pqrc/KK7WMZJYRRJLG";
 
 } // namespace x360
