@@ -8,6 +8,7 @@
 | [mbedtls-xenon](https://github.com/xenosworks/mbedtls-xenon), Mbed TLS for the console | `third_party/mbedtls-xenon` (submodule) | Apache-2.0 or GPL-2.0-or-later |
 | [Mozilla's list of certificate authorities](https://curl.se/docs/caextract.html) | `third_party/mbedtls-xenon/programs/xsdk/cacert.pem` | MPL-2.0 |
 | [Red Hat Display and Red Hat Text](https://github.com/RedHatOfficial/RedHatFont) | `assets/fonts` | OFL-1.1 (`assets/fonts/OFL.txt`) |
+| Logos of Bitcoin, Pix and PayPal, from [Simple Icons](https://github.com/simple-icons/simple-icons) 13; each is its owner's trademark | `assets/fonts/Logos.ttf` | CC0-1.0 |
 | [Open Avatar Lib](https://github.com/F4b1-/open-avatar-lib), which draws the profile's avatar from the console's own files | `third_party/open-avatar-lib` (submodule) | MIT |
 | [cJSON](https://github.com/DaveGamble/cJSON) 1.7.19 | `third_party/cjson` | MIT |
 | [stb_image](https://github.com/nothings/stb) 2.30 | `third_party/stb` | MIT or public domain |

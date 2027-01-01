@@ -26,7 +26,7 @@ constexpr ImWchar FIRST_MARK = 0x80, ELLIPSIS_MARK = 0x85;
 constexpr char ELLIPSIS[] = "\xC2\x85";
 constexpr float MEASURED = 32;
 
-ImFont *fonts[4];
+ImFont *fonts[5];
 
 ImFont *font_of(Font font) { return fonts[static_cast<int>(font)]; }
 
@@ -69,8 +69,8 @@ void Canvas::load_fonts()
 	// Letters are white, so how much of each dot they cover is all there is to keep.
 	ImGui::GetIO().Fonts->TexDesiredFormat = ImTextureFormat_Alpha8;
 	const std::string_view files[] = { assets::display_extra_bold(), assets::display_bold(), assets::text_regular(),
-		assets::text_semi_bold() };
-	for (int i = 0; i < 4; i++) {
+		assets::text_semi_bold(), assets::logos() };
+	for (size_t i = 0; i < std::size(files); i++) {
 		ImFontConfig config;
 		config.FontDataOwnedByAtlas = false;
 		fonts[i] = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<char *>(files[i].data()),

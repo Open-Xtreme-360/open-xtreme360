@@ -17,14 +17,15 @@ void Interface::draw_credits(Canvas &canvas) const
 	canvas.text(Font::Text, 18, INSIDE, 229, DIM, texts_.get("credits_note"), Align::Left, INSIDE_WIDTH);
 
 	struct Way {
-		const char *name;
+		const char *logo, *name;
+		uint32_t color; // the logo's own
 		std::string_view first, second; // what the code holds, to be checked against what the phone read
 		QrCode code;
 	};
 	constexpr std::string_view ADDRESS = BITCOIN.substr(BITCOIN.find(':') + 1), LINK = PAYPAL.substr(PAYPAL.find("paypal.com"));
 	constexpr size_t LAST = LINK.rfind('/') + 1;
-	static const Way WAYS[] = { { "Bitcoin", ADDRESS.substr(0, 21), ADDRESS.substr(21), make_qr_code(BITCOIN) },
-		{ "Pix", PIX_KEY.substr(0, 18), PIX_KEY.substr(18), make_qr_code(PIX) }, { "PayPal", LINK.substr(0, LAST), LINK.substr(LAST), make_qr_code(PAYPAL) } };
+	static const Way WAYS[] = { { "A", "Bitcoin", 0xF7931A, ADDRESS.substr(0, 21), ADDRESS.substr(21), make_qr_code(BITCOIN) },
+		{ "B", "Pix", 0x32BCAD, PIX_KEY.substr(0, 18), PIX_KEY.substr(18), make_qr_code(PIX) }, { "C", "PayPal", 0x4FA3F7, LINK.substr(0, LAST), LINK.substr(LAST), make_qr_code(PAYPAL) } };
 	constexpr float GAP = 16, WIDE = (INSIDE_WIDTH - 2 * GAP) / 3, TOP = 254, SIDE = 222;
 	for (size_t i = 0; i < std::size(WAYS); i++) {
 		const Way &way = WAYS[i];
@@ -35,7 +36,10 @@ void Interface::draw_credits(Canvas &canvas) const
 		// The same white for all, whatever each code's size.
 		canvas.fill({ middle - SIDE / 2, card.y + 26, SIDE, SIDE }, 0xFFFFFF, 1, std::min(small_radius(), 8.0f));
 		canvas.qr_code(way.code, std::round((middle - side / 2) / 2) * 2, std::round((card.y + 26 + (SIDE - side) / 2) / 2) * 2, square, std::min(small_radius(), 8.0f));
-		canvas.text(Font::DisplayBold, 21, middle, card.y + 282, INK, way.name, Align::Center, WIDE - 32);
+		constexpr float LOGO = 19, NAME = 21, BESIDE = 9; // the logos are as high as a line of their size
+		const float logo = Canvas::text_width(Font::Logos, LOGO, way.logo), left = middle - (logo + BESIDE + Canvas::text_width(Font::DisplayBold, NAME, way.name)) / 2;
+		canvas.text(Font::Logos, LOGO, left, card.y + 282, way.color, way.logo);
+		canvas.text(Font::DisplayBold, NAME, left + logo + BESIDE, card.y + 282, INK, way.name);
 		canvas.text(Font::Text, 16, middle, card.y + 309, DIM, way.first, Align::Center, WIDE - 16);
 		canvas.text(Font::Text, 16, middle, card.y + 330, DIM, way.second, Align::Center, WIDE - 16);
 	}

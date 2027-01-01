@@ -11,7 +11,7 @@
 
 namespace x360 {
 
-enum class Font { DisplayExtraBold, DisplayBold, Text, TextSemiBold };
+enum class Font { DisplayExtraBold, DisplayBold, Text, TextSemiBold, Logos }; // Logos has one in each letter, from A (tools/make_logos.py)
 enum class Align { Left, Center, Right };
 
 // Draws on ImGui's background in the design's 1280x720 units, whatever the screen's size. Colors are 0xRRGGBB.
