@@ -5,14 +5,20 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <fstream>
 #include <functional>
+#include <iterator>
+#include <map>
 #include <optional>
 #include <random>
 #include <string>
 #include <vector>
 
 #include "core/navigation.h"
+#include "core/picture.h"
 #include "demo_art.h"
+#include "imgui_internal.h"
 #include "ui/assets.h"
 #include "pad/models.h"
 #include "screen_cost.h"
@@ -133,6 +139,30 @@ static void save(const Picture &picture, const std::string &path)
 }
 
 static bool english;
+
+// A picture from a file, kept until the end.
+static std::optional<ImTextureRef> picture_in(const std::string &path, Art art)
+{
+	static std::map<std::string, ImTextureData *> textures;
+	ImTextureData *&texture = textures[path];
+	if (!texture) {
+		std::ifstream file(path, std::ios::binary);
+		const std::string bytes(std::istreambuf_iterator<char>(file), {});
+		const Bytes data(reinterpret_cast<const uint8_t *>(bytes.data()), bytes.size());
+		const std::optional<Image> image = art == Art::Wide ? make_wide(data) : make_cover(data);
+		if (!image)
+			return std::nullopt;
+		texture = IM_NEW(ImTextureData)();
+		texture->Create(ImTextureFormat_RGBA32, image->width, image->height);
+		for (size_t i = 0; i < image->pixels.size(); i++) {
+			const uint32_t pixel = image->pixels[i];
+			reinterpret_cast<ImU32 *>(texture->Pixels)[i] = IM_COL32(pixel >> 16 & 0xFF, pixel >> 8 & 0xFF, pixel & 0xFF, 255);
+		}
+		texture->SetStatus(ImTextureStatus_WantCreate);
+		ImGui::RegisterUserTexture(texture);
+	}
+	return texture->GetTexRef();
+}
 
 static std::vector<Game> make_library(size_t games, size_t apps)
 {
@@ -273,12 +303,13 @@ int main(int argc, char **argv)
 			{ servers[0].url, index->games[3], Download::Done, Download::None, 40'976, 40'976, 0, 0 } };
 	};
 	ControllersLink *driven = nullptr;
+	std::vector<Game> library;
 	const auto shot = [&](const char *name, size_t games, size_t apps, std::initializer_list<uint16_t> presses, int width, Theme theme = {}, Settings settings = {}) {
 		if (wanted_names != argv + argc && std::none_of(wanted_names, argv + argc, [&](const char *wanted) { return std::string_view(wanted) == name; }))
 			return;
 		Interface interface(theme, languages(), english ? "en" : "pt-BR", settings);
 		interface.set_drives(drives);
-		interface.set_library(make_library(games, apps));
+		interface.set_library(library.empty() ? make_library(games, apps) : library);
 		interface.set_update(shown_update);
 		interface.set_plugins(installed, available);
 		interface.set_plugin_status(plugin_status);
@@ -339,11 +370,29 @@ int main(int argc, char **argv)
 	theme.surface = 0x1E2A3A;
 	theme.corner_radius = 0;
 	shot("theme", 14, 3, {}, 1280, theme);
-	// The colors Settings offers, for the site's own picker: look-<accent>-<background>.
-	const uint32_t ACCENTS[] = { 0x4CCB6C, 0x5AA9FF, 0xFF9A4D, 0xFF86B0, 0xF2CF4A, 0xF3F5F4 };
-	const uint32_t GROUNDS[][3] = { { 0x151918, 0x151918, 0x222827 }, { 0x1A2A3F, 0x0C121B, 0x1C2736 },
-		{ 0x352139, 0x150F18, 0x2B2030 }, { 0x1B3A2B, 0x0C130F, 0x1B2822 } };
-	if (!folder.empty()) {
+	// The colors Settings offers, for the site's own picker: look-<accent>-<background>, with the free games whose covers
+	// (ucity.png, ucity-wide.jpg and so on) are in the folder that ART names. tools/looks.sh asks for them.
+	if (const char *const art_folder = getenv("ART"); art_folder && !folder.empty()) {
+		const uint32_t ACCENTS[] = { 0x4CCB6C, 0x5AA9FF, 0xFF9A4D, 0xFF86B0, 0xF2CF4A, 0xF3F5F4 };
+		const uint32_t GROUNDS[][3] = { { 0x151918, 0x151918, 0x222827 }, { 0x1A2A3F, 0x0C121B, 0x1C2736 },
+			{ 0x352139, 0x150F18, 0x2B2030 }, { 0x1B3A2B, 0x0C130F, 0x1B2822 } };
+		const Status usual = status;
+		const std::vector<Drive> usual_drives = std::exchange(drives, { { Drive::HardDrive, 0, "hdd:/", 320'000'000'000, 314'000'000'000 } });
+		for (const auto &[id, name] : { std::pair("ucity", "uCity"), std::pair("herun", "He Run"), std::pair("miniplanets", "Miniplanets"),
+				 std::pair("nova", "Nova the Squirrel"), std::pair("speed", "Speed Test"), std::pair("240p", "240p Test"), std::pair("browser", "Browser") }) {
+			Game game;
+			game.name = name;
+			const bool app = name == std::string_view("Browser");
+			game.path = std::string(app ? "hdd:/Emulators/" : "hdd:/Roms/") + id;
+			game.kind = app ? GameKind::Folder : GameKind::Rom;
+			game.last_played = app ? 0 : status.now - static_cast<int64_t>(library.size() + 1) * 4000;
+			library.push_back(game);
+		}
+		status.disc = DiscDrive::Empty;
+		status.memory_used = 64u << 20;
+		status.art = [&](const Game &game, Art art) {
+			return picture_in(art_folder + game.path.substr(game.path.rfind('/')) + (art == Art::Wide ? "-wide.jpg" : ".png"), art);
+		};
 		for (size_t i = 0; i < std::size(ACCENTS); i++) {
 			for (size_t j = 0; j < std::size(GROUNDS); j++) {
 				Theme look;
@@ -351,9 +400,12 @@ int main(int argc, char **argv)
 				look.background_top = GROUNDS[j][0];
 				look.background_bottom = GROUNDS[j][1];
 				look.surface = GROUNDS[j][2];
-				shot(("look-" + std::to_string(i) + "-" + std::to_string(j)).c_str(), 14, 3, {}, 1280, look);
+				shot(("look-" + std::to_string(i) + "-" + std::to_string(j)).c_str(), 0, 0, {}, 1920, look);
 			}
 		}
+		library.clear();
+		status = usual;
+		drives = usual_drives;
 	}
 	shot("panel", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_START, BUTTON_DOWN, BUTTON_DOWN, BUTTON_RIGHT_SHOULDER }, 1280);
 	shot("details", 14, 3, { BUTTON_RIGHT, BUTTON_Y }, 1280);

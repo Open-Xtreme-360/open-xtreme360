@@ -1,4 +1,5 @@
-// The choices in the launcher's Settings > Look (src/ui/setup.cpp), in its order.
+// The choices in the launcher's Settings > Look (src/ui/setup.cpp), in its order: tools/looks.sh draws
+// the home screen in each pair.
 export const ACCENTS = ['#4ccb6c', '#5aa9ff', '#ff9a4d', '#ff86b0', '#f2cf4a', '#f3f5f4']
 export const GROUNDS = [
   { top: '#151918', bottom: '#151918', surface: '#222827' },
