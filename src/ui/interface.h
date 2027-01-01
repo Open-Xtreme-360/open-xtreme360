@@ -99,6 +99,7 @@ struct Request {
 	bool cancel_job = false;
 	bool look_for_plugins = false;
 	std::string install_plugin, remove_plugin, open_plugin; // by their ids
+	std::string open_file; // with open_plugin
 	bool look_at_servers = false; // those the settings have
 	bool games_opened = false;    // so what the servers have is asked again
 	bool look_for_covers = false; // in the settings' addresses, which are tried too
@@ -379,6 +380,7 @@ private:
 	void update_files(uint16_t pressed, Request &request);
 	void update_places(uint16_t pressed, Request &request);
 	void update_folders(uint16_t pressed, Request &request);
+	void open_file(Request &request);
 	void open_file_sheet();
 	void transfer(FileAction action, Request &request);
 	void copy_marked(Request &request);
@@ -401,7 +403,7 @@ private:
 	void list_plugin_apps();
 	Sheet about(const PluginRow &row) const;
 	void open_app_sheet(const PluginRow &row);
-	void open_plugin(const PluginRow &row, Request &request);
+	void open_plugin(const PluginRow &row, Request &request, const std::string &file = "");
 	void update_plugins(uint16_t pressed, Request &request);
 	void draw_plugins(Canvas &canvas, float seconds);
 

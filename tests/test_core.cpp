@@ -1133,6 +1133,9 @@ static void test_plugin_format()
 		CHECK(!parse_plugin(plugin_json("browser", "1.0.0", { { "app.xex", "X" }, { name, "X" } }, app)));
 	for (const char *const id : { "", "..", "a/b", "Upper", "a b", "x.new" })
 		CHECK(!parse_plugin(plugin_json(id, "1.0.0", { { "app.xex", "X" } }, app)));
+	const auto reads = parse_plugin(plugin_json("notepad", "1.0.0", { { "app.xex", "X" } }, app + ",\"opens\":[\"txt\",\"log\"]"));
+	CHECK(reads && reads->can_open("a.txt") && reads->can_open("DEFAULT.LOG") && reads->can_open("a.b.txt") && !reads->can_open("a.txt.bak") && !reads->can_open("txt") && !reads->can_open(".txt") && !reads->can_open("a."));
+	CHECK(!parse_plugin(plugin_json("notepad", "1.0.0", { { "app.xex", "X" } }, app + ",\"opens\":[\"../x\"]")) && !good->can_open("a.nes"));
 	const auto stays = parse_plugin(plugin_json("controllers", "1.0.0", { { "a.xex", "X" } }, ",\"resident\":\"a.xex\""));
 	const auto told = parse_plugin(plugin_json("browser", "1.0.0", { { "app.xex", "X" } }, app + ",\"help\":{\"en\":[\"One\",2,\"Two\"]}"));
 	CHECK(told && told->how_to_use("pt-BR") == std::vector<std::string>({ "One", "Two" }) && stays->how_to_use("en").empty());

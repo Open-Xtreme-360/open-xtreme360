@@ -12,7 +12,7 @@ namespace {
 
 using Json = std::unique_ptr<cJSON, decltype(&cJSON_Delete)>;
 
-constexpr size_t FILES_MAX = 32, STEPS_MAX = 6, SYSTEMS_MAX = 32, ID_MAX = 32;
+constexpr size_t FILES_MAX = 32, STEPS_MAX = 6, SYSTEMS_MAX = 32, OPENS_MAX = 32, ID_MAX = 32;
 constexpr size_t NAME_MAX_FATX = 42;
 constexpr uint64_t FILE_BYTES_MAX = 32 * 1024 * 1024, BYTES_MAX = 128 * 1024 * 1024;
 
@@ -98,6 +98,14 @@ std::optional<Plugin> read_plugin(const cJSON *json)
 			return std::nullopt;
 		plugin.systems.push_back(std::move(system));
 	}
+	cJSON_ArrayForEach(item, cJSON_GetObjectItemCaseSensitive(json, "opens")) {
+		const std::string text = cJSON_IsString(item) ? item->valuestring : "";
+		if (!is_id(text) || plugin.opens.size() == OPENS_MAX)
+			return std::nullopt;
+		plugin.opens.push_back(text);
+	}
+	if (!plugin.opens.empty() && plugin.program.empty())
+		return std::nullopt;
 	if ((!plugin.program.empty() && !has(plugin.program)) || (!plugin.resident.empty() && !has(plugin.resident))
 		|| (plugin.program.empty() && plugin.resident.empty() && plugin.systems.empty()) || plugin.bytes() > BYTES_MAX)
 		return std::nullopt;
@@ -126,6 +134,17 @@ const PluginFile *Plugin::file(const std::string &name) const
 {
 	const auto found = std::find_if(files.begin(), files.end(), [&](const PluginFile &file) { return file.name == name; });
 	return found == files.end() ? nullptr : &*found;
+}
+
+bool Plugin::can_open(std::string_view file_name) const
+{
+	const size_t dot = file_name.rfind('.');
+	if (dot == std::string_view::npos || dot == 0)
+		return false;
+	const std::string_view end = file_name.substr(dot + 1);
+	return std::any_of(opens.begin(), opens.end(), [&](const std::string &one) {
+		return std::equal(one.begin(), one.end(), end.begin(), end.end(), [](char a, char b) { return a == (b >= 'A' && b <= 'Z' ? b + 'a' - 'A' : b); });
+	});
 }
 
 const std::string &Plugin::name(const std::string &language) const { return in_language(names, language); }

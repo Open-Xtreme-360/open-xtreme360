@@ -31,6 +31,7 @@ Comece pelo [open-xtreme360-emulators](https://github.com/Open-Xtreme-360/open-x
 - `launcher`: o Xtreme360 mais antigo com que ele funciona.
 - `help`: até 6 passos curtos, mostrados com Y na aba Plug-ins.
 - `files`: todos os arquivos, menos o `plugin.json`, até 32 MB cada.
+- Um programa pode abrir arquivos da aba Arquivos, com A: `"opens": ["txt", "log"]`. Precisa do Xtreme360 0.0.5.
 - Um emulador tem `systems` no lugar de `program`:
   `"systems": [{ "name": "NES", "program": "nes.xex", "extensions": ["nes"] }]`
 
@@ -56,10 +57,11 @@ back=\Device\Harddisk0\Partition1\Xtreme360\default.xex
 language=pt-BR
 accent=4CCB6C
 rom=hdd:/Roms/NES/Jogo.nes
+file=hdd:/Notes/list.txt
 ```
 
 Ao terminar, abra o programa que está em `back`, para o usuário voltar ao launcher. `rom` é o jogo escolhido, só para
-emuladores. Ignore os nomes que não conhecer.
+emuladores, e `file` o arquivo escolhido em Arquivos. Ignore os nomes que não conhecer.
 
 Atualizar troca a pasta do plug-in, menos os arquivos que começam com `user-`: guarde neles os ajustes. Emuladores guardam
 os saves numa pasta `saves` ao lado do jogo.

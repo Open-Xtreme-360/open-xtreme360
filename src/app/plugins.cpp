@@ -33,16 +33,16 @@ std::vector<Plugin> Launcher::plugins_on() const
 	return found;
 }
 
-// What a plug-in's program gets as its launch data: a line for each thing, as docs/plugins.md says.
 // By which the console knows its file.
 std::string Launcher::resident_path(const Plugin &plugin) { return own_folder() + PLUGINS_NAME + plugin.id + "\\" + plugin.resident; }
 
-std::string Launcher::plugin_data(const std::string &rom) const
+// What a plug-in's program gets as its launch data: a line for each thing, as docs/plugins.md says.
+std::string Launcher::plugin_data(const std::string &rom, const std::string &file) const
 {
 	char accent[8];
 	snprintf(accent, sizeof accent, "%06X", static_cast<unsigned>(interface_.theme().accent & 0xFFFFFF));
 	return "xtreme360=1\nback=" + std::string(ExLoadedImageName ? ExLoadedImageName : "") + "\nlanguage=" + interface_.language()
-		+ "\naccent=" + accent + (rom.empty() ? "" : "\nrom=" + rom) + "\n";
+		+ "\naccent=" + accent + (rom.empty() ? "" : "\nrom=" + rom) + (file.empty() ? "" : "\nfile=" + file) + "\n";
 }
 
 

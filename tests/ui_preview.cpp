@@ -784,6 +784,28 @@ int main(int argc, char **argv)
 		CHECK(!some.b_closes());
 	}
 
+	// A on a text opens it with the plug-in for that, while it's on. Otherwise it shows what can be done with it.
+	for (const bool on : { true, false }) {
+		Settings settings = { .files_by_folder = true };
+		Plugin reader;
+		reader.id = reader.names["en"] = reader.notes["en"] = "notepad";
+		reader.version = "0.1.0", reader.program = "notepad.xex", reader.opens = { "txt" };
+		if (on)
+			settings.plugins_on = { "notepad" };
+		Interface some({}, languages(), "en", settings);
+		some.set_drives({ { Drive::HardDrive, 0, "hdd:/", 100, 50 } });
+		some.set_plugins({ reader }, {});
+		for (const uint16_t button : { RB, RB, RB, A })
+			(void)some.update(button);
+		some.set_folder(0, "hdd:/", { { "a.txt", false, 5 }, { "b.xex", false, 5 } });
+		const Request first = some.update(A);
+		CHECK(first.open_plugin == (on ? "notepad" : "") && first.open_file == (on ? "hdd:/a.txt" : "") && some.b_closes() != on);
+		if (!on)
+			continue;
+		(void)some.update(DOWN);
+		CHECK(some.update(A).open_plugin.empty() && some.b_closes());
+	}
+
 	// The event log goes to a USB drive, if there's one it can go to.
 	{
 		Interface some({}, languages(), "en", {});

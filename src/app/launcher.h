@@ -73,12 +73,12 @@ private:
 	void start_ftp();
 	void start(const Game &game);
 	void leave_for(const std::string &what, const std::function<std::string()> &launch);
-	void open_plugin(const std::string &id);
+	void open_plugin(const std::string &id, const std::string &file = "");
 	void prepare_network(const std::string &server, const ServerGame &game);
 	void start_network(const std::string &path);
 	void watch_plugins();
 	void watch_downloads(uint32_t frame);
-	std::string plugin_data(const std::string &rom) const;
+	std::string plugin_data(const std::string &rom, const std::string &file = "") const;
 	uint16_t read_pads();
 	void change_game(const std::string &path, const std::function<void(Game &)> &change);
 	void take_results();

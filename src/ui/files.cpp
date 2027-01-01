@@ -281,7 +281,7 @@ void Interface::update_folders(uint16_t pressed, Request &request)
 		else if (pane.entries[pane.selected].folder)
 			open(join_path(pane.folder, pane.entries[pane.selected].name), "");
 		else
-			open_file_sheet();
+			open_file(request);
 	} else if (pressed & BUTTON_X && !pane.folder.empty()) {
 		transfer(FileAction::Copy, request);
 	} else if (pressed & BUTTON_Y && !pane.folder.empty()) {
@@ -301,6 +301,18 @@ void Interface::transfer(FileAction action, Request &request)
 		return say("files_choose_other");
 	const std::string &name = from.entries[from.selected].name;
 	request.job = FileJob{ action, { { join_path(from.folder, name), join_path(to.folder, name) } }, to.folder.starts_with("xtmu:") };
+}
+
+// With the plug-in that opens those, or what else can be done with it.
+void Interface::open_file(Request &request)
+{
+	const Pane &pane = panes_[side_];
+	const std::string &name = pane.entries[pane.selected].name;
+	const auto reader = std::find_if(plugins_.begin(), plugins_.end(), [&](const PluginRow &row) { return row.installed && is_on(row.plugin) && row.plugin.can_open(name); });
+	// A plug-in sees no more than these.
+	if (reader == plugins_.end() || !(pane.folder.starts_with("hdd:") || pane.folder.starts_with("usb")))
+		return open_file_sheet();
+	open_plugin(*reader, request, join_path(pane.folder, name));
 }
 
 void Interface::open_file_sheet()

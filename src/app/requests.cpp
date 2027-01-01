@@ -68,7 +68,7 @@ void Launcher::answer(const Request &request)
 		store_->remove(request.remove_plugin);
 	}
 	if (!request.open_plugin.empty())
-		open_plugin(request.open_plugin);
+		open_plugin(request.open_plugin, request.open_file);
 	if (request.games_opened)
 		servers_->look_again();
 	if (request.look_at_servers)
@@ -253,13 +253,13 @@ void Launcher::start_network(const std::string &path)
 	interface_.say("network_not_ready");
 }
 
-void Launcher::open_plugin(const std::string &id)
+void Launcher::open_plugin(const std::string &id, const std::string &file)
 {
 	const std::vector<Plugin> on = plugins_on();
 	const auto plugin = std::find_if(on.begin(), on.end(), [&](const Plugin &one) { return one.id == id; });
 	if (plugin == on.end() || plugin->program.empty())
 		return;
-	leave_for("the plug-in " + id, [path = own_folder() + PLUGINS_NAME + id + "\\" + plugin->program, data = plugin_data("")] { return launch_plugin(path, data); });
+	leave_for("the plug-in " + id, [path = own_folder() + PLUGINS_NAME + id + "\\" + plugin->program, data = plugin_data("", file)] { return launch_plugin(path, data); });
 }
 
 } // namespace x360

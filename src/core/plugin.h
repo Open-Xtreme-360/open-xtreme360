@@ -27,12 +27,14 @@ struct Plugin {
 	std::string program;  // what opens it; empty if there's nothing to open
 	std::string resident; // what stays loaded; empty if nothing does
 	std::vector<RomSystem> systems;
+	std::vector<std::string> opens; // how the files its program opens end, in lower case, such as "txt"
 	std::vector<PluginFile> files;
 	std::string url;  // the folder its files are in on the network; only from the catalog
 	std::string json; // all of the above as it's kept in plugin.json
 
 	uint64_t bytes() const;
 	const PluginFile *file(const std::string &name) const; // null if there's none
+	bool can_open(std::string_view file_name) const;
 	// In this language, or in English.
 	const std::string &name(const std::string &language) const;
 	const std::string &note(const std::string &language) const;
