@@ -250,8 +250,10 @@ void Interface::draw_home(Canvas &canvas, const Status &, float seconds)
 {
 	const std::vector<Tile> tiles = home_tiles();
 	const Drive *const drive = hard_drive();
+	ring(tiles[home_selected_].box, home_selected_, seconds);
 	for (size_t i = 0; i < tiles.size(); i++) {
-		const auto &[box, game, goes_to] = tiles[i];
+		const auto &[place, game, goes_to] = tiles[i];
+		const Box box = zoomed(place, i);
 		canvas.shadow(box, radius(), theme_.shadow);
 		if (!game) {
 			canvas.fill(box, theme_.surface, 1, radius());
@@ -276,15 +278,14 @@ void Interface::draw_home(Canvas &canvas, const Status &, float seconds)
 		if (large) {
 			const std::string action = texts_.get(game->last_played ? "action_continue" : "action_play");
 			const float width = Canvas::text_width(Font::DisplayBold, 20, action) + 48;
-			const Box place = { box.x + box.w - 26 - width, middle - 24, width, 48 };
-			canvas.fill(place, theme_.accent, 1, radius() * 0.7f);
-			canvas.text(Font::DisplayBold, 20, place.x + width / 2, middle, text_color_on(theme_.accent), action, Align::Center);
-			canvas.text(Font::DisplayExtraBold, 34, box.x + 26, middle, INK, game->name, Align::Left, place.x - box.x - 50);
+			const Box button = { box.x + box.w - 26 - width, middle - 24, width, 48 };
+			canvas.fill(button, theme_.accent, 1, radius() * 0.7f);
+			canvas.text(Font::DisplayBold, 20, button.x + width / 2, middle, text_color_on(theme_.accent), action, Align::Center);
+			canvas.text(Font::DisplayExtraBold, 34, box.x + 26, middle, INK, game->name, Align::Left, button.x - box.x - 50);
 		} else {
 			canvas.text(Font::DisplayBold, 22, box.x + 20, middle, INK, game->name, Align::Left, box.w - 40);
 		}
 	}
-	ring(tiles[home_selected_].box, seconds);
 	draw_ring(canvas, 0, 0);
 }
 
@@ -293,7 +294,7 @@ void Interface::draw_apps(Canvas &canvas, float seconds)
 {
 	const Placement &placement = apps_.placement;
 	const bool placed = ring_placed_, rows = settings_.apps_list;
-	ring(placement.boxes[apps_.selected], seconds);
+	ring(placement.boxes[apps_.selected], apps_.selected, seconds);
 	const float target = placement.scroll(apps_.selected);
 	if (!placed)
 		apps_.scroll = target;
@@ -303,7 +304,7 @@ void Interface::draw_apps(Canvas &canvas, float seconds)
 	for (size_t i = 0; i < apps_.games.size(); i++) {
 		constexpr uint32_t COLORS[] = { 0xFFB27A, 0xB7A6FF, 0x7FD6C2, 0xF2CF4A, 0x8FC4FF, 0xFF9DB8 };
 		const Game &app = apps_.games[i];
-		Box box = placement.boxes[i];
+		Box box = zoomed(placement.boxes[i], i);
 		box.x += placement.view.x;
 		box.y += down;
 		if (box.y > 640 || box.y + box.h < 94)
@@ -347,7 +348,7 @@ void Interface::draw_grid(Canvas &canvas, Grid &grid, const Status &status, floa
 	const Placement &placement = grid.placement;
 	const Game &chosen = grid.games[grid.selected];
 	const bool placed = ring_placed_;
-	ring(placement.boxes[grid.selected], seconds);
+	ring(placement.boxes[grid.selected], grid.selected, seconds);
 	const float target = placement.scroll(grid.selected);
 	if (!placed)
 		grid.scroll = target;
@@ -386,7 +387,7 @@ void Interface::draw_grid(Canvas &canvas, Grid &grid, const Status &status, floa
 	}
 	for (size_t i = 0; i < grid.games.size(); i++) {
 		const Game &game = grid.games[i];
-		Box box = placement.boxes[i];
+		Box box = layout == Layout::List ? placement.boxes[i] : zoomed(placement.boxes[i], i);
 		box.x += across;
 		box.y += down;
 		// Only what's in sight, however many games there are.

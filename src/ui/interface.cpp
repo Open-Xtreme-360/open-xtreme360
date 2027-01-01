@@ -178,18 +178,34 @@ std::string Interface::free_text(const Drive &drive) const
 	return drive.unreadable ? texts_.get("drive_unreadable") : texts_.get("files_free", { bytes_text(drive.free_bytes) });
 }
 
-void Interface::ring(const Box &target, float seconds)
+void Interface::ring(const Box &tile, size_t at, float seconds)
 {
-	if (!ring_placed_)
+	if (!ring_placed_) {
 		tile_ring_ = {};
+		zoom_ = { at, at };
+	}
+	if (at != zoom_.at) {
+		const float back = at == zoom_.left ? zoom_.out : 0;
+		zoom_ = { at, zoom_.at, back, zoom_.in };
+	}
+	approach(zoom_.in, 1, seconds, 0.004f);
+	approach(zoom_.out, 0, seconds, 0.004f);
 	ring_placed_ = true;
-	ring_ = tile_ring_.follow(target, 0, frame_, seconds);
+	ring_ = tile_ring_.follow(zoomed(tile, at), 0, frame_, seconds);
+}
+
+Box Interface::zoomed(const Box &box, size_t at) const
+{
+	constexpr float MORE = 0.05f, MOST = 14; // less than what's between two
+	const float in = at == zoom_.at ? zoom_.in : at == zoom_.left ? zoom_.out : 0;
+	const float more = in * std::min(MORE, MOST / std::max(box.w, box.h));
+	return { box.x - box.w * more / 2, box.y - box.h * more / 2, box.w * (1 + more), box.h * (1 + more) };
 }
 
 void Interface::outline_chosen(Canvas &canvas, const Box &box, uint32_t gap, uint32_t color) const
 {
-	canvas.outline(box.grown(4), gap, outer(radius(), 4), 4);
-	canvas.outline(box.grown(8), color, outer(radius(), 8), 4);
+	canvas.outline(box.grown(3), gap, outer(radius(), 3), 3);
+	canvas.outline(box.grown(5), color, outer(radius(), 5), 2, 0.85f);
 }
 
 void Interface::focus(Canvas &canvas, const Box &box) const { outline_chosen(canvas, box, theme_.background_top, covered() ? EDGE : theme_.accent); }

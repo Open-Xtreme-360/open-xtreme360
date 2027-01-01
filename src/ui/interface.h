@@ -285,7 +285,9 @@ private:
 	std::string kind_text(const Game &game) const;
 	std::string drive_name(const Drive &drive) const;
 	std::string free_text(const Drive &drive) const;
-	void ring(const Box &target, float seconds);
+	// The focus goes to this tile, which comes a little closer as the one before goes back.
+	void ring(const Box &tile, size_t at, float seconds);
+	Box zoomed(const Box &box, size_t at) const;
 	void draw_ring(Canvas &canvas, float across, float down) const;
 	void focus(Canvas &canvas, const Box &box) const;
 	void outline_chosen(Canvas &canvas, const Box &box, uint32_t gap, uint32_t color) const;
@@ -413,6 +415,10 @@ private:
 	Elastic general_knobs_[8], ftp_knob_;
 	Elastic tile_ring_, line_ring_, panel_ring_; // where the focus is on its way to the one selected
 	Box ring_; // the tiles', now
+	struct Zoom {
+		size_t at = 0, left = 0;
+		float in = 1, out = 0; // from 0 to 1
+	} zoom_;
 	bool ring_placed_ = false;
 	uint32_t frame_ = 0;
 	float seconds_ = 0; // since the last frame
