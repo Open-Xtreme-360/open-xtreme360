@@ -50,7 +50,6 @@ export const TEXTS = {
         { screen: 'general', name: 'General', text: 'Updates, date and time, and the addresses of your covers and games.' },
         { screen: 'network', name: 'Network and FTP', text: 'An FTP server to copy games from a computer. Off by default, with a password made for your console.' },
         { screen: 'system', name: 'System', text: 'Temperatures, memory and free space, and a warning if the internal memory starts to fail.' },
-        { screen: 'news', name: "What's new", text: 'What each part does, with a code that opens its guide on your phone.' },
       ] },
       { tab: 'Search', items: [
         { screen: 'search-typed', name: 'Everything', text: 'Games, apps, settings and options, as you type. Letters that lead nowhere fade out.' },
@@ -131,7 +130,6 @@ export const TEXTS = {
         { screen: 'general', name: 'Geral', text: 'Atualizações, data e hora, e os endereços das suas capas e dos seus jogos.' },
         { screen: 'network', name: 'Rede e FTP', text: 'Um servidor FTP para copiar jogos do computador. Vem desligado, com uma senha criada para o seu console.' },
         { screen: 'system', name: 'Sistema', text: 'Temperaturas, memória e espaço livre, com aviso se a memória interna começar a falhar.' },
-        { screen: 'news', name: 'Novidades', text: 'O que cada parte faz, com um código que abre o guia no celular.' },
       ] },
       { tab: 'Pesquisa', items: [
         { screen: 'search-typed', name: 'Tudo', text: 'Jogos, apps, ajustes e opções, enquanto você digita. As letras que não levam a nada ficam apagadas.' },
