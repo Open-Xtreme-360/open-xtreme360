@@ -157,7 +157,7 @@ bool is_file_name(std::string_view name)
 
 std::vector<FileItem> game_files(const Game &game)
 {
-	if (game.kind == GameKind::Folder)
+	if (is_folder_game(game.kind))
 		return { { parent_of(game.path), "" } };
 	std::vector<FileItem> items = { { game.path, "" } };
 	if (game.kind == GameKind::Rom) {
@@ -176,7 +176,7 @@ std::vector<FileItem> game_files(const Game &game)
 std::vector<FileItem> game_items(const Game &game, const std::string &hard_drive, bool app)
 {
 	std::vector<FileItem> items = game_files(game);
-	if (game.kind == GameKind::Folder) {
+	if (is_folder_game(game.kind)) {
 		items[0].to = join_path(join_path(hard_drive, app ? "Apps" : "Games"), name_of(items[0].from));
 		return items;
 	}

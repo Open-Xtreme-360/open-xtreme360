@@ -16,16 +16,6 @@ namespace {
 
 constexpr size_t RECENT = 3;
 
-bool is_app(const Game &game)
-{
-	const std::string path = fold_text(game.path);
-	for (const char *const folder : { "/apps/", "/emulators/", "/homebrew/", "/tools/" }) {
-		if (path.contains(folder))
-			return true;
-	}
-	return false;
-}
-
 constexpr uint32_t NO_COVER = 0x3A3F40, NO_COVER_ICON = 0x868D8E;
 
 uint32_t art_seed(const Game &game)
@@ -112,11 +102,13 @@ void Interface::arrange(Grid &grid, const std::string &selected)
 		sort_games(grid.games, settings_.sort, settings_.reversed, settings_.favorites_first);
 	else
 		sort_games(grid.games, settings_.apps_sort, false, false);
+	const std::vector<size_t> groups = games && settings_.by_platform ? group_by_platform(grid.games) : std::vector<size_t>();
 	const auto same = std::find_if(grid.games.begin(), grid.games.end(), [&](const Game &g) { return g.path == selected; });
 	if (same != grid.games.end())
 		grid.selected = static_cast<size_t>(same - grid.games.begin());
 	grid.selected = std::min(grid.selected, grid.games.empty() ? 0 : grid.games.size() - 1);
-	grid.placement = games ? place_games(settings_.layout, settings_.size, grid.games.size(), settings_.show_names)
+	grid.placement = !groups.empty() ? place_groups(settings_.layout, settings_.size, groups, settings_.show_names)
+		: games ? place_games(settings_.layout, settings_.size, grid.games.size(), settings_.show_names)
 						   : place_apps(settings_.apps_list, grid.games.size());
 }
 
@@ -200,6 +192,7 @@ std::vector<Interface::Option> Interface::options(Tab tab)
 			choice("option_sort", { "sort_name", "game_last_time", "game_play_time", "game_space" }, s.sort),
 			choice("option_direction", DIRECTIONS[static_cast<int>(s.sort)], s.reversed),
 			choice("option_favorites_first", { "state_no", "state_yes" }, s.favorites_first),
+			choice("option_group", { "group_none", "group_platform" }, s.by_platform),
 		};
 		if (s.layout == Layout::Covers || s.layout == Layout::Mosaic)
 			lines.push_back(choice("option_names", { "state_hide", "state_show" }, s.show_names));
@@ -212,8 +205,6 @@ std::vector<Interface::Option> Interface::options(Tab tab)
 		return { choice("option_files_view", { "files_by_place", "files_by_folder" }, s.files_by_folder),
 			choice("option_sort", { "option_size", "sort_name" }, s.files_by_name),
 			choice("option_system_partitions", { "state_hidden", "state_visible" }, s.system_partitions) };
-	case Setup:
-		return { choice("option_update_check", { "state_no", "state_yes" }, s.check_updates) };
 	default: return {};
 	}
 }
@@ -513,6 +504,8 @@ std::string Interface::kind_text(const Game &game) const
 {
 	if (game.kind == GameKind::Rom)
 		return game.system;
+	if (game.kind == GameKind::Classic)
+		return texts_.get("format_classic");
 	return texts_.get(game.kind == GameKind::Folder ? "format_folder" : game.kind == GameKind::Arcade ? "format_arcade" : "format_god");
 }
 
@@ -825,7 +818,7 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 	case Setup:
 		if (section_ == Network && inside_)
 			hint("A", GREEN, network_line_ ? "ftp_change" : settings_.ftp ? "ftp_turn_off" : "ftp_turn_on");
-		else if (section_ == Look || section_ == Tongue || section_ == Network)
+		else if (section_ == Look || section_ == Tongue || section_ == General || section_ == Network)
 			hint("A", GREEN, "action_choose");
 		else if (section_ == Controllers && !status.pads.empty())
 			hint("A", GREEN, "pad_test");
@@ -846,7 +839,7 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 	}
 	if (tab_ != Home)
 		hint("B", RED, "action_back");
-	if (tab_ <= Setup && tab_ != Plugins && tab_ != Downloads)
+	if (tab_ <= Files)
 		hint("START", GRAY, "options");
 	hint("BACK", GRAY, "menu");
 	// A copy goes on whatever the screen.
@@ -1191,6 +1184,14 @@ void Interface::draw_grid(Canvas &canvas, Grid &grid, const Status &status, floa
 	// The list ends at its last row; the others leave room for the ring and the shadows.
 	const Box shown = layout == Layout::List ? placement.view : Box{ 0, 94, 1280, 546 };
 	canvas.clip(shown);
+	for (const Placement::Heading &heading : placement.headings) {
+		const float x = heading.x + across, y = heading.y + down + 20;
+		const Game &first = grid.games[heading.first];
+		if (y < shown.y - 20 || y > shown.y + shown.h + 20 || x > 1280)
+			continue;
+		const float width = canvas.text(Font::DisplayBold, 24, x, y, INK, first.kind == GameKind::Rom ? first.system : texts_.get(first.kind == GameKind::Classic ? "platform_classic" : "platform_360"));
+		canvas.text(Font::Text, 18, x + width + 12, y + 1, DIM, std::to_string(heading.count));
+	}
 	for (size_t i = 0; i < grid.games.size(); i++) {
 		const Game &game = grid.games[i];
 		Box box = placement.boxes[i];

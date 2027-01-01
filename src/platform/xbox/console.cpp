@@ -21,6 +21,7 @@ namespace {
 constexpr uint32_t KERNEL_BUILD = 17559;
 constexpr uint32_t ORDINAL_RETURN_TO_FIRMWARE = 0x28;
 constexpr uint32_t ORDINAL_SEND_SMC_MESSAGE = 0x29;
+constexpr uint32_t ORDINAL_SET_SYSTEM_TIME = 0xF9;
 constexpr uint32_t ORDINAL_USER_LOGON = 0x20B;
 constexpr uint32_t ORDINAL_PROFILE_CREATE_ENUMERATOR = 0x231;
 constexpr uint32_t ORDINAL_PROFILE_ENUMERATE = 0x232;
@@ -302,6 +303,18 @@ void leave_to_firmware(Firmware action)
 	const auto leave = find_export<ReturnToFirmware>("xboxkrnl.exe", ORDINAL_RETURN_TO_FIRMWARE);
 	if (leave)
 		leave(action == Firmware::Restart ? REBOOT : POWER_DOWN);
+}
+
+void set_system_time(int64_t seconds)
+{
+	using SetSystemTime = NTSTATUS (*)(const int64_t *time, int64_t *before);
+	static const auto set = find_export<SetSystemTime>("xboxkrnl.exe", ORDINAL_SET_SYSTEM_TIME);
+	// In the kernel's units of 100 ns since 1601.
+	constexpr int64_t UNITS = 10'000'000, FROM_1601_TO_1970 = 11644473600;
+	const int64_t wanted = (seconds + FROM_1601_TO_1970) * UNITS;
+	int64_t before = 0;
+	const NTSTATUS result = set ? set(&wanted, &before) : -1;
+	xsdk_log_write("clock: 0x%08X, %lld s ahead of before", static_cast<unsigned>(result), static_cast<long long>((wanted - before) / UNITS));
 }
 
 std::string launch_original_menu() { return launch_xex("\\Device\\Flash\\dash.xex"); }

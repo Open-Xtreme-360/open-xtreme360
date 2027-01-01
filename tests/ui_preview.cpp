@@ -258,6 +258,9 @@ int main(int argc, char **argv)
 			answer(interface, interface.update(press));
 			frame(interface, status, picture, 0.5f, false);
 		}
+		// Until a screen that's coming in has come.
+		for (int i = 0; i < 12; i++)
+			frame(interface, status, picture, 0.05f, false);
 		frame(interface, status, picture, 0.5f, !folder.empty());
 		if (!folder.empty())
 			save(picture, folder + "/" + name + ".tga");
@@ -267,6 +270,9 @@ int main(int argc, char **argv)
 	shot("home-two", 1, 1, {}, 1280);
 	shot("home-none", 0, 0, {}, 1280);
 	shot("games", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT, BUTTON_RIGHT }, 1920);
+	shot("games-platforms", 24, 3, { BUTTON_RIGHT_SHOULDER }, 1280, {}, { .by_platform = true });
+	shot("list-platforms", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_DOWN, BUTTON_DOWN, BUTTON_DOWN }, 1280, {}, { .layout = Layout::List, .by_platform = true });
+	shot("showcase-platforms", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT }, 1280, {}, { .layout = Layout::Showcase, .by_platform = true });
 	shot("games-end", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_DOWN, BUTTON_DOWN, BUTTON_DOWN }, 1280);
 	Theme theme;
 	theme.accent = 0xFF9A4D;
@@ -318,20 +324,22 @@ int main(int argc, char **argv)
 	shot("picker", 14, 3, { LB, LB, DOWN, A, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, A, RB, RB, RB, RB, RB, RB, RB, RB }, 1280);
 	shot("picker-ground", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT, RIGHT, RIGHT, RIGHT, A }, 1280);
 	shot("language", 14, 3, { LB, LB, DOWN, DOWN, A, BUTTON_UP, A }, 1280);
-	shot("network", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A }, 1280, {}, { .ftp = true });
-	shot("system", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN }, 1280);
+	shot("general", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN }, 1280);
+	shot("time-zone", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, A }, 1280, {}, { .time_zone = -180 });
+	shot("network", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A }, 1280, {}, { .ftp = true });
+	shot("system", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280);
 	status.bad_memory = true;
-	shot("system-bad", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN }, 1280);
+	shot("system-bad", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280);
 	status.bad_memory = false;
 	const auto shot_update = [&](const char *name, UpdateStatus update, std::initializer_list<uint16_t> presses) {
 		shown_update = update;
 		shot(name, 14, 3, presses, 1280);
 		shown_update = {};
 	};
-	shot_update("update", { UpdateStatus::Available, UpdateStatus::None, "0.0.3", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN, A });
-	shot_update("update-ready", { UpdateStatus::Available, UpdateStatus::None, "0.0.3", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN });
-	shot_update("update-on", { UpdateStatus::Downloading, UpdateStatus::None, "0.0.3", 42 }, { LB, LB, DOWN, DOWN, DOWN, DOWN });
-	shot_update("update-refused", { UpdateStatus::Failed, UpdateStatus::Untrusted, "", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN });
+	shot_update("update", { UpdateStatus::Available, UpdateStatus::None, "0.0.3", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, A });
+	shot_update("update-ready", { UpdateStatus::Available, UpdateStatus::None, "0.0.3", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN });
+	shot_update("update-on", { UpdateStatus::Downloading, UpdateStatus::None, "0.0.3", 42 }, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN });
+	shot_update("update-refused", { UpdateStatus::Failed, UpdateStatus::Untrusted, "", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN });
 	Settings settings_with_servers;
 	shot("plugins-none", 14, 3, { LB, LB, LB }, 1280);
 	available = installed = catalog;

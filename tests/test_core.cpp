@@ -18,6 +18,8 @@
 #include <mbedtls/pk.h>
 #include <mbedtls/sha256.h>
 
+#include "core/clock.h"
+#include "core/xbe.h"
 #include "core/cover.h"
 #include "core/file.h"
 #include "core/files.h"
@@ -557,7 +559,9 @@ static void test_settings()
 	settings.apps_list = true;
 	settings.apps_sort = SortOrder::LastPlayed;
 	settings.files_by_folder = settings.files_by_name = settings.system_partitions = settings.ftp = true;
-	settings.check_updates = false;
+	settings.check_updates = settings.set_clock = false;
+	settings.auto_update = settings.by_platform = true;
+	settings.time_zone = -180;
 	settings.plugins_on = { "browser", "emulators" };
 	settings.language = "pt-BR";
 	CHECK(parse_settings(write_settings(settings)) == settings && parse_settings(write_settings({})) == Settings());
@@ -1355,8 +1359,92 @@ static void test_best_cover()
 		"{\"CoverID\":\"3\",\"Rating\":\"4\",\"Official\":\"1\"},{\"CoverID\":\"4\"}]}") == "3");
 }
 
+static void test_clock()
+{
+	using namespace x360;
+	constexpr uint64_t MARK = 0x0123456789ABCDEF;
+	const TimePacket question = time_question(MARK);
+	CHECK(question[0] == 0x23 && question[40] == 0x01 && question[47] == 0xEF);
+	TimePacket answer = {};
+	answer[0] = 0x24;
+	answer[1] = 3;
+	std::copy(question.begin() + 40, question.end(), answer.begin() + 24);
+	const auto put = [&](int64_t unix_time) {
+		const auto count = static_cast<uint32_t>(unix_time + 2208988800);
+		for (size_t i = 0; i < 4; i++)
+			answer[40 + i] = static_cast<uint8_t>(count >> (24 - 8 * i));
+	};
+	constexpr int64_t NOW = 1798761600, PAST_2036 = 2147483648;
+	put(NOW);
+	CHECK(read_time(answer, MARK) == NOW);
+	CHECK(!read_time(answer, MARK + 1));
+	CHECK(!read_time(Bytes(answer).first(47), MARK));
+	put(PAST_2036);
+	CHECK(read_time(answer, MARK) == PAST_2036);
+	put(0); // before this was written, and too far if it were after 2036
+	CHECK(!read_time(answer, MARK));
+	put(NOW);
+	for (const uint8_t bad : { 0xE4, 0x23, 0x00 }) {
+		TimePacket other = answer;
+		other[0] = bad;
+		CHECK(!read_time(other, MARK));
+	}
+	answer[1] = 0; // it asks to be left alone
+	CHECK(!read_time(answer, MARK));
+	CHECK(time_zone_name(-180) == "UTC-03:00" && time_zone_posix(-180) == "<UTC>+3:00" && time_zone_posix(330) == "<UTC>-5:30");
+	CHECK(is_time_zone(-180) && !is_time_zone(-181));
+}
+
+static void test_platforms()
+{
+	using namespace x360;
+	std::vector<uint8_t> xbe(0x400);
+	memcpy(xbe.data(), "XBEH", 4);
+	xbe[0x106] = 1;                      // loaded at 0x10000
+	xbe[0x118] = 0x78, xbe[0x119] = 1, xbe[0x11A] = 1; // the certificate at 0x178
+	xbe[0x180] = 0x02, xbe[0x182] = 0x53, xbe[0x183] = 0x4D;
+	CHECK(read_xbe_title(xbe) == 0x4D530002u);
+	CHECK(!read_xbe_title(Bytes(xbe).first(0x182)));
+	xbe[0x11B] = 0x7F; // far outside the file
+	CHECK(!read_xbe_title(xbe));
+	xbe[0x11B] = 0;
+	const fs::path root = fs::temp_directory_path() / "xtreme360-classic";
+	fs::remove_all(root);
+	fs::create_directories(root / "Old Game");
+	std::ofstream(root / "Old Game/default.xbe", std::ios::binary).write(reinterpret_cast<const char *>(xbe.data()), static_cast<std::streamsize>(xbe.size()));
+	LibraryRoots roots;
+	roots.folders = { root.string() };
+	std::vector<Game> games = scan_library(roots);
+	CHECK(games.size() == 1 && games[0].kind == GameKind::Classic && games[0].name == "Old Game" && games[0].title_id == 0x4D530002u);
+	CHECK(game_items(games[0], "hdd:/", false)[0].to == "hdd:/Games/Old Game");
+	CHECK(parse_library(write_library({ games, {} })).games[0].kind == GameKind::Classic);
+	fs::remove_all(root);
+
+	const auto add = [&](const char *name, GameKind kind, const char *system) {
+		Game game;
+		game.name = name;
+		game.kind = kind;
+		game.system = system;
+		games.push_back(std::move(game));
+	};
+	add("C", GameKind::Rom, "SNES");
+	add("D", GameKind::Arcade, "");
+	add("E", GameKind::Rom, "NES");
+	add("F", GameKind::Folder, "");
+	add("G", GameKind::Rom, "SNES");
+	const auto counts = group_by_platform(games);
+	std::string order;
+	for (const Game &game : games)
+		order += game.name.back();
+	CHECK(counts == std::vector<size_t>({ 2, 1, 1, 2 }) && order == "DFeECG");
+	games.clear();
+	CHECK(group_by_platform(games).empty());
+}
+
 int main(int argc, char **argv)
 {
+	test_clock();
+	test_platforms();
 	// So that what failed shows even if a later check stops the program.
 	(void)setvbuf(stdout, nullptr, _IOLBF, BUFSIZ);
 	test_settings();

@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/clock.h"
 #include "core/cover.h"
 #include "core/file.h"
 #include "core/files.h"
@@ -39,6 +40,7 @@
 #include "services/ftp.h"
 #include "services/game_servers.h"
 #include "services/plugin_store.h"
+#include "services/internet_clock.h"
 #include "services/updater.h"
 #include "ui/assets.h"
 #include "ui/interface.h"
@@ -73,7 +75,7 @@ constexpr char PLUGINS_FOLDER[] = "game:/plugins", PLUGINS_NAME[] = "\\plugins\\
 constexpr char CATALOG_URL[] = "https://raw.githubusercontent.com/Open-Xtreme-360/open-xtreme360/main/plugins/catalog.json";
 constexpr char PROGRAM_FILE[] = "game:/default.xex", PREVIOUS_FILE[] = "game:/previous.xex";
 constexpr char RELEASES_URL[] = "https://api.github.com/repos/Open-Xtreme-360/open-xtreme360/releases?per_page=10";
-constexpr char SHOT_FILE[] = "hdd:/xtreme360-shot.tga";
+constexpr char SHOT_FILE[] = "game:/shot.tga";
 constexpr char INTERNAL_FOLDER[] = "xtmu:/Xtreme360";
 constexpr char INTERNAL_CHECK[] = "xtmu:/Xtreme360/check";
 constexpr char HARD_DRIVE_CHECK[] = "hdd:/Xtreme360/check";
@@ -208,6 +210,8 @@ private:
 	void log_stall(uint32_t frame, uint32_t waited_ms);
 	void watch_menu(uint32_t frame);
 	void refresh_status();
+	void go_online();
+	void set_time_zone();
 	void refresh_profile();
 	void sign_in_last();
 	void name_pad(uint32_t user);
@@ -268,6 +272,10 @@ private:
 	std::vector<x360::Plugin> plugins_; // those installed
 	uint32_t plugin_changes_ = 0;
 	bool plugins_read_ = false, residents_checked_ = false;
+	bool updating_alone_ = false, plugins_updated_ = false;
+	std::optional<x360::InternetClock> clock_;
+	const std::string consoles_zone_ = getenv("TZ") ? getenv("TZ") : "UTC0";
+	int zone_ = x360::Settings::CONSOLES_ZONE;
 	std::vector<std::string> plugins_were_on_; // when the games were last looked for
 	bool looked_for_update_ = false;
 	bool updated_ = false;
@@ -644,6 +652,7 @@ void Launcher::take_results()
 // Once a second, as none of it changes faster.
 void Launcher::refresh_status()
 {
+	set_time_zone();
 	const time_t now = time(nullptr);
 	tm local = {};
 	char text[128];
@@ -655,11 +664,8 @@ void Launcher::refresh_status()
 	status_.ftp_address.clear();
 	if (ftp_ && ftp_->listening() && xsdk_net_address(&address) == 0 && inet_ntop(AF_INET, &address, ip, sizeof ip))
 		status_.ftp_address = ip;
-	if (cover_loader_ && xsdk_net_address(&address) == 0) {
-		cover_loader_->go_online();
-		if (!std::exchange(looked_for_update_, true) && interface_.settings().check_updates)
-			updater_->check();
-	}
+	if (cover_loader_ && xsdk_net_address(&address) == 0)
+		go_online();
 	status_.ftp_user = account_.user;
 	status_.ftp_password = account_.password;
 	status_.bad_memory = bad_memory_;
@@ -677,6 +683,32 @@ void Launcher::refresh_status()
 		scan();
 	if (std::exchange(profile_changed_, false))
 		refresh_profile();
+}
+
+// Once a second while there's a network. The date first, as a secure connection fails with a wrong one.
+void Launcher::go_online()
+{
+	const x360::Settings &settings = interface_.settings();
+	if (settings.set_clock && !clock_)
+		clock_.emplace(set_system_time, [] { (void)xsdk_thread_move(DISK_THREAD); });
+	if (settings.set_clock && !clock_->done())
+		return;
+	cover_loader_->go_online();
+	if ((settings.check_updates || settings.auto_update) && !std::exchange(looked_for_update_, true)) {
+		updater_->check();
+		store_->look();
+	}
+}
+
+// The zone the user chose, or the console's own.
+void Launcher::set_time_zone()
+{
+	const int zone = interface_.settings().time_zone;
+	if (zone == zone_)
+		return;
+	zone_ = zone;
+	setenv("TZ", (zone == x360::Settings::CONSOLES_ZONE ? consoles_zone_ : x360::time_zone_posix(zone)).c_str(), 1);
+	tzset();
 }
 
 // The name for the menu, and who to sign in next time.
@@ -938,10 +970,19 @@ void Launcher::watch_update()
 	const x360::UpdateStatus update = updater_->status();
 	const bool was_ready = interface_.update_ready();
 	interface_.set_update(update);
-	if (!was_ready && interface_.update_ready())
-		interface_.say("update_found", { update.version });
-	if (update.state == x360::UpdateStatus::Installed)
-		restart = updated_ = true;
+	if (!was_ready && interface_.update_ready()) {
+		if (interface_.settings().auto_update && !std::exchange(updating_alone_, true))
+			updater_->install();
+		else
+			interface_.say("update_found", { update.version });
+	}
+	if (update.state != x360::UpdateStatus::Installed || std::exchange(updated_, true))
+		return;
+	// No one asked for it now, so what they're doing goes on.
+	if (updating_alone_)
+		interface_.say("update_next_time", { update.version });
+	else
+		restart = true;
 }
 
 void Launcher::watch_plugins()
@@ -954,6 +995,10 @@ void Launcher::watch_plugins()
 	plugins_ = store_->installed();
 	plugins_read_ = true;
 	interface_.set_plugins(plugins_, store_->available());
+	if (interface_.settings().auto_update && store_->status().looked && !std::exchange(plugins_updated_, true)) {
+		for (const std::string &id : interface_.plugins_to_update())
+			store_->install(id);
+	}
 	if (!scanned_.empty())
 		scan();
 }

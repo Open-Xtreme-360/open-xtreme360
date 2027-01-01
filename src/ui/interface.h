@@ -127,6 +127,8 @@ public:
 	const Settings &settings() const { return settings_; }
 	const std::string &language() const { return languages_[language_line_].code; }
 	// After it stopped the console, or was removed.
+	// Those with a newer version in the catalog.
+	std::vector<std::string> plugins_to_update() const;
 	void turn_off_plugin(const std::string &id) { std::erase(settings_.plugins_on, id); }
 	const Theme &theme() const { return theme_; }
 	void draw(const Status &status, float width, float seconds);
@@ -134,7 +136,7 @@ public:
 private:
 	enum Tab { Home, Games, Apps, Files, Downloads, Plugins, Setup, Search, TAB_COUNT };
 	static constexpr const char *TAB_NAMES[] = { "tab_home", "tab_games", "tab_apps", "tab_files", "tab_downloads", "tab_plugins", "tab_settings" };
-	enum Section { Controllers, Look, Tongue, Network, System, SECTION_COUNT };
+	enum Section { Controllers, Look, Tongue, General, Network, System, SECTION_COUNT };
 	struct Grid {
 		std::vector<Game> games;
 		Placement placement;
@@ -195,7 +197,10 @@ private:
 		std::string select; // the name to select once it's there
 	};
 	struct PlaceRow {
+		enum Group { AGame, AnApp, AnEmulator, ARom, GROUPS };
 		Game game;
+		Group group = AGame;
+		float line = 0; // on the list, where each group's title takes one too
 		bool have = false; // on the hard drive already, if it's another drive's
 	};
 	struct PluginRow {
@@ -287,6 +292,8 @@ private:
 	void draw_look(Canvas &canvas) const;
 	void draw_picker(Canvas &canvas) const;
 	void draw_language(Canvas &canvas) const;
+	void update_general(uint16_t pressed, Request &request);
+	void draw_general(Canvas &canvas) const;
 	void draw_network(Canvas &canvas, const Status &status) const;
 	void draw_system(Canvas &canvas, const Status &status) const;
 	std::string version_text(const std::string &running) const;
@@ -356,6 +363,8 @@ private:
 	Section section_ = Controllers;
 	bool inside_ = false; // the focus is in the section rather than on the list of them
 	size_t look_line_ = 0, look_at_ = 0;
+	size_t general_line_ = 0;
+	bool plugin_was_there_ = false; // the one being installed
 	// The screen last drawn, and for how long the one that took its place has been coming in.
 	Tab drawn_tab_ = Home;
 	std::string drawn_details_;

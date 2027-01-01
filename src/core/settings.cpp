@@ -6,6 +6,7 @@
 #include <iterator>
 #include <memory>
 
+#include "core/clock.h"
 #include "core/game_server.h"
 
 namespace x360 {
@@ -53,6 +54,7 @@ Settings parse_settings(std::string_view text)
 	read(games, "reversed", settings.reversed);
 	read(games, "favorites_first", settings.favorites_first);
 	read(games, "show_names", settings.show_names);
+	read(games, "by_platform", settings.by_platform);
 	read(cJSON_GetObjectItemCaseSensitive(json.get(), "home"), "side", SIDES, settings.home_side);
 	const cJSON *const apps = cJSON_GetObjectItemCaseSensitive(json.get(), "apps");
 	read(apps, "list", settings.apps_list);
@@ -66,6 +68,11 @@ Settings parse_settings(std::string_view text)
 		settings.language = language->valuestring;
 	read(json.get(), "ftp", settings.ftp);
 	read(json.get(), "check_updates", settings.check_updates);
+	read(json.get(), "auto_update", settings.auto_update);
+	read(json.get(), "set_clock", settings.set_clock);
+	const cJSON *const zone = cJSON_GetObjectItemCaseSensitive(json.get(), "time_zone");
+	if (cJSON_IsNumber(zone) && is_time_zone(zone->valueint))
+		settings.time_zone = zone->valueint;
 	const cJSON *server;
 	cJSON_ArrayForEach(server, cJSON_GetObjectItemCaseSensitive(json.get(), "servers")) {
 		const std::string url = cJSON_IsString(server) ? server_url(server->valuestring) : "";
@@ -90,6 +97,7 @@ std::string write_settings(const Settings &settings)
 	cJSON_AddBoolToObject(games, "reversed", settings.reversed);
 	cJSON_AddBoolToObject(games, "favorites_first", settings.favorites_first);
 	cJSON_AddBoolToObject(games, "show_names", settings.show_names);
+	cJSON_AddBoolToObject(games, "by_platform", settings.by_platform);
 	cJSON_AddStringToObject(cJSON_AddObjectToObject(json.get(), "home"), "side", SIDES[static_cast<int>(settings.home_side)]);
 	cJSON *const apps = cJSON_AddObjectToObject(json.get(), "apps");
 	cJSON_AddBoolToObject(apps, "list", settings.apps_list);
@@ -107,6 +115,10 @@ std::string write_settings(const Settings &settings)
 	cJSON_AddStringToObject(json.get(), "language", settings.language.c_str());
 	cJSON_AddBoolToObject(json.get(), "ftp", settings.ftp);
 	cJSON_AddBoolToObject(json.get(), "check_updates", settings.check_updates);
+	cJSON_AddBoolToObject(json.get(), "auto_update", settings.auto_update);
+	cJSON_AddBoolToObject(json.get(), "set_clock", settings.set_clock);
+	if (settings.time_zone != Settings::CONSOLES_ZONE)
+		cJSON_AddNumberToObject(json.get(), "time_zone", settings.time_zone);
 	const std::unique_ptr<char, decltype(&cJSON_free)> text(cJSON_Print(json.get()), cJSON_free);
 	return text ? text.get() : "";
 }

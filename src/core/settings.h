@@ -20,6 +20,7 @@ struct Settings {
 	bool reversed = false;
 	bool favorites_first = false;
 	bool show_names = true;
+	bool by_platform = false; // under a title for each
 	HomeSide home_side = HomeSide::Recent; // the games beside the last played
 	bool apps_list = false;
 	SortOrder apps_sort = SortOrder::Name;
@@ -28,7 +29,11 @@ struct Settings {
 	bool system_partitions = false;
 	std::string language = {}; // such as "pt-BR"; empty follows the console's
 	bool ftp = false;
-	bool check_updates = true; // once each time it opens
+	bool check_updates = true; // the launcher's and the plug-ins', once each time it opens
+	bool auto_update = false;  // and installs them by itself
+	bool set_clock = true;     // the console's, from the internet
+	static constexpr int CONSOLES_ZONE = 9999;
+	int time_zone = CONSOLES_ZONE; // minutes ahead of UTC
 
 	std::vector<std::string> servers = {}; // the addresses of the user's own, with games
 	std::vector<std::string> plugins_on = {}; // by their ids; the others are as if they weren't installed

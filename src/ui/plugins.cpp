@@ -42,18 +42,30 @@ void Interface::set_plugin_status(const PluginStatus &status)
 	if (status == plugin_status_)
 		return;
 	const PluginStatus before = std::exchange(plugin_status_, status);
+	if (status.state == PluginStatus::Installing && (before.state != status.state || before.id != status.id))
+		plugin_was_there_ = std::any_of(plugins_.begin(), plugins_.end(), [&](const PluginRow &row) { return row.installed && row.plugin.id == status.id; });
 	if (status.state != PluginStatus::Idle || before.state == PluginStatus::Idle || (tab_ != Plugins && before.state == PluginStatus::Looking))
 		return;
 	switch (status.error) {
 	case UpdateStatus::None:
 		if (before.state == PluginStatus::Installing)
-			say("plugin_installed");
+			say(plugin_was_there_ ? "plugin_updated" : "plugin_installed");
 		break;
 	case UpdateStatus::Network: say("update_no_network"); break;
 	case UpdateStatus::Clock: say("update_bad_clock"); break;
 	case UpdateStatus::Untrusted: say("plugin_untrusted"); break;
 	case UpdateStatus::Storage: say("plugin_not_saved"); break;
 	}
+}
+
+std::vector<std::string> Interface::plugins_to_update() const
+{
+	std::vector<std::string> ids;
+	for (const PluginRow &row : plugins_) {
+		if (row.installed && !row.update.empty())
+			ids.push_back(row.plugin.id);
+	}
+	return ids;
 }
 
 bool Interface::is_on(const Plugin &plugin) const

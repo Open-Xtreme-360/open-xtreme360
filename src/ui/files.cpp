@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The Files tab: by place, for taking games from a USB drive to the hard drive, or two folders side by side.
+#include <algorithm>
+
 #include "core/navigation.h"
+#include "core/text.h"
 #include "ui/interface.h"
 #include "ui/style.h"
 
@@ -165,7 +168,15 @@ void Interface::list_place()
 	sort_games(list, settings_.files_by_name ? SortOrder::Name : SortOrder::Size, false, false);
 	for (Game &game : list) {
 		const bool have = is_usb(*drive) && on_hard_drive(game);
-		place_rows_.push_back({ std::move(game), have });
+		const PlaceRow::Group group = game.kind == GameKind::Rom ? PlaceRow::ARom : fold_text(game.path).contains("/emulators/") ? PlaceRow::AnEmulator
+			: is_app(game) ? PlaceRow::AnApp : PlaceRow::AGame;
+		place_rows_.push_back({ std::move(game), group, 0, have });
+	}
+	std::stable_sort(place_rows_.begin(), place_rows_.end(), [](const PlaceRow &a, const PlaceRow &b) { return a.group < b.group; });
+	float line = 0;
+	for (size_t i = 0; i < place_rows_.size(); i++) {
+		line += i == 0 || place_rows_[i].group != place_rows_[i - 1].group ? 2.0f : 1.0f;
+		place_rows_[i].line = line - 1;
 	}
 	place_line_ = std::min(place_line_, place_rows_.empty() ? 0 : place_rows_.size() - 1);
 	in_place_ = in_place_ && !place_rows_.empty();
@@ -207,7 +218,7 @@ void Interface::update_places(uint16_t pressed, Request &request)
 	if (pressed & (BUTTON_B | BUTTON_LEFT) || place_rows_.empty()) {
 		in_place_ = false;
 	} else if (pressed & BUTTON_A && is_usb(*drive)) {
-		const auto &[game, have] = place_rows_[place_line_];
+		const auto &[game, group, line, have] = place_rows_[place_line_];
 		if (have)
 			say("files_already_there");
 		else if (!marks_.erase(game.path))
@@ -226,7 +237,7 @@ void Interface::copy_marked(Request &request)
 	if (!target)
 		return say("files_no_hdd");
 	FileJob job;
-	for (const auto &[game, have] : place_rows_) {
+	for (const auto &[game, group, line, have] : place_rows_) {
 		if (have || !marks_.contains(game.path))
 			continue;
 		const bool app = game.path.contains("/Apps/") || game.path.contains("/Emulators/");
@@ -391,7 +402,7 @@ void Interface::draw_places(Canvas &canvas, float seconds)
 	std::string title, note, foot;
 	size_t marked = 0, ready = 0;
 	uint64_t bytes = 0, all = 0;
-	for (const auto &[game, have] : list) {
+	for (const auto &[game, group, line, have] : list) {
 		all += game.size_bytes;
 		ready += !have;
 		if (usb && !have && marks_.contains(game.path)) {
@@ -422,13 +433,17 @@ void Interface::draw_places(Canvas &canvas, float seconds)
 	canvas.text(Font::Text, 18, pane.x + 24, 180, DIM, note, Align::Left, pane.w - 48);
 
 	// Two before the one chosen stay in sight.
-	const float last = std::max(0.0f, static_cast<float>(list.size()) - static_cast<float>(ROWS));
-	approach(place_scroll_, std::clamp(static_cast<float>(place_line_) - 2, 0.0f, last), seconds, 0.004f);
+	const float last = list.empty() ? 0 : std::max(0.0f, list.back().line + 1 - static_cast<float>(ROWS));
+	approach(place_scroll_, std::clamp(list.empty() ? 0 : list[place_line_].line - 2, 0.0f, last), seconds, 0.004f);
 	const Box rows = { pane.x + 12, 206, pane.w - 24, ROW * static_cast<float>(ROWS) };
 	canvas.clip(rows);
 	for (size_t i = 0; i < list.size(); i++) {
-		const auto &[game, have] = list[i];
-		const Box row = { rows.x, rows.y + (static_cast<float>(i) - place_scroll_) * ROW, rows.w, ROW - 4 };
+		const auto &[game, group, line, have] = list[i];
+		const Box row = { rows.x, rows.y + (line - place_scroll_) * ROW, rows.w, ROW - 4 };
+		if (i == 0 || list[i - 1].group != group) {
+			constexpr const char *TITLES[PlaceRow::GROUPS] = { "place_group_games", "place_group_apps", "place_group_emulators", "place_group_roms" };
+			canvas.text(Font::DisplayBold, 20, row.x + 14, row.y - ROW / 2 + 4, theme_.accent, texts_.get(TITLES[group]));
+		}
 		if (row.y > rows.y + rows.h || row.y + row.h < rows.y)
 			continue;
 		const float middle = row.y + row.h / 2;

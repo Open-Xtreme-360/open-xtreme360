@@ -2,6 +2,7 @@
 // The Settings tab: controllers, look, language, network and system.
 #include <iterator>
 
+#include "core/clock.h"
 #include "core/navigation.h"
 #include "ui/interface.h"
 #include "ui/style.h"
@@ -135,6 +136,7 @@ void Interface::update_setup(uint16_t pressed, Request &request)
 			request.save_settings = true;
 		}
 		break;
+	case General: return update_general(pressed, request);
 	case Network:
 		if (pressed & BUTTON_UP)
 			network_line_ = 0;
@@ -243,7 +245,7 @@ void Interface::update_picker(uint16_t pressed, Request &request)
 
 void Interface::draw_setup(Canvas &canvas, const Status &status)
 {
-	const char *const NAMES[SECTION_COUNT] = { "settings_controllers", "settings_look", "settings_language", "settings_network", "settings_system" };
+	const char *const NAMES[SECTION_COUNT] = { "settings_controllers", "settings_look", "settings_language", "settings_general", "settings_network", "settings_system" };
 	for (int i = 0; i < SECTION_COUNT; i++) {
 		const Box row = { LEFT, 116 + static_cast<float>(i) * 62.5f, 260, 56 };
 		const bool here = i == section_, lit = here && !inside_ && !covered();
@@ -262,6 +264,7 @@ void Interface::draw_setup(Canvas &canvas, const Status &status)
 	case Controllers: draw_controllers(canvas, status); break;
 	case Look: draw_look(canvas); break;
 	case Tongue: draw_language(canvas); break;
+	case General: draw_general(canvas); break;
 	case Network: draw_network(canvas, status); break;
 	default: draw_system(canvas, status); break;
 	}
@@ -524,6 +527,80 @@ void Interface::draw_language(Canvas &canvas) const
 	canvas.text(Font::Text, 18, INSIDE, 582, DIM, texts_.get("language_more"), Align::Left, INSIDE_WIDTH);
 }
 
+namespace {
+
+// What the launcher does by itself. Each line's name and what it does, and the switch it turns; the last is a list.
+struct GeneralLine {
+	const char *name, *note;
+	bool Settings::*on;
+};
+constexpr GeneralLine GENERAL[] = {
+	{ "option_update_check", "note_update_check", &Settings::check_updates },
+	{ "option_auto_update", "note_auto_update", &Settings::auto_update },
+	{ "option_set_clock", "note_set_clock", &Settings::set_clock },
+	{ "option_time_zone", "note_time_zone", nullptr },
+};
+
+} // namespace
+
+void Interface::update_general(uint16_t pressed, Request &request)
+{
+	if (pressed & BUTTON_UP && general_line_ > 0)
+		general_line_--;
+	if (pressed & BUTTON_DOWN && general_line_ + 1 < std::size(GENERAL))
+		general_line_++;
+	if (pressed & BUTTON_LEFT)
+		inside_ = false;
+	if (!(pressed & BUTTON_A))
+		return;
+	if (bool Settings::*const on = GENERAL[general_line_].on) {
+		settings_.*on = !(settings_.*on);
+		request.save_settings = true;
+		return;
+	}
+	Sheet sheet;
+	sheet.title = texts_.get("option_time_zone");
+	const auto add = [&](std::string name, int zone) {
+		if (zone == settings_.time_zone)
+			sheet.selected = sheet.items.size();
+		sheet.items.push_back({ std::move(name), false, [this, zone](Request &r) {
+			settings_.time_zone = zone;
+			r.save_settings = true;
+		} });
+	};
+	add(texts_.get("zone_console"), Settings::CONSOLES_ZONE);
+	for (const int zone : time_zones())
+		add(time_zone_name(zone), zone);
+	open_sheet(std::move(sheet));
+}
+
+void Interface::draw_general(Canvas &canvas) const
+{
+	constexpr float FIRST = 204, PITCH = 72;
+	canvas.text(Font::DisplayExtraBold, 30, INSIDE, 161, INK, texts_.get("general_title"));
+	for (size_t i = 0; i < std::size(GENERAL); i++) {
+		const GeneralLine &line = GENERAL[i];
+		const Box box = { INSIDE, FIRST + static_cast<float>(i) * PITCH, INSIDE_WIDTH, 62 };
+		const bool here = inside_ && general_line_ == i, lit = here && !covered();
+		canvas.fill(box, lit ? theme_.accent : raised(), here || lit ? 1.0f : 0.55f, small_radius());
+		const float middle = box.y + box.h / 2;
+		const uint32_t ink = lit ? text_color_on(theme_.accent) : INK;
+		canvas.text(Font::TextSemiBold, 21, box.x + 22, middle, ink, texts_.get(line.name), Align::Left, 520);
+		if (!line.on) {
+			canvas.text(Font::Text, 20, box.x + box.w - 22, middle, ink,
+				settings_.time_zone == Settings::CONSOLES_ZONE ? texts_.get("zone_console") : time_zone_name(settings_.time_zone), Align::Right);
+			continue;
+		}
+		const Box track = { box.x + box.w - 78, middle - 16, 56, 32 };
+		if (settings_.*line.on)
+			canvas.fill(track, lit ? ink : theme_.accent, 1, 16);
+		else
+			canvas.outline(track, lit ? ink : EDGE, 16, 2.5f);
+		canvas.circle(settings_.*line.on ? track.x + 40 : track.x + 16, middle, 10, settings_.*line.on ? (lit ? theme_.accent : text_color_on(theme_.accent)) : lit ? ink : EDGE);
+	}
+	canvas.paragraph(Font::Text, 19, INSIDE, 520, DIM, texts_.get(GENERAL[general_line_].note), INSIDE_WIDTH, 2);
+}
+
 void Interface::draw_network(Canvas &canvas, const Status &status) const
 {
 	const bool on = settings_.ftp;
@@ -566,7 +643,7 @@ std::string Interface::version_text(const std::string &running) const
 	case UpdateStatus::Current: return texts_.get("system_up_to_date", { running });
 	case UpdateStatus::Available: return texts_.get("system_update_available", { running, update_.version });
 	case UpdateStatus::Downloading: return texts_.get("update_downloading", { update_.version, std::to_string(update_.percent) });
-	case UpdateStatus::Installed: return texts_.get("update_opening", { update_.version });
+	case UpdateStatus::Installed: return texts_.get(settings_.auto_update ? "update_next_time" : "update_opening", { update_.version });
 	case UpdateStatus::Failed: return texts_.get(ERRORS[update_.error]);
 	default: return texts_.get("system_version", { running });
 	}

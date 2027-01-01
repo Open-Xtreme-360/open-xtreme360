@@ -94,6 +94,28 @@ Placement place_games(Layout layout, CoverSize size, size_t count, bool names)
 	return placement;
 }
 
+Placement place_groups(Layout layout, CoverSize size, const std::vector<size_t> &counts, bool names)
+{
+	constexpr float BETWEEN = 20;
+	Placement all = place_games(layout, size, 0, names);
+	float at = 0;
+	for (const size_t count : counts) {
+		const Placement group = place_games(layout, size, count, names);
+		const float x = all.sideways ? at : 0, y = all.sideways ? 0 : at;
+		const float title = all.sideways && count ? group.boxes[0].y - Placement::HEADING : y;
+		all.headings.push_back({ x, title, all.boxes.size(), count });
+		float end = at;
+		for (Box box : group.boxes) {
+			box.x += x;
+			box.y += all.sideways ? 0 : y + Placement::HEADING;
+			end = std::max(end, all.sideways ? box.x + box.w : box.y + box.h);
+			all.boxes.push_back(box);
+		}
+		at = end + BETWEEN;
+	}
+	return all;
+}
+
 Placement place_apps(bool list, size_t count)
 {
 	constexpr size_t COLUMNS = 3;
@@ -118,7 +140,13 @@ float Placement::scroll(size_t selected) const
 	const float seen = sideways ? view.w : view.h;
 	// Four before it stay in sight when it goes sideways, two in a list, and else its row comes first.
 	const float before = sideways ? 4 * (box.w + 14) : view.w < WIDTH ? 2 * (box.h + 4) : 0;
-	return std::clamp((sideways ? box.x : box.y) - before, 0.0f, std::max(0.0f, end - seen));
+	// A group's title shows with its first row.
+	float start = sideways ? box.x : box.y;
+	for (const Heading &heading : headings) {
+		if (!sideways && start > heading.y && start - heading.y <= HEADING + 1)
+			start = heading.y;
+	}
+	return std::clamp(start - before, 0.0f, std::max(0.0f, end - seen));
 }
 
 size_t Placement::step(size_t from, uint16_t direction) const

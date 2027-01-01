@@ -7,7 +7,11 @@
 
 namespace x360 {
 
-enum class GameKind { Folder, GameOnDemand, Arcade, Rom };
+// Classic is a folder with a game of the first Xbox.
+enum class GameKind { Folder, GameOnDemand, Arcade, Rom, Classic };
+
+// Whether the game is a folder of its own.
+inline bool is_folder_game(GameKind kind) { return kind == GameKind::Folder || kind == GameKind::Classic; }
 
 struct Game {
 	GameKind kind = GameKind::Folder;
@@ -15,7 +19,7 @@ struct Game {
 	uint8_t disc = 0;
 	uint8_t disc_count = 0;
 	std::string name; // UTF-8
-	std::string path; // the .xex, the package, or the other console's game
+	std::string path; // the .xex or .xbe, the package, or the other console's game
 	std::string system = {}; // the other console's name, for a Rom
 	uint64_t size_bytes = 0;   // 0 is unknown, as a folder's is until it's measured
 	int64_t last_played = 0;   // seconds since 1970; 0 is never
@@ -51,6 +55,12 @@ uint64_t folder_bytes(const std::string &folder, const std::atomic<bool> *stop =
 std::vector<Game> find_games(const std::string &drive, const std::atomic<bool> *stop = nullptr);
 
 enum class SortOrder { Name, LastPlayed, PlayTime, Size };
+
+// By its folder: an app, an emulator or a tool, rather than a game.
+bool is_app(const Game &game);
+
+// This console first, the first Xbox, and then the others by name. Keeps the order inside each, and returns how many each has.
+std::vector<size_t> group_by_platform(std::vector<Game> &games);
 
 // Sorts in place. Reversed turns the order around, but games with no size or play yet stay last, and favorites first
 // stay first. Ties go by name, so the order never changes by itself.

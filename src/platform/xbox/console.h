@@ -63,6 +63,8 @@ enum class Firmware { Restart, PowerOff };
 void leave_to_firmware(Firmware action);
 // The Xbox's own menu. Returns only if it failed, with the reason.
 std::string launch_original_menu();
+// The console's clock, in seconds since 1970.
+void set_system_time(int64_t seconds);
 
 // A controller's USB numbers, the maker's in the high half. A wireless one gives 0x045E0000. Empty if there's none there.
 std::optional<uint32_t> identify_pad(uint32_t user);

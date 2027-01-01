@@ -11,6 +11,7 @@
 
 #include "core/package.h"
 #include "core/text.h"
+#include "core/xbe.h"
 #include "core/xex.h"
 
 namespace x360 {
@@ -57,13 +58,13 @@ Bytes read_start(const std::string &path, std::vector<uint8_t> &buffer, size_t b
 	return Bytes(buffer).first(fread(buffer.data(), 1, bytes, file.get()));
 }
 
-// The folder's default.xex, or its only .xex, as some apps name theirs. Empty if there's neither.
-std::string find_xex(const std::string &folder)
+// The folder's default.xex or default.xbe, or its only .xex, as some apps name theirs. Empty if there's none.
+std::string find_program(const std::string &folder)
 {
 	std::vector<std::string> found;
 	for (const std::string &file : list(folder, false)) {
 		const std::string key = fold_text(file);
-		if (key == "default.xex")
+		if (key == "default.xex" || key == "default.xbe")
 			return folder + "/" + file;
 		if (key.ends_with(".xex"))
 			found.push_back(folder + "/" + file);
@@ -73,16 +74,24 @@ std::string find_xex(const std::string &folder)
 
 bool add_folder(const std::string &folder, const std::string &name, std::vector<uint8_t> &buffer, std::vector<Game> &games)
 {
-	const std::string path = find_xex(folder);
+	const std::string path = find_program(folder);
 	if (path.empty())
 		return false;
-	const auto xex = read_xex_identity(read_start(path, buffer, XEX_HEADER_BYTES));
-	if (!xex)
-		return false;
 	Game game;
-	game.title_id = xex->title_id;
-	game.disc = xex->disc;
-	game.disc_count = xex->disc_count;
+	if (fold_text(path).ends_with(".xbe")) {
+		const auto title = read_xbe_title(read_start(path, buffer, XBE_HEADER_BYTES));
+		if (!title)
+			return false;
+		game.kind = GameKind::Classic;
+		game.title_id = *title;
+	} else {
+		const auto xex = read_xex_identity(read_start(path, buffer, XEX_HEADER_BYTES));
+		if (!xex)
+			return false;
+		game.title_id = xex->title_id;
+		game.disc = xex->disc;
+		game.disc_count = xex->disc_count;
+	}
 	game.name = name;
 	game.path = path;
 	games.push_back(std::move(game));
@@ -286,6 +295,37 @@ std::vector<std::string> rom_files(const std::string &path)
 		}
 	}
 	return files;
+}
+
+bool is_app(const Game &game)
+{
+	const std::string path = fold_text(game.path);
+	for (const char *const folder : { "/apps/", "/emulators/", "/homebrew/", "/tools/" }) {
+		if (path.contains(folder))
+			return true;
+	}
+	return false;
+}
+
+std::vector<size_t> group_by_platform(std::vector<Game> &games)
+{
+	const auto platform = [](const Game &game) { return std::pair(game.kind == GameKind::Rom ? 2 : game.kind == GameKind::Classic ? 1 : 0, std::string_view(game.system)); };
+	// Places are sorted, not the games themselves, which are large to move.
+	std::vector<uint32_t> places(games.size());
+	std::iota(places.begin(), places.end(), 0u);
+	std::stable_sort(places.begin(), places.end(), [&](uint32_t a, uint32_t b) { return platform(games[a]) < platform(games[b]); });
+	std::vector<size_t> counts;
+	for (size_t i = 0; i < places.size(); i++) {
+		if (i == 0 || platform(games[places[i]]) != platform(games[places[i - 1]]))
+			counts.push_back(0);
+		counts.back()++;
+	}
+	std::vector<Game> sorted;
+	sorted.reserve(games.size());
+	for (const uint32_t place : places)
+		sorted.push_back(std::move(games[place]));
+	games = std::move(sorted);
+	return counts;
 }
 
 void sort_games(std::vector<Game> &games, SortOrder order, bool reversed, bool favorites_first)

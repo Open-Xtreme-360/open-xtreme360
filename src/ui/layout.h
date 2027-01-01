@@ -18,6 +18,13 @@ struct Placement {
 	Box view;        // the part of the screen they show through
 	float label = 0; // height at the bottom of each box that the name takes
 	bool sideways = false; // it scrolls across rather than down
+	// Where each group's title goes, its first game's box being below.
+	struct Heading {
+		float x = 0, y = 0;
+		size_t first = 0, count = 0;
+	};
+	std::vector<Heading> headings;
+	static constexpr float HEADING = 46;
 
 	// How far to scroll to keep this one in sight, with what's around it.
 	float scroll(size_t selected) const;
@@ -27,6 +34,8 @@ struct Placement {
 
 // names is whether covers and mosaics have room for each name.
 Placement place_games(Layout layout, CoverSize size, size_t count, bool names = true);
+// The same for groups of so many games each, one after the other with room for their titles.
+Placement place_groups(Layout layout, CoverSize size, const std::vector<size_t> &counts, bool names = true);
 Placement place_apps(bool list, size_t count);
 
 } // namespace x360

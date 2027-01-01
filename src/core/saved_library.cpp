@@ -21,7 +21,8 @@ using Json = std::unique_ptr<cJSON, DeleteJson>;
 constexpr struct {
 	GameKind kind;
 	const char *name;
-} KINDS[] = { { GameKind::Folder, "folder" }, { GameKind::GameOnDemand, "god" }, { GameKind::Arcade, "arcade" }, { GameKind::Rom, "rom" } };
+} KINDS[] = { { GameKind::Folder, "folder" }, { GameKind::GameOnDemand, "god" }, { GameKind::Arcade, "arcade" }, { GameKind::Rom, "rom" },
+  { GameKind::Classic, "classic" } };
 
 double read_number(const cJSON *json, const char *key, double max)
 {

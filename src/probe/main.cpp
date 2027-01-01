@@ -111,6 +111,7 @@ const char *kind_name(x360::GameKind kind)
 	case x360::GameKind::GameOnDemand: return "GOD";
 	case x360::GameKind::Arcade: return "XBLA";
 	case x360::GameKind::Rom: return "ROM";
+	case x360::GameKind::Classic: return "Xbox";
 	}
 	return "";
 }
