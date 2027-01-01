@@ -9,7 +9,7 @@ extern "C" {
 #endif
 
 // Raise it with any change to this file or to the plug-in, so that a newer launcher replaces the one that's loaded.
-#define XTREMENET_VERSION 1u
+#define XTREMENET_VERSION 2u
 // With the version, as one that left may leave its name behind.
 #define XTREMENET_DEVICE "\\Device\\Xtreme360Net1"
 

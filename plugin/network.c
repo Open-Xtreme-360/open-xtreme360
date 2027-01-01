@@ -13,6 +13,8 @@ enum {
 	LIST_BYTES_MAX = 4 * 1024 * 1024,
 	POOL_BYTES_MAX = 6 * 1024 * 1024,
 	POOL_BYTES_MIN = 1024 * 1024,
+	// Left of the system's memory for the console itself: without enough, it freezes as one title gives way to another.
+	SYSTEM_SPARE_KB = 3 * 1024,
 	PAGE_BYTES = 4096,
 	QUEUE = 256,
 	SEARCHES = 32,
@@ -193,6 +195,13 @@ void os_log(const char *format, ...)
 	va_end(values);
 	line[sizeof line - 1] = 0;
 	xsdk_plugin_log("%s", line);
+}
+
+// What's left of the 32 MB that the console keeps for itself, where all that a plug-in takes comes from.
+static uint32_t system_free_kb(void)
+{
+	MM_QUERY_STATISTICS_RESULT statistics = { .size = sizeof statistics };
+	return NT_SUCCESS(MmQueryStatistics(&statistics)) ? statistics.system.available_pages * (PAGE_BYTES / 1024) : 0;
 }
 
 static bool network_start(void)
@@ -726,8 +735,11 @@ static bool start_workers(void)
 		HANDLE thread;
 		uint32_t id;
 		const uint32_t flags = CREATE_SYSTEM_THREAD | (1u << HARDWARE_THREADS[workers_running]) << 24;
-		if (!NT_SUCCESS(ExCreateThread(&thread, STACK_BYTES, &id, NULL, workers_running == SAVER ? (void *)saver_main : (void *)worker_main, (void *)(uintptr_t)workers_running, flags)))
+		const NTSTATUS status = ExCreateThread(&thread, STACK_BYTES, &id, NULL, workers_running == SAVER ? (void *)saver_main : (void *)worker_main, (void *)(uintptr_t)workers_running, flags);
+		if (!NT_SUCCESS(status)) {
+			os_log("network: worker %u: 0x%08X", (unsigned)workers_running, (unsigned)status);
 			return false;
+		}
 		(void)NtClose(thread);
 		os_lock();
 		workers_running++;
@@ -830,6 +842,17 @@ static void *read_list(uint32_t *bytes)
 	return memory;
 }
 
+static void give_memory_back(void)
+{
+	if (pool)
+		MmFreePhysicalMemory(0, pool);
+	if (list)
+		MmFreePhysicalMemory(0, list);
+	if (kept)
+		MmFreePhysicalMemory(0, kept);
+	pool = list = kept = NULL;
+}
+
 // False while the game still has files open.
 static bool unmount(void)
 {
@@ -856,14 +879,58 @@ static bool unmount(void)
 		os_log("network: %u reads of %u MB, %u from memory; %u fetches of %u MB in %u ms; longest %u ms, %u slow, %u failed, %u connections", (unsigned)link.reads,
 			(unsigned)(link.read_kb >> 10), (unsigned)link.quick_reads, (unsigned)link.fetches, (unsigned)(link.fetched_kb >> 10), (unsigned)link.fetch_ms,
 			(unsigned)link.longest_ms, (unsigned)link.slow_reads, (unsigned)link.failed_reads, (unsigned)link.connections);
-		MmFreePhysicalMemory(0, pool);
 	}
-	if (list)
-		MmFreePhysicalMemory(0, list);
-	if (kept)
-		MmFreePhysicalMemory(0, kept);
-	pool = list = kept = NULL;
+	give_memory_back();
 	return true;
+}
+
+// As much as leaves enough for the console.
+static uint32_t pool_room(void)
+{
+	const uint32_t free = system_free_kb(), room = free > SYSTEM_SPARE_KB ? (free - SYSTEM_SPARE_KB) * 1024 : 0;
+	return (room < POOL_BYTES_MAX ? room : POOL_BYTES_MAX) / NETWORK_BLOCK * NETWORK_BLOCK;
+}
+
+static bool make_device(void)
+{
+	const ANSI_STRING name = ansi(XTREMENET_DEVICE);
+	const NTSTATUS created = device ? STATUS_SUCCESS : IoCreateDevice(&driver, 8, &name, DEVICE_TYPE_VOLUME, 0, (void **)&device);
+	if (!NT_SUCCESS(created)) {
+		os_log("network: device 0x%08X", (unsigned)created);
+		device = NULL;
+		return false;
+	}
+	device->sector_size = SECTOR_BYTES;
+	// A game that ends takes its memory with it, but not what's still being read into.
+	device->flags = (device->flags | DEVICE_FLAG_LOCK_PAGES) & ~(uint32_t)DEVICE_FLAG_NOT_READY;
+	return true;
+}
+
+// The memory for what it can't do without first, and the buffers from what's left.
+static uint32_t prepare(void)
+{
+	uint32_t list_bytes = 0;
+	if (!network_start() || !make_device())
+		return XTREMENET_NO_DEVICE;
+	if (!(list = read_list(&list_bytes)))
+		return XTREMENET_BAD_LIST;
+	if (!start_workers())
+		return XTREMENET_NO_MEMORY;
+	const uint32_t blocks = ((const XtremenetList *)list)->blocks;
+	if (link.kept_folder[0] && blocks && system_free_kb() > SYSTEM_SPARE_KB + (cache_memory(blocks) + POOL_BYTES_MIN) / 1024)
+		kept = allocate(cache_memory(blocks));
+	const uint32_t pool_bytes = pool_room();
+	if (pool_bytes < POOL_BYTES_MIN || !(pool = allocate(pool_bytes)))
+		return XTREMENET_NO_MEMORY;
+	link.cache_kb = pool_bytes / 1024;
+	link.reads = link.read_kb = link.quick_reads = link.fetches = link.fetched_kb = link.fetch_ms = link.longest_ms = link.slow_reads = link.connections = link.failed_reads = 0;
+	link.drive_reads = link.kept = 0;
+	if (kept) {
+		cache_open(kept, blocks, link.kept_most);
+		link.kept = cache_count();
+	}
+	reader_start(&link, list, pool, pool_bytes);
+	return XTREMENET_MOUNTED;
 }
 
 static uint32_t mount(void)
@@ -871,41 +938,16 @@ static uint32_t mount(void)
 	if (!unmount())
 		return XTREMENET_IN_USE;
 	xsdk_plugin_log_open(link.log_file);
-	if (!network_start())
-		return XTREMENET_NO_DEVICE;
-	uint32_t list_bytes = 0;
-	if (!(list = read_list(&list_bytes)))
-		return XTREMENET_BAD_LIST;
-	uint32_t pool_bytes = POOL_BYTES_MAX;
-	while (!(pool = allocate(pool_bytes)) && pool_bytes > POOL_BYTES_MIN)
-		pool_bytes -= 1024 * 1024;
-	if (!pool)
-		return XTREMENET_NO_MEMORY;
-	if (!device) {
-		const ANSI_STRING name = ansi(XTREMENET_DEVICE);
-		const NTSTATUS created = IoCreateDevice(&driver, 8, &name, DEVICE_TYPE_VOLUME, 0, (void **)&device);
-		os_log("network: device 0x%08X", (unsigned)created);
-		if (!NT_SUCCESS(created)) {
-			device = NULL;
-			return XTREMENET_NO_DEVICE;
-		}
-		device->sector_size = SECTOR_BYTES;
-		// A game that ends takes its memory with it, but not what's still being read into.
-		device->flags = (device->flags | DEVICE_FLAG_LOCK_PAGES) & ~(uint32_t)DEVICE_FLAG_NOT_READY;
+	const unsigned before = system_free_kb();
+	const uint32_t result = prepare();
+	os_log("network: the system had %u KB free, and has %u; %u KB of buffers, %s", before, (unsigned)system_free_kb(), pool ? (unsigned)link.cache_kb : 0u,
+		kept ? "and the drive keeps what comes" : "and nothing is kept on the drive");
+	if (result != XTREMENET_MOUNTED) {
+		give_memory_back();
+		return result;
 	}
-	link.cache_kb = pool_bytes / 1024;
-	link.reads = link.read_kb = link.quick_reads = link.fetches = link.fetched_kb = link.fetch_ms = link.longest_ms = link.slow_reads = link.connections = link.failed_reads = 0;
-	link.drive_reads = link.kept = 0;
-	const uint32_t blocks = ((const XtremenetList *)list)->blocks;
-	if (link.kept_folder[0] && blocks && (kept = allocate(cache_memory(blocks)))) {
-		cache_open(kept, blocks, link.kept_most);
-		link.kept = cache_count();
-	}
-	reader_start(&link, list, pool, pool_bytes);
-	if (!start_workers())
-		return XTREMENET_NO_MEMORY;
 	mounted = true;
-	os_log("network: %u entries, %u KB kept, device at %08X", (unsigned)((const XtremenetList *)list)->count, (unsigned)link.cache_kb, address_of(device));
+	os_log("network: %u entries, %u pieces on the drive, device at %08X", (unsigned)((const XtremenetList *)list)->count, (unsigned)link.kept, address_of(device));
 	return XTREMENET_MOUNTED;
 }
 

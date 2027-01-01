@@ -161,8 +161,8 @@ std::string describe_memory()
 	constexpr unsigned SYSTEM_KB = 32 * 1024;
 	char line[400];
 	snprintf(line, sizeof line,
-		"own %u KB: video %u, program %u, stacks %u, data %u, pool %u, kernel's heap %u, tables and cache %u | malloc: arena %u, taken %u, mapped %u",
-		kb(s.total_physical_pages) - SYSTEM_KB - kb(t.available_pages), kb(t.physical_pages), kb(t.image_pages), kb(t.stack_pages),
+		"system %u KB free | own %u KB: video %u, program %u, stacks %u, data %u, pool %u, kernel's heap %u, tables and cache %u | malloc: arena %u, taken %u, mapped %u",
+		kb(s.system.available_pages), kb(s.total_physical_pages) - SYSTEM_KB - kb(t.available_pages), kb(t.physical_pages), kb(t.image_pages), kb(t.stack_pages),
 		kb(t.virtual_pages), kb(t.pool_pages), kb(t.heap_pages), kb(t.page_table_pages + t.cache_pages), static_cast<unsigned>(heap.arena) >> 10,
 		static_cast<unsigned>(heap.uordblks) >> 10, static_cast<unsigned>(heap.hblkhd) >> 10);
 	return line;
