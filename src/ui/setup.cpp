@@ -160,6 +160,11 @@ void Interface::update_general(uint16_t pressed, Request &request)
 		return;
 	if (bool Settings::*const on = GENERAL[general_line_].on) {
 		settings_.*on = !(settings_.*on);
+		// What isn't looked for can't be installed.
+		if (on == &Settings::check_updates && !settings_.check_updates)
+			settings_.auto_update = false;
+		else if (on == &Settings::auto_update && settings_.auto_update)
+			settings_.check_updates = true;
 		request.save_settings = true;
 		return;
 	}

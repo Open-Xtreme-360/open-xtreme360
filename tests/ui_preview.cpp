@@ -492,6 +492,20 @@ int main(int argc, char **argv)
 		CHECK(press({ DOWN, A }) && look.theme() == Theme{});
 	}
 
+	// Without looking for updates none installs by itself, and one that does has to be looked for.
+	{
+		Interface general({}, languages(), "en", { .auto_update = true });
+		const auto now = [&](std::initializer_list<uint16_t> presses) {
+			for (const uint16_t one : presses)
+				(void)general.update(one);
+			return std::pair(general.settings().check_updates, general.settings().auto_update);
+		};
+		CHECK(now({ LB, LB, DOWN, DOWN, DOWN, A }) == std::pair(true, true));
+		CHECK(now({ A }) == std::pair(false, false) && now({ A }) == std::pair(true, false));
+		CHECK(now({ DOWN, A }) == std::pair(true, true) && now({ A }) == std::pair(true, false));
+		CHECK(now({ BUTTON_UP, A, DOWN, A }) == std::pair(true, true));
+	}
+
 	// X marks the game chosen, which stays chosen wherever that takes it.
 	{
 		Interface marking({}, languages(), "en", { .sort = SortOrder::Name, .favorites_first = true });
