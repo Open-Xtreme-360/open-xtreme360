@@ -205,6 +205,8 @@ void Interface::play(const Game &game, Request &request)
 {
 	if (const PluginRow *const plugin = plugin_of(game))
 		return open_plugin(*plugin, request);
+	if (held_by_downloads(game.name))
+		return;
 	if (!progress_ || progress_->finished) {
 		request.play = &game;
 		return;

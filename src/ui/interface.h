@@ -105,6 +105,7 @@ struct Request {
 	std::optional<std::pair<std::string, ServerGame>> download; // from a server
 	std::optional<std::pair<std::string, ServerGame>> play_there; // straight from a server, with nothing downloaded
 	std::string pause_download, resume_download, remove_download; // by their ids
+	bool pause_downloads = false; // all of them
 	bool list_images = false; // those to choose a cover from
 	std::optional<std::pair<std::string, std::string>> cover; // a game's path and its new cover's, empty for the automatic one
 };
@@ -133,6 +134,9 @@ public:
 	void set_update(const UpdateStatus &update) { update_ = update; }
 	// What GitHub says of this version, in Markdown.
 	void set_release_notes(std::shared_ptr<const std::string> notes);
+	// Whether any is coming or waits to. Opening a game or an app then may freeze the console, so it asks to pause them.
+	bool downloading() const;
+	bool held_by_downloads(const std::string &title);
 	// Over Home, once no one is pressing anything there.
 	void show_news_of(std::string version) { news_waiting_ = std::move(version); }
 	void set_news_seen(std::string version) { settings_.news_seen = std::move(version); }
@@ -423,6 +427,7 @@ private:
 	// transfers.cpp
 	const Download *main_download() const;
 	void follow_speed(float seconds);
+	void follow_off(float seconds);
 	void update_transfers(uint16_t pressed, Request &request);
 	std::string left_text(const Download &download) const;
 	void draw_speeds(Canvas &canvas, const Box &box, float seconds);
@@ -466,7 +471,7 @@ private:
 	float message_left_ = 0;
 	std::map<std::string, CoversState> covers_states_;
 	bool covers_tried_ = false;
-	Elastic general_knobs_[8], ftp_knob_;
+	Elastic general_knobs_[8], ftp_knob_, off_knob_;
 	Elastic tile_ring_, line_ring_, panel_ring_; // where the focus is on its way to the one selected
 	Box ring_; // the tiles', now
 	struct Zoom {
@@ -533,7 +538,10 @@ private:
 	std::vector<Game> coming_; // what's being brought
 	bool transfers_open_ = false;
 	float transfers_shown_ = 0; // from 0, away, to 1
-	size_t transfer_ = 0;
+	size_t transfer_ = 0; // past the last is the choice to turn the console off
+	bool off_when_done_ = false; // never kept: only for the downloads there are now
+	bool off_asked_ = false, off_due_ = false;
+	float off_in_ = 0; // seconds, once they're over
 	SpeedHistory speeds_;
 	float speed_scale_ = 0; // what the graph's top stands for
 	std::map<std::string, float, std::less<>> filled_; // how much of each one's cover has its colors, by ID

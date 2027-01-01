@@ -160,6 +160,8 @@ Request Interface::update(uint16_t pressed)
 	if (library_changed_ && !to_play_.empty())
 		request.play = came_to_play();
 	library_changed_ = false;
+	if (std::exchange(off_due_, false))
+		request.power = Power::Off;
 	request.games_opened = std::exchange(games_opened_, false);
 	return request;
 }
@@ -272,6 +274,7 @@ void Interface::draw(const Status &status, float width, float seconds)
 	seconds_ = seconds;
 	follow_downloads(seconds);
 	follow_speed(seconds);
+	follow_off(seconds);
 	approach(transfers_shown_, transfers_open_ ? 1 : 0, seconds, 0.004f);
 	follow_mapping(status, seconds);
 	watch_news(seconds);
@@ -452,6 +455,8 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 		if (const Download *const chosen = transfer_ < coming_.size() ? coming(coming_[transfer_]) : nullptr) {
 			hint("A", GREEN, chosen->state == Download::Paused || chosen->state == Download::Failed || chosen->state == Download::Retrying ? "download_resume" : "download_pause");
 			hint("X", BLUE, "download_cancel");
+		} else if (!coming_.empty()) {
+			hint("A", GREEN, "action_choose");
 		}
 		close("options_close");
 		return;

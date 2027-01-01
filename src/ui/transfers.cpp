@@ -46,7 +46,12 @@ void Interface::update_transfers(uint16_t pressed, Request &request)
 	}
 	if (coming_.empty())
 		return;
-	transfer_ = move_along(std::min(transfer_, coming_.size() - 1), coming_.size(), pressed);
+	transfer_ = move_along(std::min(transfer_, coming_.size()), coming_.size() + 1, pressed);
+	if (transfer_ == coming_.size()) {
+		if (pressed & BUTTON_A)
+			off_when_done_ = !off_when_done_;
+		return;
+	}
 	const Download *const chosen = coming(coming_[transfer_]);
 	if (!chosen)
 		return;
@@ -130,17 +135,17 @@ void Interface::draw_transfers(Canvas &canvas, float seconds)
 	fact(1, "download_peak", speed_text(speeds_.peak()));
 	fact(2, "download_left", left_text(*main));
 	fact(3, "download_came", texts_.get("download_of", { bytes_text(main->done), bytes_text(main->total ? main->total : main->game.bytes) }));
-	draw_speeds(canvas, { LEFT, top + 236, WIDTH, 154 }, seconds);
+	draw_speeds(canvas, { LEFT, top + 236, WIDTH, 106 }, seconds);
 
 	constexpr size_t ROWS = 3;
 	constexpr float ROW = 44, GAP = 4;
-	transfer_ = std::min(transfer_, coming_.size() - 1);
-	const size_t first = transfer_ < ROWS ? 0 : transfer_ - ROWS + 1;
+	transfer_ = std::min(transfer_, coming_.size());
+	const size_t last = std::min(transfer_, coming_.size() - 1), first = last < ROWS ? 0 : last - ROWS + 1;
 	for (size_t i = first; i < std::min(coming_.size(), first + ROWS); i++) {
 		const Download *const one = coming(coming_[i]);
 		if (!one)
 			continue;
-		const Box row = { LEFT, top + 404 + (ROW + GAP) * static_cast<float>(i - first), WIDTH, ROW };
+		const Box row = { LEFT, top + 356 + (ROW + GAP) * static_cast<float>(i - first), WIDTH, ROW };
 		const bool here = i == transfer_;
 		const uint32_t ink = here && !dialog_ ? text_color_on(theme_.accent) : INK;
 		canvas.fill(row, here && !dialog_ ? theme_.accent : theme_.surface, 1, small_radius());
@@ -149,6 +154,11 @@ void Interface::draw_transfers(Canvas &canvas, float seconds)
 		canvas.text(Font::Text, 17, row.x + row.w - 120, middle, ink, one == main && one->state == Download::Running ? texts_.get("download_short") : download_text(*one), Align::Right, 400);
 		canvas.text(Font::Text, 17, row.x + row.w - 20, middle, ink, bytes_text(one->total ? one->total : one->game.bytes), Align::Right, 90);
 	}
+	const Box off = { LEFT, top + 506, WIDTH, ROW };
+	const bool lit = transfer_ == coming_.size() && !dialog_;
+	canvas.fill(off, lit ? theme_.accent : theme_.surface, 1, small_radius());
+	canvas.text(Font::TextSemiBold, 19, off.x + 20, off.y + ROW / 2, lit ? text_color_on(theme_.accent) : INK, texts_.get("downloads_off"), Align::Left, 800);
+	toggle(canvas, { off.x + off.w - 70, off.y + 7, 52, 30 }, off_when_done_, lit, off_knob_);
 	canvas.unclip();
 }
 

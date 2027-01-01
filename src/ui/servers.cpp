@@ -13,6 +13,7 @@ namespace x360 {
 namespace {
 
 constexpr uint16_t NO_SERVER = 0xFFFF; // of a download whose server isn't there now
+constexpr float OFF_AFTER = 60; // seconds
 
 float share_of(const Download &download)
 {
@@ -32,11 +33,53 @@ void Interface::set_servers(std::vector<GameServer> servers, std::shared_ptr<con
 	}
 }
 
+bool Interface::downloading() const { return std::any_of(downloads_.begin(), downloads_.end(), is_active); }
+
+bool Interface::held_by_downloads(const std::string &title)
+{
+	if (!downloading())
+		return false;
+	ask(title, texts_.get("downloads_hold"), texts_.get("downloads_pause_all"), [](Request &request) { request.pause_downloads = true; });
+	return true;
+}
+
+// Turns the console off a while after the downloads are over, unless someone is there to say no.
+void Interface::follow_off(float seconds)
+{
+	if (off_in_ <= 0)
+		return;
+	if (downloading()) {
+		if (std::exchange(off_asked_, false))
+			dialog_.reset();
+		off_in_ = 0;
+		return;
+	}
+	if ((progress_ && !progress_->finished) || update_.state == UpdateStatus::Downloading)
+		return;
+	const auto text = [&] { return texts_.get("downloads_off_in", { std::to_string(static_cast<int>(std::ceil(off_in_))) }); };
+	if (!std::exchange(off_asked_, true)) {
+		ask(texts_.get("menu_off"), text(), texts_.get("menu_off"), [](Request &request) { request.power = Power::Off; });
+	} else if (!dialog_) {
+		off_asked_ = off_when_done_ = false;
+		off_in_ = 0;
+		return;
+	}
+	const float before = std::ceil(off_in_);
+	off_in_ -= seconds;
+	if (off_in_ <= 0) {
+		dialog_.reset();
+		off_asked_ = off_when_done_ = false;
+		off_due_ = true;
+	} else if (std::ceil(off_in_) != before) {
+		dialog_->text = text();
+	}
+}
+
 void Interface::set_downloads(std::vector<Download> downloads)
 {
 	if (downloads == downloads_)
 		return;
-	bool same = downloads.size() == downloads_.size();
+	bool same = downloads.size() == downloads_.size(), ended = false;
 	for (size_t i = 0; i < downloads.size(); i++) {
 		const Download &download = downloads[i], *const before = download_of(download.game.id);
 		if (download.state == Download::Done && before && before->state != Download::Done) {
@@ -48,10 +91,14 @@ void Interface::set_downloads(std::vector<Download> downloads)
 					to_play_ = download.game.path;
 			}
 		}
+		ended = ended || (before && is_active(*before) && (download.state == Download::Done || download.state == Download::Failed));
 		same = same && before == &downloads_[i] && (before->state == Download::Done) == (download.state == Download::Done);
 	}
 	const std::string selected = same ? "" : selected_path();
 	downloads_ = std::move(downloads);
+	// By themselves: not because someone paused or removed the last one.
+	if (off_when_done_ && ended && !downloading())
+		off_in_ = OFF_AFTER;
 	// The bytes that come don't move a game.
 	if (!same) {
 		list_coming();
@@ -182,6 +229,9 @@ void Interface::list_games()
 const Game *Interface::came_to_play()
 {
 	const std::string path = std::exchange(to_play_, "");
+	// The others go on, and it's here for later.
+	if (downloading())
+		return nullptr;
 	const auto found = std::find_if(games_.games.begin(), games_.games.end(), [&](const Game &game) {
 		const size_t drive = game.path.find(":/");
 		return drive != std::string::npos && fold_text(game.path.substr(drive + 2)) == fold_text(path);
@@ -242,7 +292,7 @@ void Interface::open_offer(const Game &game)
 		} });
 	if (!download && there)
 		sheet.items.push_back({ texts_.get("offer_play_there"), false, [this, id = std::string(server_id(game))](Request &r) {
-			if (const auto one = shelf_->find(id); one && shelf_->streams(*one)) {
+			if (const auto one = shelf_->find(id); one && shelf_->streams(*one) && !held_by_downloads(shelf_->games[*one].name)) {
 				r.play_there = { shelf_->url(*one), shelf_->source(*one) };
 				say("network_preparing", { shelf_->games[*one].name });
 			}

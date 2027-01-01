@@ -93,8 +93,10 @@ system 4.43 1848 1 10
 system-bad 4.55 2152 1 17
 theme 4.23 1624 7 6
 time-zone 5.28 2754 1 9
-transfers 2.48 2176 9 2
-transfers-cancel 4.76 2782 9 2
+transfers 2.45 2384 9 3
+transfers-cancel 4.73 2990 9 3
+transfers-hold 6.49 3910 7 5
+transfers-off 2.46 2338 9 3
 update 6.71 2402 1 8
 update-on 4.43 1768 1 9
 update-ready 4.43 1872 1 10

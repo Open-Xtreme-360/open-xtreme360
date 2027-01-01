@@ -26,6 +26,8 @@ struct Download {
 	int retry_in = 0;    // seconds
 	bool operator==(const Download &) const = default;
 };
+// Coming, or to come with nobody doing anything.
+inline bool is_active(const Download &one) { return one.state == Download::Waiting || one.state == Download::Running || one.state == Download::Retrying; }
 
 struct DownloadSettings {
 	std::string drive;  // where the games go, such as "hdd:/"

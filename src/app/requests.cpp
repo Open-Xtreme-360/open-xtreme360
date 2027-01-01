@@ -93,6 +93,12 @@ void Launcher::answer(const Request &request)
 		prepare_network(request.play_there->first, request.play_there->second);
 	if (!request.pause_download.empty())
 		downloads_->pause(request.pause_download);
+	if (request.pause_downloads) {
+		for (const Download &one : downloads_->list()) {
+			if (is_active(one))
+				downloads_->pause(one.game.id);
+		}
+	}
 	if (!request.resume_download.empty())
 		downloads_->resume(request.resume_download);
 	if (!request.remove_download.empty())

@@ -535,7 +535,7 @@ bool Launcher::run()
 #endif
 		if (const auto wanted = remote.open.take()) {
 			const auto found = std::find_if(library_.games.begin(), library_.games.end(), [&](const Game &game) { return game.path == *wanted; });
-			if (found != library_.games.end()) {
+			if (found != library_.games.end() && !interface_.held_by_downloads(found->name)) {
 				const Game game = *found;
 				start(game);
 				last = Clock::now();

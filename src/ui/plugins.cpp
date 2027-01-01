@@ -77,6 +77,8 @@ void Interface::list_plugin_apps()
 // Opening one ends the launcher, and with it what it's copying.
 void Interface::open_plugin(const PluginRow &row, Request &request)
 {
+	if (held_by_downloads(row.plugin.name(language())))
+		return;
 	if (!progress_ || progress_->finished) {
 		request.open_plugin = row.plugin.id;
 		return;

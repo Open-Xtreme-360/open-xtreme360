@@ -531,6 +531,8 @@ int main(int argc, char **argv)
 	shot("games-bar", 4, 3, { RB, BUTTON_UP }, 1280, {}, settings_with_servers);
 	shot("games-offer", 4, 3, { RB, RIGHT, RIGHT, RIGHT, BUTTON_Y }, 1280, {}, settings_with_servers);
 	shot("games-coming", 4, 3, { RB, BUTTON_LEFT, BUTTON_LEFT, A }, 1280, {}, settings_with_servers);
+	shot("transfers-off", 4, 3, { RB, BUTTON_RIGHT_THUMB, BUTTON_UP, A }, 1280, {}, settings_with_servers);
+	shot("transfers-hold", 4, 3, { A }, 1280, {}, settings_with_servers);
 	shot("transfers-cancel", 4, 3, { RB, BUTTON_RIGHT_THUMB, DOWN, BUTTON_X }, 1280, {}, settings_with_servers);
 	shot("games-servers-options", 4, 3, { RB, BUTTON_START }, 1280, {}, settings_with_servers);
 	Settings others = settings_with_servers;
@@ -771,6 +773,64 @@ int main(int argc, char **argv)
 		CHECK(some.update(A).remove_download == downloads[1].game.id);
 		(void)some.update(BUTTON_B);
 		CHECK(!some.b_closes());
+	}
+
+	// With a download on its way nothing opens, but it offers to pause them all.
+	{
+		Interface some({}, languages(), "en", {});
+		some.set_library(make_library(4, 1));
+		some.set_plugins({ catalog[0] }, catalog);
+		(void)some.update(RB);
+		CHECK(some.update(A).play && !some.downloading());
+		make_downloads(false);
+		some.set_servers(servers, shelf);
+		some.set_downloads(downloads);
+		const Request held = some.update(A);
+		CHECK(some.downloading() && !held.play && !held.pause_downloads);
+		const Request no = some.update(A);
+		CHECK(!no.pause_downloads && !no.play);
+		(void)some.update(A);
+		(void)some.update(RIGHT);
+		CHECK(some.update(A).pause_downloads);
+		CHECK(some.held_by_downloads("Something"));
+		(void)some.update(BUTTON_B);
+		for (Download &one : downloads)
+			one.state = one.state == Download::Done ? Download::Done : Download::Paused;
+		some.set_downloads(downloads);
+		CHECK(!some.downloading() && some.update(A).play);
+	}
+
+	// The console goes off a minute after the last download, if that was asked for, no one says no, and no one stopped them.
+	{
+		Picture none{ 1280, 720 };
+		const auto went = [&](bool asked, Download::State end, uint16_t then, bool copying = false) {
+			Interface some({}, languages(), "en", {});
+			make_downloads(false);
+			some.set_servers(servers, shelf);
+			some.set_downloads(downloads);
+			(void)some.update(BUTTON_RIGHT_THUMB);
+			if (asked) {
+				(void)some.update(BUTTON_UP);
+				(void)some.update(A);
+			}
+			if (copying)
+				some.set_progress(FileProgress{});
+			for (Download &one : downloads)
+				one.state = one.state == Download::Done ? Download::Done : end;
+			some.set_downloads(downloads);
+			int off = -1;
+			for (int i = 0; i < 90 && off < 0; i++) {
+				if (some.update(i == 10 ? then : 0).power == Power::Off)
+					off = i;
+				for (int j = 0; j < 4; j++)
+					frame(some, status, none, 0.25f, false);
+			}
+			return off;
+		};
+		const int alone = went(true, Download::Done, 0);
+		CHECK(alone >= 59 && alone <= 62 && went(true, Download::Failed, 0) == alone);
+		CHECK(went(false, Download::Done, 0) < 0 && went(true, Download::Paused, 0) < 0 && went(true, Download::Retrying, 0) < 0);
+		CHECK(went(true, Download::Done, BUTTON_B) < 0 && went(true, Download::Done, A) < 0 && went(true, Download::Done, 0, true) < 0);
 	}
 
 	// A on a server's game: played from there, if it's the Xbox 360's and its address is plain, or once it came, if it's another console's.
