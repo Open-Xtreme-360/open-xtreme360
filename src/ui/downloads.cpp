@@ -71,6 +71,7 @@ void Interface::add_server()
 		if (std::find(settings_.servers.begin(), settings_.servers.end(), address) == settings_.servers.end())
 			settings_.servers.push_back(address);
 		request.save_settings = request.look_at_servers = true;
+		say("server_added");
 	});
 }
 
@@ -78,8 +79,6 @@ void Interface::update_downloads(uint16_t pressed, Request &request)
 {
 	if (pressed & BUTTON_B)
 		return go_to(Home);
-	if (pressed & BUTTON_X)
-		return add_server();
 	if (download_rows_.empty())
 		return;
 	download_ = move_along(download_, download_rows_.size(), pressed, BACKWARD, FORWARD);

@@ -406,7 +406,7 @@ int main(int argc, char **argv)
 	settings_with_servers.servers = { servers[0].url, servers[1].url };
 	shot("downloads", 14, 3, { LB, LB, LB, LB, DOWN, DOWN, DOWN, DOWN }, 1280, {}, settings_with_servers);
 	shot("downloads-actions", 14, 3, { LB, LB, LB, LB, A }, 1280, {}, settings_with_servers);
-	shot("downloads-address", 14, 3, { LB, LB, LB, LB, BUTTON_X, DOWN, DOWN, DOWN, DOWN, A, BUTTON_Y, A }, 1280, {}, settings_with_servers);
+	shot("downloads-address", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, A, BUTTON_Y, A }, 1280, {}, settings_with_servers);
 	servers.clear();
 	downloads.clear();
 	covers = false;
@@ -462,6 +462,42 @@ int main(int argc, char **argv)
 					}
 				}
 			}
+		}
+	}
+
+	// In Look, going along only moves; A chooses and goes on to the first of the next line, and never as far as undoing it.
+	{
+		Interface look({}, languages(), "en", {});
+		const auto press = [&](std::initializer_list<uint16_t> presses) {
+			bool saved = false;
+			for (const uint16_t one : presses)
+				saved |= look.update(one).save_theme;
+			return saved;
+		};
+		CHECK(!press({ LB, LB, DOWN, A, RIGHT, RIGHT, BUTTON_LEFT }) && look.theme() == Theme{});
+		CHECK(press({ A }) && look.theme().accent == 0x5AA9FF);
+		CHECK(press({ A }) && look.theme().corner_radius == 0);
+		press({ A, A, A, A, A, A, A });
+		CHECK(look.theme().accent == 0x5AA9FF && look.theme().corner_radius == 0 && look.theme().shadow == 0);
+		CHECK(press({ DOWN, A }) && look.theme() == Theme{});
+	}
+
+	// X marks the game chosen, which stays chosen wherever that takes it.
+	{
+		Interface marking({}, languages(), "en", { .sort = SortOrder::Name, .favorites_first = true });
+		std::vector<Game> games(3);
+		for (size_t i = 0; i < games.size(); i++) {
+			games[i].path = "hdd:/Games/" + std::to_string(i);
+			games[i].name = std::string(1, static_cast<char>('A' + i));
+		}
+		marking.set_library(games);
+		CHECK(marking.update(BUTTON_X).favorite.empty());
+		(void)marking.update(RB);
+		(void)marking.update(BUTTON_LEFT);
+		for (int i = 0; i < 2; i++) {
+			CHECK(marking.update(BUTTON_X).favorite == games[2].path);
+			games[2].favorite = !games[2].favorite;
+			marking.set_library(games);
 		}
 	}
 

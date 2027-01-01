@@ -122,6 +122,8 @@ void Interface::update_games(uint16_t pressed, Request &request)
 	if (const Game *const game = selected_game()) {
 		if (pressed & BUTTON_A) {
 			play(*game, request);
+		} else if (pressed & BUTTON_X && tab_ == Games) {
+			request.favorite = game->path;
 		} else if (const PluginRow *const plugin = pressed & BUTTON_Y ? plugin_of(*game) : nullptr) {
 			open_app_sheet(*plugin);
 		} else if (pressed & BUTTON_Y) {

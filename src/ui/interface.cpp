@@ -309,8 +309,8 @@ void Interface::draw_bar(Canvas &canvas, const Status &status) const
 		canvas.circle(AT, MIDDLE, RADIUS, theme_.accent);
 		canvas.circle(AT, MIDDLE, 4.5f, theme_.background_top);
 	} else if (status.disc == DiscDrive::Empty) {
-		canvas.ring(AT, MIDDLE, RADIUS - 1, TAB_DIM, 2);
-		canvas.ring(AT, MIDDLE, 3.5f, TAB_DIM, 2);
+		canvas.ring(AT, MIDDLE, RADIUS - 1, INK, 2);
+		canvas.ring(AT, MIDDLE, 3.5f, INK, 2);
 	} else if (status.disc == DiscDrive::Open) {
 		// As on the button that opens it.
 		canvas.line({ { AT - 11, MIDDLE + 3 }, { AT, MIDDLE - 9 }, { AT + 11, MIDDLE + 3 }, { AT - 11, MIDDLE + 3 } }, INK, 2.4f);
@@ -345,12 +345,12 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 		hint("B", RED, text);
 	};
 	if (testing()) {
-		close("hold_back");
+		close("action_back");
 		return;
 	}
 	if (dialog_) {
 		hint("A", GREEN, "action_choose");
-		close("hold_cancel");
+		close("action_cancel");
 		return;
 	}
 	if (name_) {
@@ -359,29 +359,29 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 		if (name_->address)
 			hint("Y", YELLOW, name_->keyboard.symbols ? "keys_letters" : "keys_symbols");
 		hint("START", GRAY, "action_done");
-		close("hold_cancel");
+		close("action_cancel");
 		return;
 	}
 	if (sheet_.open) {
 		hint("A", GREEN, "action_choose");
-		close("hold_close");
+		close("options_close");
 		return;
 	}
 	if (picker_) {
 		hint("LB RB", GRAY, "picker_hue");
 		hint("A", GREEN, "picker_use");
-		close("hold_cancel");
+		close("action_cancel");
 		return;
 	}
 	if (panel_open_) {
 		hint("LB RB", GRAY, "options_change");
 		hint("Y", YELLOW, "options_reset");
-		close("hold_close");
+		close("options_close");
 		return;
 	}
 	if (find(details_)) {
 		hint("A", GREEN, "action_choose");
-		close("hold_back");
+		close("action_back");
 		return;
 	}
 	const Game *const game = tab_ <= Apps ? selected_game() : nullptr;
@@ -393,6 +393,8 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 			hint("A", GREEN, tab_ == Apps ? "action_open" : "action_play");
 		else if (tab_ == Home)
 			hint("A", GREEN, "action_open");
+		if (game && tab_ == Games)
+			hint("X", BLUE, "action_favorite");
 		if (game)
 			hint("Y", YELLOW, "action_details");
 		break;
@@ -416,7 +418,6 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 	case Downloads:
 		if (!download_rows_.empty())
 			hint("A", GREEN, "action_choose");
-		hint("X", BLUE, "server_add");
 		break;
 	case Plugins:
 		if (!plugins_.empty())
@@ -452,7 +453,7 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 		break;
 	}
 	if (tab_ != Home)
-		b_closes() ? close("hold_back") : hint("B", RED, "action_back");
+		close("action_back");
 	if (tab_ <= Files)
 		hint("START", GRAY, "options");
 	if (!mapping_)

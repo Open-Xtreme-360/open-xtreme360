@@ -45,6 +45,7 @@ void Interface::build_index()
 		{ "option_set_clock", "relogio data hora fuso clock date", General },
 		{ "option_time_zone", "relogio data hora clock", General },
 		{ "option_covers", "capa imagem servidor endereco cover art image server address", General },
+		{ "server_add", "jogos downloads baixar endereco games address", General },
 		{ "ftp_server", "rede wifi network computador computer pc", Network },
 		{ "ftp_password", "ftp", Network },
 		{ "assistants", "mcp ia ai claude assistente assistant", Network },

@@ -135,7 +135,7 @@ void Interface::draw_language(Canvas &canvas) const
 
 namespace {
 
-// What the launcher does by itself. Each line's name and what it does, and the switch it turns; the last is a list.
+// What the launcher does by itself. Each line's name and what it does, and the switch it turns; the last ones open something.
 struct GeneralLine {
 	const char *name, *note;
 	bool Settings::*on;
@@ -146,8 +146,9 @@ constexpr GeneralLine GENERAL[] = {
 	{ "option_set_clock", "note_set_clock", &Settings::set_clock },
 	{ "option_time_zone", "note_time_zone", nullptr },
 	{ "option_covers", "note_covers", nullptr },
+	{ "server_add", "note_server", nullptr },
 };
-constexpr size_t COVERS_LINE = std::size(GENERAL) - 1;
+constexpr size_t SERVER_LINE = std::size(GENERAL) - 1, COVERS_LINE = SERVER_LINE - 1;
 
 } // namespace
 
@@ -165,6 +166,8 @@ void Interface::update_general(uint16_t pressed, Request &request)
 	}
 	if (general_line_ == COVERS_LINE)
 		return choose_covers();
+	if (general_line_ == SERVER_LINE)
+		return add_server();
 	Sheet sheet;
 	sheet.title = texts_.get("option_time_zone");
 	const auto add = [&](std::string name, int zone) {
@@ -208,11 +211,11 @@ void Interface::choose_covers()
 
 void Interface::draw_general(Canvas &canvas) const
 {
-	constexpr float FIRST = 196, PITCH = 64;
+	constexpr float FIRST = 192, PITCH = 57;
 	canvas.text(Font::DisplayExtraBold, 30, INSIDE, 161, INK, texts_.get("general_title"));
 	for (size_t i = 0; i < std::size(GENERAL); i++) {
 		const GeneralLine &line = GENERAL[i];
-		const Box box = { INSIDE, FIRST + static_cast<float>(i) * PITCH, INSIDE_WIDTH, 56 };
+		const Box box = { INSIDE, FIRST + static_cast<float>(i) * PITCH, INSIDE_WIDTH, 50 };
 		const bool here = inside_ && general_line_ == i, lit = here && !covered();
 		canvas.fill(box, lit ? theme_.accent : raised(), here || lit ? 1.0f : 0.55f, small_radius());
 		const float middle = box.y + box.h / 2;
@@ -221,7 +224,9 @@ void Interface::draw_general(Canvas &canvas) const
 		if (!line.on) {
 			const std::string zone = settings_.time_zone == Settings::CONSOLES_ZONE ? texts_.get("zone_console") : time_zone_name(settings_.time_zone);
 			const std::string covers = settings_.covers.empty() ? texts_.get("covers_none") : shown_url(settings_.covers);
-			canvas.text(Font::Text, 20, box.x + box.w - 22, middle, ink, i == COVERS_LINE ? covers : zone, Align::Right, 420);
+			const size_t added = settings_.servers.size();
+			const std::string servers = !added ? texts_.get("covers_none") : added == 1 ? shown_url(settings_.servers[0]) : std::to_string(added);
+			canvas.text(Font::Text, 20, box.x + box.w - 22, middle, ink, i == SERVER_LINE ? servers : i == COVERS_LINE ? covers : zone, Align::Right, 420);
 			continue;
 		}
 		const Box track = { box.x + box.w - 78, middle - 16, 56, 32 };
@@ -231,7 +236,7 @@ void Interface::draw_general(Canvas &canvas) const
 			canvas.outline(track, lit ? ink : EDGE, 16, 2.5f);
 		canvas.circle(settings_.*line.on ? track.x + 40 : track.x + 16, middle, 10, settings_.*line.on ? (lit ? theme_.accent : text_color_on(theme_.accent)) : lit ? ink : EDGE);
 	}
-	canvas.paragraph(Font::Text, 19, INSIDE, 536, DIM, texts_.get(GENERAL[general_line_].note), INSIDE_WIDTH, 2);
+	canvas.paragraph(Font::Text, 19, INSIDE, 550, DIM, texts_.get(GENERAL[general_line_].note), INSIDE_WIDTH, 2);
 }
 
 void Interface::draw_network(Canvas &canvas, const Status &status) const

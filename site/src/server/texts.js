@@ -10,7 +10,7 @@ export const TEXTS = {
     steps: [
       { name: 'Put your games in a folder', text: 'Laid out as on the console. Names can have up to 42 characters, without accents.' },
       { name: 'Share it', text: 'You need Python 3, and nothing else. Add --password if others use your network.', code: 'python3 xtreme360_server.py my-games' },
-      { name: 'Type the address it shows', text: 'In Xtreme360 0.0.3 or later, open Downloads and press X.' },
+      { name: 'Type the address it shows', text: 'In Xtreme360: Settings, General, Add server.' },
     ],
     tree: [['Games/Name/default.xex', 'extracted games'], ['Content/0000000000000000/…', 'GOD and XBLA'], ['Roms/NES/…', 'games for emulators']],
     formatTitle: 'The format',
@@ -55,7 +55,7 @@ export const TEXTS = {
     steps: [
       { name: 'Ponha os jogos em uma pasta', text: 'Organizada como no console. Os nomes podem ter até 42 caracteres, sem acentos.' },
       { name: 'Compartilhe', text: 'Você só precisa do Python 3. Use --password se mais gente usa a sua rede.', code: 'python3 xtreme360_server.py meus-jogos' },
-      { name: 'Digite o endereço que aparecer', text: 'No Xtreme360 0.0.3 ou mais novo, abra Downloads e aperte X.' },
+      { name: 'Digite o endereço que aparecer', text: 'No Xtreme360: Ajustes, Geral, Adicionar servidor.' },
     ],
     tree: [['Games/Nome/default.xex', 'jogos em pasta'], ['Content/0000000000000000/…', 'GOD e XBLA'], ['Roms/NES/…', 'jogos para emuladores']],
     formatTitle: 'O formato',
