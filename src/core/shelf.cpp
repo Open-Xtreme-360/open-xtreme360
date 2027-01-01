@@ -32,6 +32,12 @@ uint32_t sum_of(std::string_view text)
 
 constexpr std::string_view SCHEME = "server:/";
 
+// The console's plug-in asks for the pieces without encryption.
+bool can_stream(const Shelf::Place &place, const Game &game, const ServerGame &source)
+{
+	return place.index->streaming && game.kind == GameKind::Folder && !source.path.empty() && place.url.starts_with("http://");
+}
+
 std::vector<std::string_view> words_of(std::string_view query)
 {
 	std::vector<std::string_view> words;
@@ -81,8 +87,7 @@ std::optional<uint32_t> Shelf::find(std::string_view id) const
 
 bool Shelf::streams(size_t at) const
 {
-	// The console's plug-in asks for the pieces without encryption.
-	return servers[games[at].server - 1u].index->streaming && games[at].kind == GameKind::Folder && !source(at).path.empty() && url(at).starts_with("http://");
+	return can_stream(servers[games[at].server - 1u], games[at], source(at));
 }
 
 std::shared_ptr<const Shelf> make_shelf(std::vector<Shelf::Place> servers)
@@ -93,6 +98,7 @@ std::shared_ptr<const Shelf> make_shelf(std::vector<Shelf::Place> servers)
 		Game game;
 		std::string word;
 		uint32_t source;
+		bool streams;
 	};
 	std::vector<Row> rows;
 	size_t all = 0;
@@ -104,13 +110,18 @@ std::shared_ptr<const Shelf> make_shelf(std::vector<Shelf::Place> servers)
 		for (size_t i = 0; i < games.size(); i++) {
 			Game game = game_to_come(games[i], static_cast<uint16_t>(server + 1));
 			std::string word = fold_text(game.name);
-			rows.push_back({ std::move(game), std::move(word), static_cast<uint32_t>(i) });
+			const bool streams = can_stream(shelf->servers[server], game, games[i]);
+			rows.push_back({ std::move(game), std::move(word), static_cast<uint32_t>(i), streams });
 		}
 	}
-	// The same copy in two servers shows once, from the first.
+	// The same copy in two servers shows once: from the first that lets it be played from there, or from the first.
 	std::vector<uint32_t> order(rows.size());
 	std::iota(order.begin(), order.end(), 0u);
-	std::sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) { return rows[a].game.path != rows[b].game.path ? rows[a].game.path < rows[b].game.path : a < b; });
+	std::sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) {
+		if (rows[a].game.path != rows[b].game.path)
+			return rows[a].game.path < rows[b].game.path;
+		return rows[a].streams != rows[b].streams ? rows[a].streams : a < b;
+	});
 	order.erase(std::unique(order.begin(), order.end(), [&](uint32_t a, uint32_t b) { return rows[a].game.path == rows[b].game.path; }), order.end());
 	std::sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) {
 		return rows[a].word != rows[b].word ? rows[a].word < rows[b].word : rows[a].game.path < rows[b].game.path;
