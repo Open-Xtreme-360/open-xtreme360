@@ -94,14 +94,34 @@ kbd.Y { background: #f2cf4a; }
 figcaption { min-height: 3.1em; margin-top: 18px; color: var(--soft); max-width: 62ch; }
 
 
-.plugins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 32px 0 0; padding: 0; list-style: none; }
-.plugins a { display: block; height: 100%; padding: 22px 26px; border-radius: var(--radius); background: var(--surface); text-decoration: none; }
-.plugins a:hover { box-shadow: inset 0 0 0 2px var(--accent); }
-.plugins p { margin-top: 6px; }
+/* All of them in one screen: three over two. Each opens over the page. */
+.extras ul { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; margin: 32px 0 0; padding: 0; list-style: none; }
+.extras ul li { grid-column: span 2; }
+.extras ul li:nth-child(n + 4) { grid-column: span 3; }
+.extras ul a { display: block; height: 100%; overflow: hidden; padding-bottom: 20px; border-radius: var(--radius); background: var(--surface); text-decoration: none; transition: translate .2s; }
+.extras ul a { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); }
+.extras ul a:hover { translate: 0 -4px; }
+.extras ul a:hover img { filter: brightness(1.12); }
+.extras ul img { display: block; width: 100%; height: 190px; margin-bottom: 18px; object-fit: cover; object-position: left top; }
+.extras ul h3, .extras ul p { padding: 0 22px; }
+.extras ul h3 { font-size: 19px; }
+.extras ul p { margin-top: 4px; font-size: 16px; }
+dialog { width: min(980px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 0; border-radius: var(--radius); background: var(--surface); color: var(--ink); overflow-y: auto; }
+dialog::backdrop { background: rgb(0 0 0 / .7); }
+dialog img { display: block; width: 100%; height: min(38vh, 400px); object-fit: cover; object-position: left top; }
+dialog .button.quiet { background: rgb(255 255 255 / .1); }
+.about { padding: 28px 32px 32px; }
+.about h3 { margin-bottom: 8px; font: 800 30px/1.15 'Red Hat Display', system-ui, sans-serif; }
+.use { display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px 40px; margin: 24px 0; }
+.use ol { display: grid; gap: 12px; margin: 0; padding-left: 1.3em; color: var(--soft); }
+.use strong { color: var(--ink); font-weight: 600; }
+.use dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-content: start; font-size: 15px; }
+.use dd { color: var(--soft); }
 .credit { margin-top: 12px; }
 
 .install { display: grid; grid-template-columns: 1.3fr 1fr; gap: 40px 64px; align-items: start; margin: 36px 0 32px; }
 .install ol { display: grid; gap: 24px; margin: 0; padding-left: 1.4em; }
+.install li a { color: var(--ink); }
 .install li::marker { color: var(--accent); font-weight: 600; }
 pre { margin: 12px 0 0; padding: 14px 18px; border-radius: 10px; background: var(--surface); overflow-x: auto; }
 pre, code { font: 15px/1.5 ui-monospace, 'Cascadia Mono', Menlo, monospace; }
@@ -127,7 +147,14 @@ footer p { max-width: none; }
   #app { padding: 0 20px; }
   section { margin-top: 88px; }
   .hero { margin-top: 24px; }
-  .pitch, .install, .formats, .plugins { grid-template-columns: minmax(0, 1fr); }
+  .pitch, .install, .formats, .use { grid-template-columns: minmax(0, 1fr); }
+  .extras ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .extras ul li, .extras ul li:nth-child(n + 4) { grid-column: span 1; }
+  .extras ul li:last-child { grid-column: 1 / -1; }
+  .extras ul img { height: 110px; margin-bottom: 12px; }
+  .extras ul h3, .extras ul p { padding: 0 14px; }
+  dialog img { height: 190px; }
+  .about { padding: 22px 20px 24px; }
   .pitch { margin-bottom: 32px; }
   .formats pre { min-height: 0; }
   .panel { grid-template-columns: minmax(0, 1fr); gap: 20px; min-height: 0; }
@@ -143,5 +170,6 @@ footer p { max-width: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root { transition: none; scroll-behavior: auto; }
+  :root, .extras ul a { transition: none; }
+  :root { scroll-behavior: auto; }
 }

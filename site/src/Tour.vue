@@ -1,10 +1,8 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue'
+import { screen } from './screens'
 
 const props = defineProps({ t: { type: Object, required: true }, language: { type: String, required: true } })
-
-const PICTURES = import.meta.glob('../../docs/screens/**/*.png', { eager: true, query: '?url', import: 'default' })
-const picture = (screen) => PICTURES[`../../docs/screens/${props.language === 'en' ? '' : `${props.language}/`}${screen}.png`]
 
 const tab = ref(0)
 const item = ref(0)
@@ -48,7 +46,7 @@ function onKey(event) {
         </button>
       </div>
       <figure>
-        <img class="screen" :src="picture(shown.screen)" :alt="shown.name" width="1280" height="720" loading="lazy">
+        <img class="screen" :src="screen(shown.screen, language)" :alt="shown.name" width="1280" height="720" loading="lazy">
         <figcaption>{{ shown.text }}</figcaption>
       </figure>
     </div>

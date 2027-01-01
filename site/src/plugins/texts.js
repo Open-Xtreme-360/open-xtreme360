@@ -19,6 +19,7 @@ export const PLUGINS = {
     repo: 'emulators',
     en: {
       name: 'Emulators',
+      short: 'NES, SNES, Mega Drive, PS1, Game Boy and GBA, beside your other games.',
       title: 'Emulators for Xtreme360',
       headline: 'Your older games, in the same place',
       intro: 'Six systems in one plug-in. Your games show in the Games tab with all the others, and open in Full HD.',
@@ -34,6 +35,7 @@ export const PLUGINS = {
     },
     'pt-BR': {
       name: 'Emuladores',
+      short: 'NES, SNES, Mega Drive, PS1, Game Boy e GBA, junto dos seus outros jogos.',
       title: 'Emuladores para o Xtreme360',
       headline: 'Seus jogos antigos, no mesmo lugar',
       intro: 'Seis sistemas em um plug-in. Seus jogos aparecem na aba Jogos com todos os outros, e abrem em Full HD.',
@@ -52,6 +54,7 @@ export const PLUGINS = {
     repo: 'browser',
     en: {
       name: 'Browser',
+      short: 'Reading, news and searches on the TV, with the stick as a mouse.',
       title: 'A browser for Xtreme360',
       headline: 'The simple web, on your TV',
       intro: 'For reading, news and searches, with the cursor on the left stick.',
@@ -66,6 +69,7 @@ export const PLUGINS = {
     },
     'pt-BR': {
       name: 'Navegador',
+      short: 'Leitura, notícias e pesquisas na TV, com o analógico de mouse.',
       title: 'Um navegador para o Xtreme360',
       headline: 'A web simples, na sua TV',
       intro: 'Para leitura, notícias e pesquisas, com o cursor no analógico esquerdo.',
@@ -83,6 +87,7 @@ export const PLUGINS = {
     repo: 'controllers',
     en: {
       name: 'Controllers',
+      short: 'PlayStation, Switch Pro, Xbox One and generic USB ones, on a cable.',
       title: 'More controllers for Xtreme360',
       headline: 'Play with the controller you have',
       intro: 'PlayStation, Switch Pro, Xbox One, GameSir and generic USB controllers, on a cable, in the launcher and in games.',
@@ -97,6 +102,7 @@ export const PLUGINS = {
     },
     'pt-BR': {
       name: 'Controles',
+      short: 'PlayStation, Switch Pro, Xbox One e USB genéricos, no cabo.',
       title: 'Mais controles para o Xtreme360',
       headline: 'Jogue com o controle que você tem',
       intro: 'Controles de PlayStation, Switch Pro, Xbox One, GameSir e USB genéricos, no cabo, no launcher e nos jogos.',
@@ -114,6 +120,7 @@ export const PLUGINS = {
     repo: 'mcp',
     en: {
       name: 'AI assistants',
+      short: 'Claude and others see your games and the screen, and open one.',
       title: 'AI assistants for Xtreme360',
       headline: 'Ask for a game, and it opens',
       intro: 'A small MCP server for your computer. With it, an assistant such as Claude sees your games, the temperatures and the screen.',
@@ -123,11 +130,12 @@ export const PLUGINS = {
         { name: 'Add it to your assistant', text: 'Save one Python file on your computer, and give it the address and password the console shows.' },
         { name: 'Ask', text: '"What did I play the most?" "Open uCity."' },
       ],
-      facts: [['list_games', 'what you have'], ['console_status', 'temperatures, memory'], ['screenshot', 'what the TV shows'], ['open_game', 'opens one']],
+      facts: [['list_games', 'what you have'], ['console_status', 'temperatures, memory'], ['screenshot', 'what the TV shows'], ['open_game', 'opens one'], ['add_covers_address', 'finds more covers']],
       limits: 'Off until you turn it on. It works while the launcher is open, not during a game, and only on your own network.',
     },
     'pt-BR': {
       name: 'Assistentes de IA',
+      short: 'O Claude e outros veem seus jogos e a tela, e abrem um deles.',
       title: 'Assistentes de IA para o Xtreme360',
       headline: 'Peça um jogo, e ele abre',
       intro: 'Um servidor MCP pequeno para o seu computador. Com ele, um assistente como o Claude vê seus jogos, as temperaturas e a tela.',
@@ -137,7 +145,7 @@ export const PLUGINS = {
         { name: 'Adicione ao seu assistente', text: 'Salve um arquivo Python no computador, e dê a ele o endereço e a senha que o console mostra.' },
         { name: 'Peça', text: '"O que eu mais joguei?" "Abre o uCity."' },
       ],
-      facts: [['list_games', 'o que você tem'], ['console_status', 'temperaturas, memória'], ['screenshot', 'o que está na TV'], ['open_game', 'abre um jogo']],
+      facts: [['list_games', 'o que você tem'], ['console_status', 'temperaturas, memória'], ['screenshot', 'o que está na TV'], ['open_game', 'abre um jogo'], ['add_covers_address', 'acha mais capas']],
       limits: 'Vem desligado. Funciona com o launcher aberto, não durante um jogo, e só na sua própria rede.',
     },
   },
