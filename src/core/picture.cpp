@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <memory>
 
+#include "core/aurora_art.h"
 #include "stb_image.h"
 
 namespace x360 {
@@ -148,19 +149,30 @@ void compress_block(const std::array<std::array<float, 3>, 16> &pixels, uint16_t
 }
 
 struct Pixels {
-	std::unique_ptr<uint8_t, void (*)(void *)> data = { nullptr, stbi_image_free };
+	std::unique_ptr<uint8_t, void (*)(void *)> decoded = { nullptr, stbi_image_free };
+	std::vector<uint8_t> unpacked; // in its place, if it came from Aurora
 	int width = 0, height = 0;
+
+	const uint8_t *data() const { return decoded ? decoded.get() : unpacked.empty() ? nullptr : unpacked.data(); }
 };
 
-Pixels decode(Bytes file)
+Pixels decode(Bytes file, Art art)
 {
 	Pixels pixels;
+	if (is_aurora_art(file)) {
+		auto picture = read_aurora_art(file, art == Art::Cover ? AURORA_COVER : AURORA_BACKGROUND, PIXELS_MAX);
+		if (picture && picture->width >= 8 && picture->height >= 8) {
+			pixels.width = picture->width, pixels.height = picture->height;
+			pixels.unpacked = std::move(picture->pixels);
+		}
+		return pixels;
+	}
 	int channels = 0;
 	const int bytes = static_cast<int>(file.size());
 	if (!stbi_info_from_memory(file.data(), bytes, &pixels.width, &pixels.height, &channels) || pixels.width < 8 || pixels.height < 8
 		|| pixels.width > SIDE_MAX || pixels.height > SIDE_MAX || pixels.width * pixels.height > PIXELS_MAX)
 		return {};
-	pixels.data.reset(stbi_load_from_memory(file.data(), bytes, &pixels.width, &pixels.height, &channels, 4));
+	pixels.decoded.reset(stbi_load_from_memory(file.data(), bytes, &pixels.width, &pixels.height, &channels, 4));
 	return pixels;
 }
 
@@ -174,24 +186,24 @@ Image blank(Art art)
 
 std::optional<Image> make_wide(Bytes file)
 {
-	const Pixels pixels = decode(file);
-	if (!pixels.data)
+	const Pixels pixels = decode(file, Art::Wide);
+	if (!pixels.data())
 		return std::nullopt;
 	Image image = blank(Art::Wide);
 	const float shape = static_cast<float>(image.width) / static_cast<float>(image.height);
 	const float width = static_cast<float>(pixels.width), height = static_cast<float>(pixels.height);
 	const float w = std::min(width, height * shape), h = std::min(height, width / shape);
-	draw(image, { pixels.data.get(), pixels.width, pixels.height }, (width - w) / 2, (height - h) / 2, w, h, 0, 0, image.width, image.height);
+	draw(image, { pixels.data(), pixels.width, pixels.height }, (width - w) / 2, (height - h) / 2, w, h, 0, 0, image.width, image.height);
 	return image;
 }
 
 std::optional<Image> make_cover(Bytes file)
 {
-	const Pixels pixels = decode(file);
-	if (!pixels.data)
+	const Pixels pixels = decode(file, Art::Cover);
+	if (!pixels.data())
 		return std::nullopt;
 	const int width = pixels.width, height = pixels.height;
-	const Source source = { pixels.data.get(), width, height };
+	const Source source = { pixels.data(), width, height };
 	Image cover = blank(Art::Cover);
 	const int across = cover.width, down = cover.height;
 	const float form = static_cast<float>(across) / static_cast<float>(down);

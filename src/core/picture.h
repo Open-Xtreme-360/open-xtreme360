@@ -22,9 +22,10 @@ struct Image {
 	std::vector<uint32_t> pixels; // 0xAARRGGBB
 };
 
-// Cuts a PNG or JPEG to sixteen by nine.
+// Each reads a PNG, a JPEG or one of Aurora's .asset files.
+// Cuts an image to sixteen by nine.
 std::optional<Image> make_wide(Bytes file);
-// A PNG or JPEG as a cover: one that's nearly the shape is cut to fit, a whole box's wrap gives its front, and an icon
+// An image as a cover: one that's nearly the shape is cut to fit, a whole box's wrap gives its front, and an icon
 // goes on a background of its own color. Nothing if it can't be read or is unreasonably large.
 std::optional<Image> make_cover(Bytes file);
 // DXT1's words, 4 for each block of 4 by 4 pixels, for the image and each half of it.

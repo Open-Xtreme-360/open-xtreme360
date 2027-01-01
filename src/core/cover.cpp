@@ -73,6 +73,14 @@ std::vector<std::string> places_of(const std::string &covers_folder, const Game 
 		if (game.kind == GameKind::Folder)
 			places.push_back(folder_of(game.path) + (art == Art::Cover ? "cover" : "background") + extension);
 	}
+	if (game.title_id) {
+		// Aurora's: in the covers folder, or brought by an app.
+		char name[24];
+		snprintf(name, sizeof name, "%s%08X.asset", art == Art::Cover ? "GC" : "BK", static_cast<unsigned>(game.title_id));
+		places.push_back(join_path(covers_folder, name));
+		if (game.kind == GameKind::Folder)
+			places.push_back(folder_of(game.path) + "aurora-art/" + name);
+	}
 	places.push_back(kept_name(covers_folder, game, art));
 	return places;
 }
