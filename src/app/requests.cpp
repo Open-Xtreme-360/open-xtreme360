@@ -50,11 +50,11 @@ void Launcher::answer(const Request &request)
 	}
 	if (request.save_theme)
 		worker_->save_text(THEME_FILE, write_theme(interface_.theme()), [](const std::string &text) { return write_theme(parse_theme(text)); });
-	if (request.list_themes || !request.save_theme_as.empty() || !request.remove_theme.empty()) {
-		worker_->post([brought = brought_, name = request.save_theme_as, old = request.remove_theme, text = write_theme(interface_.theme())] {
-			if (!name.empty()) {
+	if (request.list_themes || request.keep_theme || !request.remove_theme.empty()) {
+		worker_->post([brought = brought_, keep = request.keep_theme, old = request.remove_theme] {
+			if (keep) {
 				(void)mkdir(THEMES_FOLDER, 0777);
-				(void)save_file(std::string(THEMES_FOLDER) + "/" + name + ".json", text);
+				(void)save_file(std::string(THEMES_FOLDER) + "/" + keep->file + ".json", write_theme(keep->theme));
 			}
 			if (!old.empty())
 				(void)remove(old.c_str());

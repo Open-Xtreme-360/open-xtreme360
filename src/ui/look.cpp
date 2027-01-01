@@ -30,9 +30,9 @@ constexpr struct {
   TRANSITIONS[] = { { "transition_none", 0 }, { "transition_fade", 1 }, { "transition_slide", 2 }, { "transition_grow", 3 } },
   SPEEDS[] = { { "speed_fast", 0 }, { "speed_normal", 1 }, { "speed_slow", 2 } };
 
-// Lines of the look: how many choices each has. The last of the colors and the backgrounds is one's own.
-enum LookLine { Accent, Corners, Shadow, Transition, Speed, Ground, Reset, LOOK_LINES };
-constexpr size_t LOOK_COUNTS[] = { std::size(ACCENTS) + 1, std::size(CORNERS), std::size(SHADOWS), std::size(TRANSITIONS), std::size(SPEEDS), std::size(GROUNDS) + 1, 1 };
+// Lines of the look, after the themes: how many choices each has. The last of the colors and the backgrounds is one's own.
+enum LookLine { Themes, Accent, Corners, Shadow, Transition, Speed, Ground, LOOK_LINES };
+constexpr size_t LOOK_COUNTS[] = { 1, std::size(ACCENTS) + 1, std::size(CORNERS), std::size(SHADOWS), std::size(TRANSITIONS), std::size(SPEEDS), std::size(GROUNDS) + 1 };
 
 template <typename List> size_t nearest(const List &list, int value)
 {
@@ -74,7 +74,7 @@ void choose(Theme &theme, size_t line, size_t at)
 		theme.background_bottom = GROUNDS[at].bottom;
 		theme.surface = GROUNDS[at].surface;
 		break;
-	default: theme = {}; break;
+	default: break;
 	}
 }
 
@@ -83,9 +83,13 @@ bool is_own(size_t line, size_t at) { return (line == Accent || line == Ground) 
 } // namespace
 
 // On the choice the theme has.
-void Interface::enter_look() { look_at_ = chosen(theme_, look_line_); }
+void Interface::enter_look()
+{
+	look_at_ = chosen(theme_, look_line_);
+	enter_themes();
+}
 
-// Once something is chosen: to the first of the next line, but never on to the button that undoes it all.
+// Once something is chosen: to the first of the next line.
 void Interface::next_look_line()
 {
 	if (look_line_ >= Ground)
@@ -108,15 +112,21 @@ void Interface::update_look(uint16_t pressed, Request &request)
 	const Theme before = theme_;
 	const auto show = [&] {
 		undo_look();
-		if (look_line_ == Reset || is_own(look_line_, look_at_))
+		if (is_own(look_line_, look_at_))
 			return;
 		look_before_ = theme_;
 		choose(theme_, look_line_, look_at_);
 	};
-	if (pressed & (BUTTON_UP | BUTTON_DOWN)) {
+	if (look_line_ == Themes && update_themes(pressed, request)) {
+		// The press was theirs.
+	} else if (pressed & (BUTTON_UP | BUTTON_DOWN)) {
 		undo_look();
+		const size_t from = look_line_;
 		look_line_ = move_along(look_line_, LOOK_LINES, pressed);
 		look_at_ = chosen(theme_, look_line_);
+		// Into the themes by the side it came from.
+		if (look_line_ == Themes)
+			theme_at_ = from == Accent ? std::min(themes_.size(), THEMES_MAX - 1) / 3 * 3 : 0;
 	} else if (pressed & BUTTON_LEFT) {
 		if (look_at_ == 0) {
 			inside_ = false;
@@ -192,15 +202,28 @@ void Interface::update_picker(uint16_t pressed, Request &request)
 	}
 }
 
-void Interface::draw_look(Canvas &canvas)
+void Interface::outline_look(Canvas &canvas, const Box &box, float corner, uint32_t color) const
 {
-	constexpr float VALUES = 516;
+	canvas.outline(box.grown(3), theme_.surface, outer(corner, 3), 3);
+	canvas.outline(box.grown(4.3f), color, outer(corner, 4.3f), 1.4f, 0.8f);
+}
+
+// The themes, and under them what makes one's own, on a page that goes down.
+void Interface::draw_look(Canvas &canvas, float seconds)
+{
+	constexpr float VALUES = 516, TOP = 190, HEADING = 50, LINES_HEIGHT = 384; // the heading ends at the top
+	constexpr Box VIEW = { INSIDE - 8, TOP - 10, INSIDE_WIDTH + 16, 438 };
 	const bool focused = inside_ && !covered();
 	const Theme &kept = look_before_ ? *look_before_ : theme_;
 	canvas.text(Font::DisplayExtraBold, 30, INSIDE, 150, INK, texts_.get("look_title"));
+	canvas.text(Font::Text, 17, INSIDE + INSIDE_WIDTH, 152, DIM, texts_.get(themes_.size() < THEMES_MAX ? "themes_note" : "themes_full"), Align::Right);
+	canvas.clip(VIEW);
+	const float top = TOP - look_scroll_, heading = draw_themes(canvas, top), all = heading - top + HEADING + LINES_HEIGHT, last = std::max(0.0f, all - VIEW.h);
+	approach(look_scroll_, look_line_ == Themes ? 0 : last, seconds);
+	canvas.text(Font::DisplayBold, 23, INSIDE, heading + 14, INK, texts_.get("look_own_title"));
 	const auto label = [&](float y, const char *key) { canvas.text(Font::Text, 20, INSIDE, y, INK, texts_.get(key)); };
-	constexpr float LINES_Y[] = { 206, 261, 312, 363, 414, 452, 552 };
-	const std::string reset = texts_.get("look_reset");
+	const float first = heading + HEADING + 22;
+	const float LINES_Y[] = { 0, first, first + 56, first + 109, first + 162, first + 215, first + 252 };
 	const auto word = [&](const auto &list, size_t line, size_t at) {
 		float x = VALUES, width = 0;
 		for (size_t i = 0; i <= at; i++) {
@@ -218,22 +241,19 @@ void Interface::draw_look(Canvas &canvas)
 		case Transition: return word(TRANSITIONS, line, at);
 		case Speed: return word(SPEEDS, line, at);
 		case Ground: return Box{ VALUES + step * 136, LINES_Y[line], 122, 46 };
-		default: return Box{ INSIDE, LINES_Y[line], Canvas::text_width(Font::TextSemiBold, 20, reset) + 48, 50 };
+		default: return theme_box(top);
 		}
 	};
-	const auto outline = [&](const Box &box, float corner, uint32_t color) {
-		canvas.outline(box.grown(3), theme_.surface, outer(corner, 3), 3);
-		canvas.outline(box.grown(4.3f), color, outer(corner, 4.3f), 1.4f, 0.8f);
-	};
+	const auto outline = [&](const Box &box, float corner, uint32_t color) { outline_look(canvas, box, corner, color); };
 	const float ground_corner = std::min(radius(), 16.0f);
-	const auto corner_of = [&](size_t line) { return line == Accent ? round(22) : ground_corner; };
+	const auto corner_of = [&](size_t line) { return line == Accent ? round(22) : line == Themes ? small_radius() : ground_corner; };
 	const auto is_chosen = [&](size_t line, size_t at) { return focused && look_line_ == line && look_at_ == at; };
 	// The one confirmed is marked, and what has the focus goes from one to another.
 	const Box &now = line_ring(place(look_line_, look_at_));
-	const bool pictures = look_line_ == Accent || look_line_ == Ground;
+	const bool pictures = look_line_ == Accent || look_line_ == Ground || look_line_ == Themes;
 	const auto pen = [&](float x, float y, uint32_t color) { canvas.path_outline(ICON_PEN, { x - 12, y - 12, 1, 1 }, color, 2); };
 
-	constexpr const char *WORDS[] = { nullptr, "look_corners", "look_shadow", "look_transition", "look_speed" };
+	constexpr const char *WORDS[] = { nullptr, nullptr, "look_corners", "look_shadow", "look_transition", "look_speed" };
 	label(LINES_Y[Accent], "look_accent");
 	for (size_t i = 0; i < LOOK_COUNTS[Accent]; i++) {
 		const Box box = place(Accent, i);
@@ -280,7 +300,12 @@ void Interface::draw_look(Canvas &canvas)
 		outline(place(line, chosen(kept, line)), corner_of(line), EDGE);
 	if (focused && pictures)
 		outline(now, corner_of(look_line_), theme_.accent);
-	button(canvas, place(Reset, 0), reset, focused && look_line_ == Reset);
+	canvas.unclip();
+	if (last > 0) {
+		const Box track = { INSIDE + INSIDE_WIDTH + 14, TOP, 4, VIEW.h - 26 };
+		const float part = track.h * VIEW.h / all;
+		canvas.fill({ track.x, track.y + (track.h - part) * look_scroll_ / last, track.w, part }, focused ? theme_.accent : HINT, 1, 2);
+	}
 }
 
 void Interface::draw_picker(Canvas &canvas) const

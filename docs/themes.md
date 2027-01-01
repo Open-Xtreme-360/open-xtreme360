@@ -3,7 +3,7 @@
 [Português](temas.md)
 
 A theme is a `.json` file in `Xtreme360/themes`, on the console's hard drive. Copy it there by FTP or a USB drive, and choose it in
-**Settings > Themes**. Going over one shows it on all of the screen, **A** keeps it, and **Save this one** makes a file of the look you have now.
+**Settings > Look**. Going over one shows it on all of the screen, **A** keeps it, and **Save this one** makes a file of the look you have now.
 
 ```json
 {

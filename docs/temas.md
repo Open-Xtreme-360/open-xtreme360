@@ -2,7 +2,7 @@
 
 [English](themes.md)
 
-Um tema é um arquivo `.json` em `Xtreme360/themes`, no HD do console. Copie por FTP ou pendrive e escolha em **Ajustes > Temas**.
+Um tema é um arquivo `.json` em `Xtreme360/themes`, no HD do console. Copie por FTP ou pendrive e escolha em **Ajustes > Aparência**.
 Passar por um deles já mostra na tela toda, **A** confirma, e **Salvar este** cria um arquivo com a aparência que você tem agora.
 
 ```json

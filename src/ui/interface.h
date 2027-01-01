@@ -86,7 +86,8 @@ struct Request {
 	bool save_settings = false;
 	bool save_theme = false;
 	bool list_themes = false;
-	std::string save_theme_as, remove_theme; // a name, and a file
+	std::optional<ThemeFile> keep_theme; // one to make a file of, with this name
+	std::string remove_theme; // a file
 	bool save_profiles = false; // the controllers', which the plug-in's driver has
 	bool new_password = false;
 	bool check_memory = false;
@@ -191,7 +192,7 @@ public:
 
 private:
 	static constexpr const char *TAB_NAMES[] = { "tab_home", "tab_games", "tab_apps", "tab_files", "tab_plugins", "tab_settings" };
-	enum Section { Controllers, Look, Themes, Tongue, General, Network, System, Credits, News, SECTION_COUNT };
+	enum Section { Controllers, Look, Tongue, General, Network, System, Credits, News, SECTION_COUNT };
 	struct Grid {
 		std::vector<Game> games;         // on the drives
 		std::vector<const Game *> shown; // those and the servers', as the options and the search have them
@@ -360,8 +361,11 @@ private:
 	void update_picker(uint16_t pressed, Request &request);
 	void enter_look();
 	void enter_themes();
-	void update_themes(uint16_t pressed, Request &request);
-	void draw_themes(Canvas &canvas, float seconds);
+	bool has_look(const Theme &theme) const;
+	void choose_theme(size_t at, Request &request);
+	bool update_themes(uint16_t pressed, Request &request);
+	float draw_themes(Canvas &canvas, float top) const;
+	Box theme_box(float top) const; // of the one that has the focus
 	void next_look_line();
 	void undo_look();
 	void open_picker(bool background);
@@ -376,7 +380,8 @@ private:
 	void follow_mapping(const Status &status, float seconds);
 	void draw_mapping(Canvas &canvas) const;
 	void draw_controllers(Canvas &canvas, const Status &status) const;
-	void draw_look(Canvas &canvas);
+	void draw_look(Canvas &canvas, float seconds);
+	void outline_look(Canvas &canvas, const Box &box, float corner, uint32_t color) const;
 	void draw_picker(Canvas &canvas) const;
 	void draw_language(Canvas &canvas) const;
 	void update_news(uint16_t pressed);
@@ -513,7 +518,7 @@ private:
 	size_t look_line_ = 0, look_at_ = 0;
 	std::vector<ThemeFile> themes_ = own_themes(); // and the user's
 	size_t theme_at_ = 0; // the last is to save this one
-	float themes_scroll_ = 0;
+	float look_scroll_ = 0;
 	bool themes_asked_ = false;
 	std::optional<Theme> look_before_; // the one confirmed, while another is shown
 	size_t general_line_ = 0;

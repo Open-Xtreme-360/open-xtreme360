@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Settings, Themes: the launcher's own and the user's, each shown on all of the screen as it's gone through.
+// Settings, Look: the launcher's own themes and the user's, each shown on all of the screen as it's gone through.
 #include <algorithm>
 #include <cstddef>
 #include <iterator>
@@ -13,6 +13,9 @@ namespace x360 {
 namespace {
 
 constexpr size_t COLUMNS = 3;
+constexpr float GAP = 20, WIDTH = (INSIDE_WIDTH - 2 * GAP) / COLUMNS, HEIGHT = 66, STEP = 108;
+
+Box theme_place(size_t i, float top) { return { INSIDE + static_cast<float>(i % COLUMNS) * (WIDTH + GAP), top + static_cast<float>(i / COLUMNS) * STEP, WIDTH, HEIGHT }; }
 
 } // namespace
 
@@ -33,23 +36,53 @@ void Interface::enter_themes()
 	theme_at_ = same == themes_.end() ? 0 : static_cast<size_t>(same - themes_.begin());
 }
 
-void Interface::update_themes(uint16_t pressed, Request &request)
+// Whether there's one that looks like it, whatever its name.
+bool Interface::has_look(const Theme &theme) const
+{
+	return std::any_of(themes_.begin(), themes_.end(), [&](const ThemeFile &one) {
+		Theme same = theme;
+		same.name = one.theme.name;
+		return same == one.theme;
+	});
+}
+
+// The look there was, if it's the user's own and in no file yet, gets one while there's room.
+void Interface::choose_theme(size_t at, Request &request)
+{
+	if (!has_look(theme_) && themes_.size() < THEMES_MAX) {
+		const std::string name = texts_.get("themes_mine");
+		const auto taken = [&](const std::string &wanted) { return std::any_of(themes_.begin(), themes_.end(), [&](const ThemeFile &one) { return one.theme.name == wanted; }); };
+		Theme before = theme_;
+		before.name = name;
+		for (int i = 2; taken(before.name); i++)
+			before.name = name + " " + std::to_string(i);
+		request.keep_theme = { before, before.name };
+	}
+	request.save_theme = theme_ != themes_[at].theme;
+	theme_ = themes_[at].theme;
+}
+
+// False when the press goes out of them, by the top or the bottom.
+bool Interface::update_themes(uint16_t pressed, Request &request)
 {
 	const size_t count = std::min(themes_.size() + 1, THEMES_MAX);
 	size_t at = theme_at_;
 	if (pressed & BUTTON_LEFT) {
 		if (at % COLUMNS == 0) {
 			inside_ = false;
-			return;
+			return true;
 		}
 		at--;
 	} else if (pressed & BUTTON_RIGHT) {
 		at = (at + 1) % count;
 	} else if (pressed & BUTTON_DOWN) {
-		// The last row may be short.
-		at = at + COLUMNS < count ? at + COLUMNS : at / COLUMNS < (count - 1) / COLUMNS ? count - 1 : at % COLUMNS;
+		if (at / COLUMNS == (count - 1) / COLUMNS)
+			return false;
+		at = std::min(at + COLUMNS, count - 1); // the last row may be short
 	} else if (pressed & BUTTON_UP) {
-		at = at >= COLUMNS ? at - COLUMNS : std::min((count - 1) / COLUMNS * COLUMNS + at, count - 1);
+		if (at < COLUMNS)
+			return false;
+		at -= COLUMNS;
 	}
 	if (at != theme_at_) {
 		undo_look();
@@ -58,7 +91,7 @@ void Interface::update_themes(uint16_t pressed, Request &request)
 			look_before_ = theme_;
 			theme_ = themes_[at].theme;
 		}
-		return;
+		return true;
 	}
 	if (pressed & BUTTON_A && at == themes_.size()) {
 		ask_name(texts_.get("themes_save"), "", [this](Request &r, const std::string &name) {
@@ -69,38 +102,26 @@ void Interface::update_themes(uint16_t pressed, Request &request)
 		});
 	} else if (pressed & BUTTON_A) {
 		undo_look();
-		request.save_theme = theme_ != themes_[at].theme;
-		theme_ = themes_[at].theme;
+		if (has_look(theme_) || themes_.size() < THEMES_MAX)
+			choose_theme(at, request);
+		else
+			ask(themes_[at].theme.name, texts_.get("themes_lose"), texts_.get("action_choose"), [this, name = themes_[at].theme.name](Request &r) {
+				if (const auto chosen = std::find_if(themes_.begin(), themes_.end(), [&](const ThemeFile &one) { return one.theme.name == name; }); chosen != themes_.end())
+					choose_theme(static_cast<size_t>(chosen - themes_.begin()), r);
+			});
 	} else if (pressed & BUTTON_Y && at < themes_.size() && !themes_[at].file.empty()) {
 		ask(themes_[at].theme.name, texts_.get("themes_remove"), texts_.get("action_delete"), [file = themes_[at].file](Request &r) { r.remove_theme = file; });
 	}
+	return true;
 }
 
-void Interface::draw_themes(Canvas &canvas, float seconds)
+// Gives where they end.
+float Interface::draw_themes(Canvas &canvas, float top) const
 {
-	// A part of the next row shows, as there's more below.
-	constexpr float GAP = 20, WIDTH = (INSIDE_WIDTH - 2 * GAP) / COLUMNS, HEIGHT = 84, STEP = 132, TOP = 190;
-	constexpr Box VIEW = { INSIDE - 8, TOP - 10, INSIDE_WIDTH + 16, 438 };
-	const bool focused = inside_ && !covered();
-	const Theme &kept = look_before_ ? *look_before_ : theme_;
-	canvas.text(Font::DisplayExtraBold, 30, INSIDE, 150, INK, texts_.get("settings_themes"));
-	canvas.text(Font::Text, 17, INSIDE + INSIDE_WIDTH, 152, DIM, texts_.get(themes_.size() < THEMES_MAX ? "themes_note" : "themes_full"), Align::Right);
 	const size_t count = std::min(themes_.size() + 1, THEMES_MAX);
-	// By whole rows.
-	constexpr float SEEN = 3 * STEP;
-	const float all = static_cast<float>((count - 1) / COLUMNS + 1) * STEP, last = std::max(0.0f, all - SEEN);
-	approach(themes_scroll_, std::clamp(static_cast<float>(theme_at_ / COLUMNS) * STEP - STEP, 0.0f, last), seconds);
-	const auto place = [&](size_t i) { return Box{ INSIDE + static_cast<float>(i % COLUMNS) * (WIDTH + GAP), TOP + static_cast<float>(i / COLUMNS) * STEP - themes_scroll_, WIDTH, HEIGHT }; };
-	const auto outline = [&](const Box &box, uint32_t color) {
-		canvas.outline(box.grown(3), theme_.surface, outer(small_radius(), 3), 3);
-		canvas.outline(box.grown(4.3f), color, outer(small_radius(), 4.3f), 1.4f, 0.8f);
-	};
-	canvas.clip(VIEW);
 	for (size_t i = 0; i < count; i++) {
-		const Box box = place(i);
-		if (box.y + STEP < VIEW.y || box.y > VIEW.y + VIEW.h)
-			continue;
-		const float name_y = box.y + box.h + 20;
+		const Box box = theme_place(i, top);
+		const float name_y = box.y + box.h + 18;
 		if (i == themes_.size()) {
 			canvas.fill(box, raised(), 1, small_radius());
 			canvas.path_outline(ICON_PEN, { box.x + box.w / 2 - 12, box.y + box.h / 2 - 12, 1, 1 }, INK, 2);
@@ -112,24 +133,18 @@ void Interface::draw_themes(Canvas &canvas, float seconds)
 		const float corner = static_cast<float>(one.corner_radius) * 0.5f;
 		canvas.gradient(box, one.background_top, one.background_bottom, small_radius());
 		canvas.outline(box, INK, small_radius(), 1, 0.12f);
-		canvas.fill({ box.x + 14, box.y + 14, 96, 56 }, one.surface, 1, corner);
-		canvas.fill({ box.x + 24, box.y + 48, 52, 12 }, one.accent, 1, std::min(corner, 6.0f));
-		canvas.fill({ box.x + 128, box.y + 20, 84, 8 }, INK, 0.85f, std::min(corner, 4.0f));
-		canvas.fill({ box.x + 128, box.y + 38, 58, 8 }, INK, 0.4f, std::min(corner, 4.0f));
+		canvas.fill({ box.x + 12, box.y + 10, 90, 46 }, one.surface, 1, corner);
+		canvas.fill({ box.x + 22, box.y + 36, 50, 11 }, one.accent, 1, std::min(corner, 5.5f));
+		canvas.fill({ box.x + 120, box.y + 16, 88, 8 }, INK, 0.85f, std::min(corner, 4.0f));
+		canvas.fill({ box.x + 120, box.y + 33, 60, 8 }, INK, 0.4f, std::min(corner, 4.0f));
 		canvas.text(Font::Text, 18, box.x, name_y, INK, one.name, Align::Left, box.w);
-		if (one == kept)
-			outline(box, EDGE);
+		if (one == (look_before_ ? *look_before_ : theme_))
+			outline_look(canvas, box, small_radius(), EDGE);
 	}
-	const Box &now = line_ring(place(theme_at_));
-	if (focused)
-		outline(now, theme_.accent);
-	canvas.unclip();
-	if (last > 0) {
-		const Box track = { INSIDE + INSIDE_WIDTH + 14, TOP, 4, VIEW.h - 26 };
-		const float part = track.h * SEEN / all;
-		canvas.fill({ track.x, track.y + (track.h - part) * themes_scroll_ / last, track.w, part }, focused ? theme_.accent : HINT, 1, 2);
-	}
+	return top + static_cast<float>((count - 1) / COLUMNS + 1) * STEP;
 }
+
+Box Interface::theme_box(float top) const { return theme_place(theme_at_, top); }
 
 // From an assistant, or saving one's own.
 std::optional<Request> Interface::keep_theme(const std::string &name)
@@ -148,7 +163,7 @@ std::optional<Request> Interface::keep_theme(const std::string &name)
 	theme_.name = name;
 	Request request;
 	request.save_theme = true;
-	request.save_theme_as = file;
+	request.keep_theme = { theme_, file };
 	return request;
 }
 
@@ -167,10 +182,9 @@ std::optional<Request> Interface::use_theme(std::string_view name)
 	const auto found = std::find_if(themes_.begin(), themes_.end(), [&](const ThemeFile &one) { return one.theme.name == name; });
 	if (picker_ || found == themes_.end())
 		return std::nullopt;
-	look_before_.reset();
-	theme_ = found->theme;
+	undo_look();
 	Request request;
-	request.save_theme = true;
+	choose_theme(static_cast<size_t>(found - themes_.begin()), request);
 	return request;
 }
 
