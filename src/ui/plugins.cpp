@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The Plug-ins tab: what's installed, then what can be.
+// The Plug-ins tab: what's installed, then what can be. Those that are on and have something to open do it from Apps.
 #include <algorithm>
 
 #include "core/navigation.h"
@@ -35,6 +35,71 @@ void Interface::set_plugins(const std::vector<Plugin> &installed, const std::vec
 	const auto same = std::find_if(plugins_.begin(), plugins_.end(), [&](const PluginRow &row) { return row.plugin.id == selected; });
 	plugin_ = same == plugins_.end() ? 0 : static_cast<size_t>(same - plugins_.begin());
 	ring_placed_ = false;
+	list_plugin_apps();
+}
+
+void Interface::turn_off_plugin(const std::string &id)
+{
+	std::erase(settings_.plugins_on, id);
+	list_plugin_apps();
+}
+
+const Interface::PluginRow *Interface::plugin_of(const Game &app) const
+{
+	if (!app.path.starts_with(PLUGINS_FOLDER))
+		return nullptr;
+	const auto found = std::find_if(plugins_.begin(), plugins_.end(), [&](const PluginRow &row) { return plugin_face(row.plugin).path == app.path; });
+	return found == plugins_.end() ? nullptr : &*found;
+}
+
+// Among the apps, as that's what they are to who uses them.
+void Interface::list_plugin_apps()
+{
+	std::erase_if(apps_.games, [](const Game &app) { return app.path.starts_with(PLUGINS_FOLDER); });
+	for (const PluginRow &row : plugins_) {
+		if (!row.installed || !is_on(row.plugin) || row.plugin.program.empty())
+			continue;
+		Game app = plugin_face(row.plugin);
+		app.name = row.plugin.name(language());
+		app.size_bytes = row.plugin.bytes();
+		apps_.games.push_back(std::move(app));
+	}
+	arrange_all();
+	home_selected_ = std::min(home_selected_, home_tiles().size() - 1);
+}
+
+// Opening one ends the launcher, and with it what it's copying.
+void Interface::open_plugin(const PluginRow &row, Request &request)
+{
+	if (!progress_ || progress_->finished) {
+		request.open_plugin = row.plugin.id;
+		return;
+	}
+	ask(row.plugin.name(language()), texts_.get("leave_while_copying"), texts_.get("action_open"),
+		[id = row.plugin.id](Request &r) { r.open_plugin = id; });
+}
+
+void Interface::open_app_sheet(const PluginRow &row)
+{
+	Sheet sheet = about(row);
+	sheet.items.push_back({ texts_.get("action_open"), false, [this, app = plugin_face(row.plugin)](Request &request) {
+		if (const PluginRow *const plugin = plugin_of(app))
+			open_plugin(*plugin, request);
+	} });
+	open_sheet(std::move(sheet));
+}
+
+// What its details tell.
+Interface::Sheet Interface::about(const PluginRow &row) const
+{
+	Sheet sheet;
+	sheet.title = row.plugin.name(language());
+	sheet.facts = row.plugin.version + "  ·  " + row.plugin.author + "  ·  " + bytes_text(row.plugin.bytes()) + "\n" + row.plugin.license;
+	sheet.note = row.plugin.note(language());
+	sheet.steps = row.plugin.how_to_use(language());
+	if (row.installed)
+		sheet.face = plugin_face(row.plugin);
+	return sheet;
 }
 
 void Interface::set_plugin_status(const PluginStatus &status)
@@ -77,32 +142,23 @@ bool Interface::is_on(const Plugin &plugin) const
 void Interface::open_plugin_sheet(const PluginRow &row, bool details)
 {
 	const std::string name = row.plugin.name(language()), id = row.plugin.id;
-	const auto leave = [this, name, id](Request &request) {
-		if (!progress_ || progress_->finished)
-			request.open_plugin = id;
-		else
-			ask(name, texts_.get("leave_while_copying"), texts_.get("action_open"), [id](Request &r) { r.open_plugin = id; });
-	};
 	Sheet sheet;
-	sheet.title = name;
-	if (details) {
-		if (row.installed)
-			sheet.face = plugin_face(row.plugin);
-		sheet.facts = row.plugin.version + "  ·  " + row.plugin.author + "  ·  " + bytes_text(row.plugin.bytes()) + "\n" + row.plugin.license;
-		sheet.note = row.plugin.note(language());
-		sheet.steps = row.plugin.how_to_use(language());
-	}
+	if (details)
+		sheet = about(row);
+	else
+		sheet.title = name;
 	if (!row.installed) {
 		sheet.items.push_back({ texts_.get("plugin_install"), false, [id](Request &request) { request.install_plugin = id; } });
 		return open_sheet(std::move(sheet));
 	}
 	const bool on = is_on(row.plugin);
-	if (on && !row.plugin.program.empty())
-		sheet.items.push_back({ texts_.get("action_open"), false, leave });
-	sheet.items.push_back({ texts_.get(on ? "plugin_turn_off" : "plugin_turn_on"), false, [this, id, on](Request &request) {
+	sheet.items.push_back({ texts_.get(on ? "plugin_turn_off" : "plugin_turn_on"), false, [this, name, id, on, opens = !row.plugin.program.empty()](Request &request) {
 		std::erase(settings_.plugins_on, id);
 		if (!on)
 			settings_.plugins_on.push_back(id);
+		if (!on && opens)
+			say("plugin_in_apps", { name });
+		list_plugin_apps();
 		request.save_settings = true;
 	} });
 	if (!row.update.empty())

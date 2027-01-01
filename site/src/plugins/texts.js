@@ -57,7 +57,7 @@ export const PLUGINS = {
       intro: 'For reading, news and searches, with the cursor on the left stick.',
       screenAlt: "The browser's home page: an address or search, and favorites",
       steps: [
-        { name: 'Turn it on', text: 'In the Plug-ins tab, install Browser, turn it on and choose Open.' },
+        { name: 'Turn it on', text: 'In the Plug-ins tab, install Browser and turn it on. Then open it in Apps.' },
         { name: 'Go somewhere', text: 'X writes an address or a search. Y keeps the page among your favorites.' },
         { name: 'Come back', text: 'BACK returns to Xtreme360.' },
       ],
@@ -71,7 +71,7 @@ export const PLUGINS = {
       intro: 'Para leitura, notícias e pesquisas, com o cursor no analógico esquerdo.',
       screenAlt: 'A página inicial do navegador: endereço ou pesquisa, e favoritos',
       steps: [
-        { name: 'Ligue', text: 'Na aba Plug-ins, instale Navegador, ligue e escolha Abrir.' },
+        { name: 'Ligue', text: 'Na aba Plug-ins, instale Navegador e ligue. Depois, abra em Apps.' },
         { name: 'Vá a algum lugar', text: 'X escreve um endereço ou uma pesquisa. Y guarda a página nos favoritos.' },
         { name: 'Volte', text: 'BACK volta ao Xtreme360.' },
       ],

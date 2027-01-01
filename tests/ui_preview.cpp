@@ -189,7 +189,7 @@ int main(int argc, char **argv)
 	status.art = [&](const Game &game, Art art) {
 		// One plug-in with pictures, beside those with none.
 		if (game.path.starts_with(PLUGINS_FOLDER))
-			return game.name == "emulators" ? std::optional(drawn_cover(3)) : std::nullopt;
+			return game.path.contains("controllers") ? std::nullopt : std::optional(drawn_cover(game.path.contains("browser") ? 1 : 3));
 		return covers && art == Art::Cover ? std::optional(drawn_cover(game.title_id / 7919)) : std::nullopt;
 	};
 	status.pads = { { .name = "Xbox 360", .buttons = BUTTON_A, .left_x = 20000 } };
@@ -224,9 +224,10 @@ int main(int argc, char **argv)
 		made.names = { { "en", en }, { "pt-BR", pt } };
 		made.notes = { { "en", note_en }, { "pt-BR", note_pt } };
 		made.files = { { "default.xex", "", bytes } };
-		made.program = "default.xex";
-		made.steps = { { "en", { "Turn it on and choose Open.", "Write an address or a search.", "Secure sites need the console's date to be right." } },
-			{ "pt-BR", { "Ligue e escolha Abrir.", "Escreva um endereço ou uma pesquisa.", "Sites seguros precisam da data certa no console." } } };
+		if (std::string_view(id) == "browser")
+			made.program = "default.xex";
+		made.steps = { { "en", { "Turn it on, and open it in Apps.", "Write an address or a search.", "Secure sites need the console's date to be right." } },
+			{ "pt-BR", { "Ligue e abra em Apps.", "Escreva um endereço ou uma pesquisa.", "Sites seguros precisam da data certa no console." } } };
 		return made;
 	};
 	const std::vector<Plugin> catalog = {
@@ -375,6 +376,11 @@ int main(int argc, char **argv)
 	shot("plugin-install", 14, 3, { LB, LB, LB, DOWN, DOWN, A }, 1280);
 	shot("plugin-details", 14, 3, { LB, LB, LB, DOWN, BUTTON_Y }, 1280);
 	shot("plugin-actions", 14, 3, { LB, LB, LB, DOWN, A }, 1280);
+	const std::vector<Plugin> two = std::exchange(installed, catalog);
+	shot("apps-plugin", 14, 3, { RB, RB }, 1280, {}, { .plugins_on = { "browser", "emulators" } });
+	shot("apps-plugin-details", 14, 0, { RB, RB, BUTTON_Y }, 1280, {}, { .plugins_on = { "browser" } });
+	shot("plugin-turned-on", 14, 3, { LB, LB, LB, A, A }, 1280);
+	installed = two;
 	plugin_status = { PluginStatus::Installing, "browser", 42 };
 	shot("plugin-coming", 14, 3, { LB, LB, LB, DOWN, DOWN }, 1280);
 	plugin_status = {};

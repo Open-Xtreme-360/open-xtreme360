@@ -85,7 +85,7 @@ void Interface::set_library(const std::vector<Game> &games)
 	};
 	fill(games_, false);
 	fill(apps_, true);
-	arrange_all();
+	list_plugin_apps();
 	home_selected_ = std::min(home_selected_, home_tiles().size() - 1);
 	if (!details_.empty() && !find(details_))
 		details_.clear();

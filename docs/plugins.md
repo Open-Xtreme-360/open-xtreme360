@@ -4,7 +4,7 @@
 
 A plug-in is a folder with a `plugin.json` and one or more `.xex` files. It can be:
 
-- **a program**, opened from the Plug-ins tab, such as a browser;
+- **a program**, which shows in Apps once it's on, such as a browser;
 - **an emulator**, whose games show in the Games tab;
 - **a resident**, which stays loaded while games run, such as a driver.
 
@@ -21,7 +21,7 @@ Start from [open-xtreme360-emulators](https://github.com/Open-Xtreme-360/open-xt
 	"license": "MIT",
 	"name": { "en": "Hello", "pt-BR": "Olá" },
 	"note": { "en": "Says hello.", "pt-BR": "Diz olá." },
-	"help": { "en": ["Turn it on.", "Choose Open."], "pt-BR": ["Ligue.", "Escolha Abrir."] },
+	"help": { "en": ["Turn it on.", "Open it in Apps."], "pt-BR": ["Ligue.", "Abra em Apps."] },
 	"program": "hello.xex",
 	"files": [{ "name": "hello.xex", "size": 1048576, "sha256": "…" }]
 }
@@ -40,7 +40,7 @@ Put these in the folder and in `files`. Both are optional, and `.jpg` works too:
 
 | File | Shape | Size | Where it shows |
 |---|---|---|---|
-| `cover.png` | 3:4 | 384 x 512 | The icon in the list. It shows the middle, so keep the logo there |
+| `cover.png` | 3:4 | 384 x 512 | The icon in Plug-ins and Apps. It shows the middle, so keep the logo there |
 | `background.png` | 16:9 | 1280 x 720 | Behind the name in the details (Y) |
 
 Games and apps use the same names, beside their `default.xex`. Art made for Aurora works as it is, in an `aurora-art`

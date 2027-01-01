@@ -108,6 +108,9 @@ void Interface::update_search(uint16_t pressed, Request &request)
 		} else if (pressed & BUTTON_A) {
 			open_result(Result(entries_[results_[result_]]), request);
 		} else if (pressed & BUTTON_Y && entries_[results_[result_]].kind <= Result::AnApp) {
+			const Game *const game = find(entries_[results_[result_]].path);
+			if (const PluginRow *const plugin = game ? plugin_of(*game) : nullptr)
+				return open_app_sheet(*plugin);
 			details_ = entries_[results_[result_]].path;
 			details_line_ = 0;
 		}

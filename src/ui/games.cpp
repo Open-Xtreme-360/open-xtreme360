@@ -123,6 +123,8 @@ void Interface::update_games(uint16_t pressed, Request &request)
 	if (const Game *const game = selected_game()) {
 		if (pressed & BUTTON_A) {
 			play(*game, request);
+		} else if (const PluginRow *const plugin = pressed & BUTTON_Y ? plugin_of(*game) : nullptr) {
+			open_app_sheet(*plugin);
 		} else if (pressed & BUTTON_Y) {
 			details_ = game->path;
 			details_line_ = 0;
@@ -133,6 +135,8 @@ void Interface::update_games(uint16_t pressed, Request &request)
 // Starting a game ends the launcher, and with it what it's copying.
 void Interface::play(const Game &game, Request &request)
 {
+	if (const PluginRow *const plugin = plugin_of(game))
+		return open_plugin(*plugin, request);
 	if (!progress_ || progress_->finished) {
 		request.play = &game;
 		return;
@@ -321,7 +325,7 @@ void Interface::draw_apps(Canvas &canvas, float seconds)
 			canvas.fill(icon, COLORS[art_seed(app) % std::size(COLORS)], 1, small_radius() * 1.4f);
 			canvas.text(Font::DisplayExtraBold, size * 0.46f, icon.x + size / 2, icon.y + size / 2, 0x0D100F, app.name.substr(0, letter), Align::Center);
 		}
-		const std::string kind = texts_.get(fold_text(app.path).contains("/emulators/") ? "app_emulator" : "app_program");
+		const std::string kind = texts_.get(plugin_of(app) ? "app_plugin" : fold_text(app.path).contains("/emulators/") ? "app_emulator" : "app_program");
 		if (rows) {
 			canvas.text(Font::DisplayBold, 25, icon.x + size + 20, box.y + 34, INK, app.name, Align::Left, box.w - 400);
 			canvas.text(Font::Text, 18, icon.x + size + 20, box.y + 62, DIM, kind);

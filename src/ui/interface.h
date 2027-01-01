@@ -138,7 +138,7 @@ public:
 	// After it stopped the console, or was removed.
 	// Those with a newer version in the catalog.
 	std::vector<std::string> plugins_to_update() const;
-	void turn_off_plugin(const std::string &id) { std::erase(settings_.plugins_on, id); }
+	void turn_off_plugin(const std::string &id);
 	const Theme &theme() const { return theme_; }
 	void draw(const Status &status, float width, float seconds);
 
@@ -337,6 +337,12 @@ private:
 	// plugins.cpp
 	bool is_on(const Plugin &plugin) const;
 	void open_plugin_sheet(const PluginRow &row, bool details);
+	// The one that Apps shows as this app, if it's one.
+	const PluginRow *plugin_of(const Game &app) const;
+	void list_plugin_apps();
+	Sheet about(const PluginRow &row) const;
+	void open_app_sheet(const PluginRow &row);
+	void open_plugin(const PluginRow &row, Request &request);
 	void update_plugins(uint16_t pressed, Request &request);
 	void draw_plugins(Canvas &canvas, float seconds);
 
