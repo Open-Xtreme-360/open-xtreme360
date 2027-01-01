@@ -6,9 +6,10 @@
   "properties": {
     "format": { "const": "xtreme360-games-1" },
     "name": { "type": "string", "maxLength": 200, "description": "What the launcher shows" },
+    "streaming": { "type": "boolean", "default": false, "description": "Whether Xbox 360 games may be played over the network" },
     "games": {
       "type": "array",
-      "maxItems": 2000,
+      "maxItems": 10000,
       "items": {
         "type": "object",
         "required": ["id", "name", "files"],
@@ -17,7 +18,9 @@
           "name": { "type": "string", "minLength": 1, "maxLength": 200 },
           "system": { "type": "string", "maxLength": 200, "examples": ["Xbox 360", "PS1"] },
           "size": { "type": "integer", "minimum": 0, "description": "All its files, in bytes" },
-          "files": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The address of its list, from where games.json is" }
+          "files": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The address of its list, from where games.json is" },
+          "path": { "type": "string", "description": "Where its main file goes on the console. Playing over the network needs it", "examples": ["Games/He Run/default.xex"] },
+          "title": { "type": "string", "pattern": "^[0-9A-Fa-f]{8}$", "description": "An Xbox game's title ID, for its cover" }
         }
       }
     }
