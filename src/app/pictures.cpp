@@ -34,6 +34,12 @@ void Launcher::take_covers()
 		log("covers: " + shown_url(tried->first) + (tried->second == CoversState::Works ? ": works" : tried->second == CoversState::Empty ? ": answers, with no covers" : ": no answer"));
 		interface_.set_covers_state(tried->first, tried->second);
 	}
+	// Those that have none, and haven't been in sight for a while.
+	constexpr size_t KNOWN_MAX = 512;
+	for (auto &pictures : art_) {
+		if (pictures.size() > KNOWN_MAX)
+			std::erase_if(pictures, [&](const auto &one) { return !one.second.ready && one.second.used + 60 < frame_; });
+	}
 	while (cover_loader_ && milliseconds_since(began) < ROOM_MS) {
 		const auto loaded = cover_loader_->take();
 		if (!loaded)
@@ -48,7 +54,13 @@ void Launcher::take_cover(const Cover &loaded)
 	// Past this many frames the GPU is done with a picture.
 	constexpr uint32_t IDLE_FRAMES = 4;
 	const bool wide = loaded.art == Art::Wide;
-	log((wide ? "wide picture: " : "cover: ") + loaded.path + (loaded.levels.empty() ? ": none, " : ": ") + std::to_string(loaded.milliseconds) + " ms, at frame "
+	if (loaded.dropped) {
+		std::erase_if(art_[wide], [&](const auto &one) { return one.first == loaded.path && !one.second.ready; });
+		return;
+	}
+	// There may be thousands of a server's.
+	if (!loaded.path.starts_with("server:"))
+		log((wide ? "wide picture: " : "cover: ") + loaded.path + (loaded.levels.empty() ? ": none, " : ": ") + std::to_string(loaded.milliseconds) + " ms, at frame "
 		+ std::to_string(frame_));
 	std::map<std::string, CoverPicture> &pictures = art_[wide];
 	const auto at = pictures.find(loaded.path);

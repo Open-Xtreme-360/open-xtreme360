@@ -16,6 +16,10 @@ struct ServerGame {
 	std::string system; // such as "Xbox 360" or "PS1", only to be shown
 	uint64_t bytes = 0;
 	std::string files; // the address of its list, within the server
+	// Where the file that makes it show in the library goes, such as "Roms/GBC/uCity.gbc", and an Xbox game's title ID. Either
+	// may be missing.
+	std::string path = {};
+	uint32_t title_id = 0;
 	bool operator==(const ServerGame &) const = default;
 };
 

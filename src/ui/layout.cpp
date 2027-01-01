@@ -129,14 +129,36 @@ Placement place_apps(bool list, size_t count)
 	return placement;
 }
 
+void Placement::put_head(float height)
+{
+	head = height;
+	for (Box &box : boxes)
+		box.y += height;
+	for (Heading &heading : headings)
+		heading.y += height;
+}
+
+// More than are in a row, so that those out of order, as in a mosaic, aren't missed.
+constexpr size_t ROUND = 24;
+
+std::pair<size_t, size_t> Placement::in_sight(float scrolled) const
+{
+	const float seen = sideways ? 1280 : 720;
+	const auto first = std::partition_point(boxes.begin(), boxes.end(), [&](const Box &box) { return (sideways ? box.x + box.w : box.y + box.h) < scrolled - 200; });
+	const auto last = std::partition_point(first, boxes.end(), [&](const Box &box) { return (sideways ? box.x : box.y) < scrolled + seen + 200; });
+	const auto at = static_cast<size_t>(first - boxes.begin()), end = static_cast<size_t>(last - boxes.begin());
+	return { at - std::min(at, ROUND), std::min(boxes.size(), end + ROUND) };
+}
+
 float Placement::scroll(size_t selected) const
 {
 	if (selected >= boxes.size())
 		return 0;
 	const Box &box = boxes[selected];
+	// The last ones, as any of them may reach further.
 	float end = 0;
-	for (const Box &other : boxes)
-		end = std::max(end, sideways ? other.x + other.w : other.y + other.h);
+	for (size_t i = boxes.size() - std::min(boxes.size(), ROUND); i < boxes.size(); i++)
+		end = std::max(end, sideways ? boxes[i].x + boxes[i].w : boxes[i].y + boxes[i].h);
 	const float seen = sideways ? view.w : view.h;
 	// Four before it stay in sight when it goes sideways, two in a list, and else its row comes first.
 	const float before = sideways ? 4 * (box.w + 14) : view.w < WIDTH ? 2 * (box.h + 4) : 0;
@@ -146,6 +168,8 @@ float Placement::scroll(size_t selected) const
 		if (!sideways && start > heading.y && start - heading.y <= HEADING + 1)
 			start = heading.y;
 	}
+	if (!sideways && start <= head + 1)
+		start = 0;
 	return std::clamp(start - before, 0.0f, std::max(0.0f, end - seen));
 }
 

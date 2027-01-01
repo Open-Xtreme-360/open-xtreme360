@@ -2,11 +2,12 @@
 #include "services/game_servers.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace x360 {
 namespace {
 
-constexpr size_t INDEX_BYTES_MAX = 1024 * 1024;
+constexpr size_t INDEX_BYTES_MAX = 4 * 1024 * 1024;
 constexpr char INDEX[] = "games.json";
 
 } // namespace
@@ -32,10 +33,11 @@ void GameServers::look(const std::vector<std::string> &urls)
 		for (const std::string &url : urls) {
 			// What it had still shows while it's asked again.
 			const auto had = std::find_if(servers_.begin(), servers_.end(), [&](const GameServer &server) { return server.url == url; });
-			servers.push_back({ url, GameServer::Looking, had == servers_.end() ? ServerIndex{} : had->index });
+			servers.push_back({ url, GameServer::Looking, had == servers_.end() ? nullptr : had->index });
 		}
 		servers_ = std::move(servers);
 		stop_ = true;
+		shelf_old_ = true;
 		changes_++;
 	}
 	wake_.notify_one();
@@ -47,6 +49,12 @@ std::vector<GameServer> GameServers::list() const
 	return servers_;
 }
 
+std::shared_ptr<const Shelf> GameServers::shelf() const
+{
+	const std::lock_guard lock(mutex_);
+	return shelf_;
+}
+
 void GameServers::run(void (*on_thread)())
 {
 	if (on_thread)
@@ -54,9 +62,25 @@ void GameServers::run(void (*on_thread)())
 	const auto wanted = [this] { return std::find_if(servers_.begin(), servers_.end(), [](const GameServer &server) { return server.state == GameServer::Looking; }); };
 	std::unique_lock lock(mutex_);
 	while (true) {
-		wake_.wait(lock, [&] { return ending_ || wanted() != servers_.end(); });
+		wake_.wait(lock, [&] { return ending_ || shelf_old_ || wanted() != servers_.end(); });
 		if (ending_)
 			return;
+		if (std::exchange(shelf_old_, false)) {
+			std::vector<Shelf::Place> places;
+			for (const GameServer &server : servers_) {
+				if (server.index)
+					places.push_back({ server.index, server.url });
+			}
+			lock.unlock();
+			auto made = make_shelf(std::move(places));
+			lock.lock();
+			auto old = std::exchange(last_shelf_, std::exchange(shelf_, std::move(made)));
+			changes_++;
+			lock.unlock();
+			old.reset();
+			lock.lock();
+			continue;
+		}
 		const std::string url = wanted()->url;
 		stop_ = false;
 		lock.unlock();
@@ -67,8 +91,10 @@ void GameServers::run(void (*on_thread)())
 		if (stop_ || server == servers_.end())
 			continue;
 		server->state = index ? GameServer::Ready : !answer.status ? GameServer::Unreachable : answer.status == 401 ? GameServer::Refused : GameServer::NotOne;
-		if (index)
-			server->index = std::move(*index);
+		if (index) {
+			server->index = std::make_shared<const ServerIndex>(std::move(*index));
+			shelf_old_ = true;
+		}
 		changes_++;
 	}
 }

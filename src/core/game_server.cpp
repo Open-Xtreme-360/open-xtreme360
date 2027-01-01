@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cJSON.h>
+#include <cstdlib>
 #include <memory>
 
 #include "core/files.h"
@@ -12,7 +13,7 @@ namespace {
 
 using Json = std::unique_ptr<cJSON, decltype(&cJSON_Delete)>;
 
-constexpr size_t GAMES_MAX = 2000, FILES_MAX = 20000, TEXT_MAX = 200;
+constexpr size_t GAMES_MAX = 10000, FILES_MAX = 20000, TEXT_MAX = 200;
 constexpr uint64_t FILE_BYTES_MAX = 0xFFFFFFFF; // FATX's
 
 Json parse(std::string_view text) { return { cJSON_ParseWithLength(text.data(), text.size()), cJSON_Delete }; }
@@ -78,6 +79,10 @@ std::optional<ServerIndex> parse_server(std::string_view text)
 		if (!good)
 			continue;
 		game.bytes = static_cast<uint64_t>(bytes);
+		if (const std::string path = text_of(item, "path"); path.size() <= TEXT_MAX && is_game_path(path))
+			game.path = path;
+		if (const std::string title = text_of(item, "title"); is_hex(title, 8, true))
+			game.title_id = static_cast<uint32_t>(strtoul(title.c_str(), nullptr, 16));
 		index.games.push_back(std::move(game));
 		if (index.games.size() == GAMES_MAX)
 			break;

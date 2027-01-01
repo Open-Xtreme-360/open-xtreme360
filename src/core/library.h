@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace x360 {
@@ -25,6 +26,7 @@ struct Game {
 	int64_t last_played = 0;   // seconds since 1970; 0 is never
 	uint32_t play_minutes = 0; // 0 is never
 	bool favorite = false;
+	uint16_t server = 0; // of a game that isn't here yet, the one of the user's servers that has it, from 1
 };
 
 // Another console whose games a plug-in plays.
@@ -48,6 +50,9 @@ struct LibraryRoots {
 // Setting stop from another thread ends it early, with only part of the games.
 std::vector<Game> scan_library(const LibraryRoots &roots, const std::atomic<bool> *stop = nullptr);
 
+// The file's name without its extension and the (USA) and [!] that collections put after it, but for a disc's number.
+std::string rom_name(const std::string &file);
+
 // What a folder's files take, those of its folders included. 0 if it can't be read or stop was set.
 uint64_t folder_bytes(const std::string &folder, const std::atomic<bool> *stop = nullptr);
 
@@ -60,10 +65,22 @@ enum class SortOrder { Name, LastPlayed, PlayTime, Size };
 bool is_app(const Game &game);
 
 // This console first, the first Xbox, and then the others by name. Keeps the order inside each, and returns how many each has.
-std::vector<size_t> group_by_platform(std::vector<Game> &games);
+std::vector<size_t> group_by_platform(std::vector<const Game *> &games);
 
 // Sorts in place. Reversed turns the order around, but games with no size or play yet stay last, and favorites first
 // stay first. Ties go by name, so the order never changes by itself.
 void sort_games(std::vector<Game> &games, SortOrder order, bool reversed, bool favorites_first);
+
+// Whether a goes before b in that order.
+class GameOrder {
+public:
+	GameOrder(SortOrder order, bool reversed, bool favorites_first) : order_(order), reversed_(reversed), favorites_first_(favorites_first) {}
+	// With their names folded, as that takes a while.
+	bool operator()(const Game &a, std::string_view a_name, const Game &b, std::string_view b_name) const;
+
+private:
+	SortOrder order_;
+	bool reversed_, favorites_first_;
+};
 
 } // namespace x360

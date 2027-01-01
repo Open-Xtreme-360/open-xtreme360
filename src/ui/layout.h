@@ -25,9 +25,14 @@ struct Placement {
 	};
 	std::vector<Heading> headings;
 	static constexpr float HEADING = 46;
+	float head = 0; // what's above the first row, and goes away with it
 
 	// How far to scroll to keep this one in sight, with what's around it.
 	float scroll(size_t selected) const;
+	// Makes room above all of it.
+	void put_head(float height);
+	// Those that may be in sight with this much scrolled.
+	std::pair<size_t, size_t> in_sight(float scrolled) const;
 	// The next one in a direction, a BUTTON_ of navigation.h. Past the end of a row comes the next row, and past the last of
 	// all, the first.
 	size_t step(size_t from, uint16_t direction) const;

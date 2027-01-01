@@ -20,6 +20,9 @@ namespace x360 {
 namespace {
 
 constexpr size_t FILE_BYTES_MAX = 8 << 20;
+// Of games that aren't here, which there may be thousands of: 50 MB, the oldest going first.
+constexpr size_t OFFERED_MAX = 400, OFFERED_GO = 100;
+constexpr size_t WAITING_MAX = 64; // more than a screen has
 constexpr size_t IMAGES_MAX = 200, AHEAD_MAX = 300; // 40 MB of ready covers
 constexpr const char *EXTENSIONS[] = { ".png", ".jpg", ".jpeg" };
 
@@ -58,9 +61,11 @@ std::string kept_name(const std::string &covers_folder, const Game &game, Art ar
 
 std::string ready_folder(const std::string &covers_folder) { return join_path(covers_folder, "ready"); }
 
+std::string offered_folder(const std::string &covers_folder) { return join_path(covers_folder, "servers"); }
+
 std::string ready_name(const std::string &covers_folder, const Game &game, Art art)
 {
-	return join_path(ready_folder(covers_folder), cover_name(game)) + (art == Art::Cover ? ".cover" : ".wide");
+	return join_path(game.server ? offered_folder(covers_folder) : ready_folder(covers_folder), cover_name(game)) + (art == Art::Cover ? ".cover" : ".wide");
 }
 
 // Where a game's picture may be, the first being the one that counts.
@@ -273,6 +278,12 @@ std::optional<std::pair<std::string, CoversState>> CoverLoader::take_tried()
 	return one;
 }
 
+void CoverLoader::set_servers(std::vector<std::string> servers)
+{
+	const std::lock_guard lock(mutex_);
+	servers_ = std::move(servers);
+}
+
 void CoverLoader::go_online()
 {
 	{
@@ -288,6 +299,11 @@ void CoverLoader::want(const Game &game, Art art)
 {
 	{
 		const std::lock_guard lock(mutex_);
+		if (wanted_.size() >= WAITING_MAX) {
+			ready_.push_back({ .path = std::move(wanted_.front().game.path), .art = wanted_.front().art, .levels = {}, .dropped = true });
+			any_ready_.store(true, std::memory_order_release);
+			wanted_.erase(wanted_.begin());
+		}
 		wanted_.push_back({ game, art, 0 });
 	}
 	wake_.notify_one();
@@ -415,16 +431,93 @@ void CoverLoader::keep(const Made &made, Art art)
 	(void)save_ready(made.ready, art, made.mark, made.levels);
 }
 
+void CoverLoader::look_later(const Wanted &wanted)
+{
+	if (wanted_online_.size() >= WAITING_MAX) {
+		const std::lock_guard lock(mutex_);
+		ready_.push_back({ .path = std::move(wanted_online_.front().game.path), .art = wanted_online_.front().art, .levels = {}, .dropped = true });
+		any_ready_.store(true, std::memory_order_release);
+		wanted_online_.erase(wanted_online_.begin());
+	}
+	wanted_online_.push_back(wanted);
+}
+
+// Only what the console draws is kept, and for as many as the limit says.
+void CoverLoader::keep_offered(const Wanted &wanted, const Levels &levels)
+{
+	const std::string folder = offered_folder(folder_);
+	(void)mkdir(folder_.c_str(), 0777);
+	(void)mkdir(folder.c_str(), 0777);
+	if (offered_kept_ == SIZE_MAX)
+		offered_kept_ = list_entries(folder).size();
+	if (offered_kept_ >= OFFERED_MAX) {
+		std::vector<std::pair<time_t, std::string>> by_age;
+		for (const FileEntry &entry : list_entries(folder)) {
+			struct stat info;
+			const std::string path = join_path(folder, entry.name);
+			by_age.emplace_back(stat(path.c_str(), &info) == 0 ? info.st_mtime : 0, path);
+		}
+		std::sort(by_age.begin(), by_age.end());
+		for (size_t i = 0; i < std::min(by_age.size(), OFFERED_GO); i++)
+			(void)remove(by_age[i].second.c_str());
+		offered_kept_ = by_age.size() - std::min(by_age.size(), OFFERED_GO);
+	}
+	if (save_ready(ready_name(folder_, wanted.game, wanted.art), wanted.art, 1, levels))
+		offered_kept_++;
+}
+
+// Its server's own folder of covers comes first.
+std::optional<CoverLoader::Made> CoverLoader::prepare_offered(const Wanted &wanted, const std::vector<std::string> &addresses, bool online)
+{
+	const auto &[game, art, tries] = wanted;
+	const std::string key = game.path + (art == Art::Cover ? "" : "*");
+	if (!online) {
+		auto made = from_disk(game, art, false, 0);
+		if (made)
+			made->ready.clear();
+		if (made && made->levels.empty() && fetch_ && !nowhere_.contains(key))
+			look_later(wanted);
+		return made;
+	}
+	std::vector<std::string> all;
+	{
+		const std::lock_guard lock(mutex_);
+		if (game.server <= servers_.size())
+			all.push_back(servers_[game.server - 1u] + "Covers/");
+	}
+	all.insert(all.end(), addresses.begin(), addresses.end());
+	std::string file;
+	const Found found = look_online(all, game, art, file);
+	Made made;
+	if (stop_)
+		return made;
+	if (const auto image = found == Found::Image ? make(art, file) : std::nullopt) {
+		made.levels = compress(*image, size_of(art).levels);
+		keep_offered(wanted, made.levels);
+	} else if (found == Found::NoAnswer && tries + 1 < TRIES) {
+		Wanted again = wanted;
+		again.tries++;
+		wanted_online_.insert(wanted_online_.begin(), std::move(again));
+		const std::lock_guard lock(mutex_);
+		online_from_ = std::chrono::steady_clock::now() + RETRY;
+	} else {
+		nowhere_.insert(key);
+	}
+	return made;
+}
+
 std::optional<CoverLoader::Made> CoverLoader::prepare(const Wanted &wanted, const std::vector<std::string> &addresses, bool online, uint64_t shown)
 {
 	const auto &[game, art, tries] = wanted;
+	if (game.server)
+		return prepare_offered(wanted, addresses, online);
 	const std::string kept = kept_name(folder_, game, art);
 	if (!online) {
 		const bool may_look = fetch_ && !is_there(kept)
 			&& std::any_of(addresses.begin(), addresses.end(), [&](const std::string &address) { return !cover_urls(address, game, art).empty(); });
 		auto made = from_disk(game, art, art == Art::Cover && !may_look, shown);
 		if (made && made->levels.empty() && may_look)
-			wanted_online_.push_back(wanted);
+			look_later(wanted);
 		return made;
 	}
 	std::string image;
@@ -446,7 +539,7 @@ void CoverLoader::hand_over(const Wanted &wanted, Levels levels, std::chrono::st
 {
 	const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began);
 	const std::lock_guard lock(mutex_);
-	ready_.push_back({ wanted.game.path, wanted.art, std::move(levels), static_cast<int>(took.count()) });
+	ready_.push_back({ .path = wanted.game.path, .art = wanted.art, .levels = std::move(levels), .milliseconds = static_cast<int>(took.count()) });
 	any_ready_.store(true, std::memory_order_release);
 }
 
@@ -468,6 +561,7 @@ void CoverLoader::run(void (*on_start)())
 		if (std::exchange(forget_, false)) {
 			lock.unlock();
 			forget_missing();
+			nowhere_.clear();
 			lock.lock();
 			continue;
 		}
@@ -509,6 +603,10 @@ void CoverLoader::run(void (*on_start)())
 				shown = 0;
 		}
 		// Those wanted may be ready too, and come before seeing if this one's still good.
+		if (shown && wanted.game.server) {
+			lock.lock();
+			continue;
+		}
 		if (shown) {
 			lock.lock();
 			to_check_.push_back({ wanted, shown });

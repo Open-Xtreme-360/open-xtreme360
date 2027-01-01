@@ -167,8 +167,8 @@ void find_in(const std::string &folder, const std::string &name, int levels, con
 
 // A game with its name's key, made once for a sort and not at each of its comparisons.
 struct Row {
-	Game game;
-	std::string key;
+	const Game &game;
+	std::string_view key;
 };
 
 int compare_names(const Row &a, const Row &b)
@@ -201,7 +201,8 @@ int compare(const Row &x, const Row &y, SortOrder order, bool reversed)
 	return 0;
 }
 
-// The file's name without its extension and the (USA) and [!] that collections put after it, but for a disc's number.
+} // namespace
+
 std::string rom_name(const std::string &file)
 {
 	std::string name = file.substr(0, file.rfind('.')), disc;
@@ -217,6 +218,8 @@ std::string rom_name(const std::string &file)
 		name.pop_back();
 	return name.empty() ? file : name + disc;
 }
+
+namespace {
 
 void scan_roms(const std::string &folder, int levels, const std::vector<RomSystem> &systems, const std::atomic<bool> *stop, std::vector<Game> &games)
 {
@@ -307,48 +310,58 @@ bool is_app(const Game &game)
 	return false;
 }
 
-std::vector<size_t> group_by_platform(std::vector<Game> &games)
+std::vector<size_t> group_by_platform(std::vector<const Game *> &games)
 {
 	const auto platform = [](const Game &game) { return std::pair(game.kind == GameKind::Rom ? 2 : game.kind == GameKind::Classic ? 1 : 0, std::string_view(game.system)); };
+	// There are few, and one's most often the same as the last.
+	struct Group {
+		std::pair<int, std::string_view> platform;
+		std::vector<const Game *> games;
+	};
+	std::vector<Group> groups;
+	size_t last = 0;
+	for (const Game *const game : games) {
+		const auto its = platform(*game);
+		if (last >= groups.size() || groups[last].platform != its)
+			last = static_cast<size_t>(std::find_if(groups.begin(), groups.end(), [&](const Group &group) { return group.platform == its; }) - groups.begin());
+		if (last == groups.size())
+			groups.push_back({ its, {} });
+		groups[last].games.push_back(game);
+	}
+	std::sort(groups.begin(), groups.end(), [](const Group &a, const Group &b) { return a.platform < b.platform; });
+	games.clear();
+	std::vector<size_t> counts;
+	for (const Group &group : groups) {
+		counts.push_back(group.games.size());
+		games.insert(games.end(), group.games.begin(), group.games.end());
+	}
+	return counts;
+}
+
+bool GameOrder::operator()(const Game &a, std::string_view a_name, const Game &b, std::string_view b_name) const
+{
+	if (favorites_first_ && a.favorite != b.favorite)
+		return a.favorite;
+	const int result = compare({ a, a_name }, { b, b_name }, order_, reversed_);
+	return result != 0 ? result < 0 : compare_names({ a, a_name }, { b, b_name }) < 0;
+}
+
+void sort_games(std::vector<Game> &games, SortOrder order, bool reversed, bool favorites_first)
+{
+	std::vector<std::string> names;
+	names.reserve(games.size());
+	for (const Game &game : games)
+		names.push_back(fold_text(game.name));
 	// Places are sorted, not the games themselves, which are large to move.
 	std::vector<uint32_t> places(games.size());
 	std::iota(places.begin(), places.end(), 0u);
-	std::stable_sort(places.begin(), places.end(), [&](uint32_t a, uint32_t b) { return platform(games[a]) < platform(games[b]); });
-	std::vector<size_t> counts;
-	for (size_t i = 0; i < places.size(); i++) {
-		if (i == 0 || platform(games[places[i]]) != platform(games[places[i - 1]]))
-			counts.push_back(0);
-		counts.back()++;
-	}
+	const GameOrder before(order, reversed, favorites_first);
+	std::sort(places.begin(), places.end(), [&](uint32_t i, uint32_t j) { return before(games[i], names[i], games[j], names[j]); });
 	std::vector<Game> sorted;
 	sorted.reserve(games.size());
 	for (const uint32_t place : places)
 		sorted.push_back(std::move(games[place]));
 	games = std::move(sorted);
-	return counts;
-}
-
-void sort_games(std::vector<Game> &games, SortOrder order, bool reversed, bool favorites_first)
-{
-	std::vector<Row> rows;
-	rows.reserve(games.size());
-	for (Game &game : games) {
-		std::string key = fold_text(game.name);
-		rows.push_back({ std::move(game), std::move(key) });
-	}
-	// Places are sorted, not the games themselves, which are large to move.
-	std::vector<uint32_t> places(rows.size());
-	std::iota(places.begin(), places.end(), 0u);
-	std::sort(places.begin(), places.end(), [&](uint32_t i, uint32_t j) {
-		const Row &a = rows[i];
-		const Row &b = rows[j];
-		if (favorites_first && a.game.favorite != b.game.favorite)
-			return a.game.favorite;
-		const int result = compare(a, b, order, reversed);
-		return result != 0 ? result < 0 : compare_names(a, b) < 0;
-	});
-	for (size_t i = 0; i < places.size(); i++)
-		games[i] = std::move(rows[places[i]].game);
 }
 
 uint64_t folder_bytes(const std::string &folder, const std::atomic<bool> *stop)

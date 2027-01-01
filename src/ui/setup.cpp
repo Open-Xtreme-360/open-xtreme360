@@ -100,7 +100,7 @@ void Interface::draw_setup(Canvas &canvas, const Status &status)
 	canvas.shadow(pane, radius(), theme_.shadow);
 	canvas.fill(pane, theme_.surface, 1, radius());
 	if (testing()) {
-		outline_chosen(canvas, pane, theme_.background_bottom, theme_.accent);
+		halo(canvas, pane, theme_.accent);
 	}
 	switch (section_) {
 	case Controllers: draw_controllers(canvas, status); break;
@@ -146,7 +146,7 @@ constexpr GeneralLine GENERAL[] = {
 	{ "option_set_clock", "note_set_clock", &Settings::set_clock },
 	{ "option_time_zone", "note_time_zone", nullptr },
 	{ "option_covers", "note_covers", nullptr },
-	{ "server_add", "note_server", nullptr },
+	{ "option_servers", "note_server", nullptr },
 };
 constexpr size_t SERVER_LINE = std::size(GENERAL) - 1, COVERS_LINE = SERVER_LINE - 1;
 
@@ -174,7 +174,7 @@ void Interface::update_general(uint16_t pressed, Request &request)
 	if (general_line_ == COVERS_LINE)
 		return choose_covers(request);
 	if (general_line_ == SERVER_LINE)
-		return add_server();
+		return choose_servers();
 	Sheet sheet;
 	sheet.title = texts_.get("option_time_zone");
 	const auto add = [&](std::string name, int zone) {
@@ -278,21 +278,21 @@ void Interface::draw_general(Canvas &canvas)
 		canvas.text(Font::TextSemiBold, 21, box.x + 22, middle, ink, texts_.get(line.name), Align::Left, 520);
 		if (!line.on) {
 			const std::string zone = settings_.time_zone == Settings::CONSOLES_ZONE ? texts_.get("zone_console") : time_zone_name(settings_.time_zone);
-			const auto addresses = [&](const std::vector<std::string> &all) {
-				return all.empty() ? texts_.get("covers_none") : all.size() == 1 ? shown_url(all[0]) : std::to_string(all.size());
-			};
-			if (i == COVERS_LINE && !settings_.covers.empty()) {
+			const std::vector<std::string> *const all = i == COVERS_LINE ? &settings_.covers : i == SERVER_LINE ? &settings_.servers : nullptr;
+			if (all && !all->empty()) {
 				// The worst of them.
 				CoversState state = CoversState::Works;
-				for (const std::string &one : settings_.covers) {
-					if (const CoversState its = covers_state(one); state == CoversState::Works || its == CoversState::Trying)
+				for (const std::string &one : *all) {
+					const GameServer *const server = i == SERVER_LINE ? server_at(one) : nullptr;
+					const CoversState its = i == COVERS_LINE ? covers_state(one) : server ? state_of(server->state) : CoversState::Trying;
+					if (state == CoversState::Works || its == CoversState::Trying)
 						state = its;
 				}
 				draw_state(canvas, box.x + box.w - 36, middle, state);
-				canvas.text(Font::Text, 20, box.x + box.w - 62, middle, lit ? ink : state_color(state), addresses(settings_.covers), Align::Right, 380);
+				canvas.text(Font::Text, 20, box.x + box.w - 62, middle, lit ? ink : state_color(state), all->size() == 1 ? shown_url(all->front()) : std::to_string(all->size()), Align::Right, 380);
 				continue;
 			}
-			canvas.text(Font::Text, 20, box.x + box.w - 22, middle, ink, i == SERVER_LINE ? addresses(settings_.servers) : i == COVERS_LINE ? texts_.get("covers_none") : zone, Align::Right, 420);
+			canvas.text(Font::Text, 20, box.x + box.w - 22, middle, ink, all ? texts_.get("covers_none") : zone, Align::Right, 420);
 			continue;
 		}
 		const Box track = { box.x + box.w - 78, middle - 16, 56, 32 };
@@ -309,7 +309,7 @@ void Interface::draw_network(Canvas &canvas, const Status &status)
 	const Box box = { INSIDE, 241, INSIDE_WIDTH, 99 };
 	canvas.fill(box, raised(), 1, radius());
 	if (inside_ && network_line_ == 0)
-		outline_chosen(canvas, box, theme_.surface, covered() ? EDGE : theme_.accent);
+		focus(canvas, box);
 	canvas.text(Font::DisplayBold, 24, box.x + 24, box.y + 35, INK, texts_.get("ftp_server"));
 	canvas.text(Font::Text, 18, box.x + 24, box.y + 65, DIM, texts_.get(on ? "ftp_on" : "ftp_off"));
 	const Box track = { box.x + box.w - 100, box.y + 28, 76, 42 };

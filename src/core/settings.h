@@ -10,6 +10,7 @@ namespace x360 {
 
 enum class Layout { Covers, Mosaic, Showcase, List };
 enum class CoverSize { Small, Medium, Large };
+enum class GamesShown { All, Here, Servers, Coming };
 enum class HomeSide { Recent, Favorites, MostPlayed };
 
 // What the options panels and Settings change, kept in settings.json. The look is the theme's.
@@ -21,6 +22,7 @@ struct Settings {
 	bool favorites_first = false;
 	bool show_names = true;
 	bool by_platform = false; // under a title for each
+	GamesShown games_shown = GamesShown::All; // while there's a server
 	HomeSide home_side = HomeSide::Recent; // the games beside the last played
 	bool apps_list = false;
 	SortOrder apps_sort = SortOrder::Name;

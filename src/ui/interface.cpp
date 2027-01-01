@@ -47,7 +47,9 @@ void Interface::go_to(Tab tab)
 	tab_ = tab;
 	inside_ = in_place_ = in_results_ = false;
 	details_.clear();
-	ring_placed_ = false;
+	ring_placed_ = in_bar_ = false;
+	if (!looking_for_.empty())
+		look_for("");
 	if (tab == Search) {
 		query_.clear();
 		keyboard_ = {};
@@ -77,7 +79,7 @@ const Game *Interface::find(const std::string &path) const
 void Interface::set_library(const std::vector<Game> &games)
 {
 	const auto fill = [&](Grid &grid, bool apps) {
-		const std::string selected = grid.selected < grid.games.size() ? grid.games[grid.selected].path : "";
+		const std::string selected = grid.selected < grid.shown.size() ? grid.shown[grid.selected]->path : "";
 		grid.games.clear();
 		std::copy_if(games.begin(), games.end(), std::back_inserter(grid.games),
 			[apps](const Game &game) { return is_app(game) == apps; });
@@ -133,7 +135,6 @@ Request Interface::update(uint16_t pressed)
 	} else {
 		switch (tab_) {
 		case Files: update_files(pressed, request); break;
-		case Downloads: update_downloads(pressed, request); break;
 		case Plugins: update_plugins(pressed, request); break;
 		case Setup: update_setup(pressed, request); break;
 		case Search: update_search(pressed, request); break;
@@ -202,13 +203,18 @@ Box Interface::zoomed(const Box &box, size_t at) const
 	return { box.x - box.w * more / 2, box.y - box.h * more / 2, box.w * (1 + more), box.h * (1 + more) };
 }
 
-void Interface::outline_chosen(Canvas &canvas, const Box &box, uint32_t gap, uint32_t color) const
+// A light around what's chosen rather than a line, weaker as it goes.
+void Interface::halo(Canvas &canvas, const Box &box, uint32_t color) const
 {
-	canvas.outline(box.grown(3), gap, outer(radius(), 3), 3);
-	canvas.outline(box.grown(5), color, outer(radius(), 5), 2, 0.85f);
+	constexpr int LAYERS = 6;
+	constexpr float EACH = 3, MOST = 0.3f;
+	for (int i = 1; i <= LAYERS; i++) {
+		const float left = 1 - static_cast<float>(i - 1) / LAYERS, by = EACH * static_cast<float>(i);
+		canvas.outline(box.grown(by), color, outer(radius(), by), EACH, MOST * left * left);
+	}
 }
 
-void Interface::focus(Canvas &canvas, const Box &box) const { outline_chosen(canvas, box, theme_.background_top, covered() ? EDGE : theme_.accent); }
+void Interface::focus(Canvas &canvas, const Box &box) const { halo(canvas, box, covered() ? EDGE : theme_.accent); }
 
 // Its color comes as the knob goes over.
 void Interface::toggle(Canvas &canvas, const Box &track, bool on, bool lit, Elastic &knob) const
@@ -248,6 +254,7 @@ void Interface::draw(const Status &status, float width, float seconds)
 	art_ = status.art;
 	frame_++;
 	seconds_ = seconds;
+	follow_downloads(seconds);
 	follow_mapping(status, seconds);
 	canvas.gradient({ 0, 0, 1280, 720 }, theme_.background_top, theme_.background_bottom);
 	const Game *const details = find(details_);
@@ -258,7 +265,6 @@ void Interface::draw(const Status &status, float width, float seconds)
 		switch (tab_) {
 		case Home: draw_home(canvas, status, seconds); break;
 		case Files: draw_files(canvas, seconds); break;
-		case Downloads: draw_downloads(canvas, seconds); break;
 		case Plugins: draw_plugins(canvas, seconds); break;
 		case Setup: draw_setup(canvas, status); break;
 		case Search: draw_search(canvas); break;
@@ -423,6 +429,17 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 	case Home:
 	case Games:
 	case Apps:
+		if (in_bar_) {
+			hint("A", GREEN, "search_type");
+			if (!looking_for_.empty())
+				hint("X", BLUE, "search_clear");
+			break;
+		}
+		if (game && game->server) {
+			hint("A", GREEN, coming(*game) ? "action_choose" : "download_get");
+			hint("Y", YELLOW, "action_details");
+			break;
+		}
 		if (game)
 			hint("A", GREEN, tab_ == Apps ? "action_open" : "action_play");
 		else if (tab_ == Home)
@@ -448,10 +465,6 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 			if (usb)
 				hint("X", BLUE, "action_copy");
 		}
-		break;
-	case Downloads:
-		if (!download_rows_.empty())
-			hint("A", GREEN, "action_choose");
 		break;
 	case Plugins:
 		if (!plugins_.empty())
@@ -500,7 +513,7 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 		return;
 	}
 	const auto running = std::find_if(downloads_.begin(), downloads_.end(), [](const Download &one) { return one.state == Download::Running; });
-	if (running != downloads_.end() && running->total && tab_ != Downloads && RIGHT - x > 200) {
+	if (running != downloads_.end() && running->total && RIGHT - x > 200) {
 		const auto share = static_cast<float>(static_cast<double>(running->done) / static_cast<double>(running->total));
 		canvas.text(Font::Text, 16, RIGHT - 130, MIDDLE, DIM, texts_.get("download_short"), Align::Right, RIGHT - x - 130);
 		meter(canvas, { RIGHT - 118, MIDDLE - 4, 118, 8 }, share, theme_.accent);

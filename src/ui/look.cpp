@@ -223,7 +223,7 @@ void Interface::draw_look(Canvas &canvas)
 	};
 	const auto outline = [&](const Box &box, float corner, uint32_t color) {
 		canvas.outline(box.grown(3), theme_.surface, outer(corner, 3), 3);
-		canvas.outline(box.grown(5), color, outer(corner, 5), 2, 0.85f);
+		canvas.outline(box.grown(4.3f), color, outer(corner, 4.3f), 1.4f, 0.8f);
 	};
 	const float ground_corner = std::min(radius(), 16.0f);
 	const auto corner_of = [&](size_t line) { return line == Accent ? round(22) : ground_corner; };

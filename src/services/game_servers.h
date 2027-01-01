@@ -2,12 +2,13 @@
 #pragma once
 #include <atomic>
 #include <condition_variable>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
 
-#include "core/game_server.h"
+#include "core/shelf.h"
 #include "services/http.h"
 
 namespace x360 {
@@ -16,7 +17,7 @@ struct GameServer {
 	enum State { Looking, Ready, Unreachable, Refused, NotOne }; // Refused is a wrong password
 	std::string url;
 	State state = Looking;
-	ServerIndex index = {};
+	std::shared_ptr<const ServerIndex> index = nullptr; // nothing until it answers
 };
 
 // Brings the lists of the user's servers, on a thread of its own.
@@ -31,6 +32,8 @@ public:
 	void look(const std::vector<std::string> &urls);
 
 	std::vector<GameServer> list() const;
+	// What they all have, never null.
+	std::shared_ptr<const Shelf> shelf() const;
 	// Goes up whenever the list changes, which costs nothing to ask.
 	uint32_t changes() const { return changes_.load(std::memory_order_acquire); }
 
@@ -41,6 +44,9 @@ private:
 	mutable std::mutex mutex_;
 	std::condition_variable wake_;
 	std::vector<GameServer> servers_;
+	std::shared_ptr<const Shelf> shelf_ = std::make_shared<Shelf>();
+	std::shared_ptr<const Shelf> last_shelf_; // for the screen not to be who frees it
+	bool shelf_old_ = false;
 	bool ending_ = false;
 	std::atomic<bool> stop_ = false;
 	std::atomic<uint32_t> changes_ = 0;

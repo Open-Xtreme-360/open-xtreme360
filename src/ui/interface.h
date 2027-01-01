@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -128,7 +129,7 @@ public:
 	void set_update(const UpdateStatus &update) { update_ = update; }
 	void set_plugins(const std::vector<Plugin> &installed, const std::vector<Plugin> &available);
 	void set_plugin_status(const PluginStatus &status);
-	void set_servers(std::vector<GameServer> servers);
+	void set_servers(std::vector<GameServer> servers, std::shared_ptr<const Shelf> shelf);
 	void set_covers_state(const std::string &address, CoversState state) { covers_states_[address] = state; }
 	// The controllers plug-in's driver, or null while it isn't loaded.
 	void set_controllers(ControllersLink *link);
@@ -153,11 +154,12 @@ public:
 	void draw(const Status &status, float width, float seconds);
 
 private:
-	enum Tab { Home, Games, Apps, Files, Downloads, Plugins, Setup, Search, TAB_COUNT };
-	static constexpr const char *TAB_NAMES[] = { "tab_home", "tab_games", "tab_apps", "tab_files", "tab_downloads", "tab_plugins", "tab_settings" };
+	enum Tab { Home, Games, Apps, Files, Plugins, Setup, Search, TAB_COUNT };
+	static constexpr const char *TAB_NAMES[] = { "tab_home", "tab_games", "tab_apps", "tab_files", "tab_plugins", "tab_settings" };
 	enum Section { Controllers, Look, Tongue, General, Network, System, SECTION_COUNT };
 	struct Grid {
-		std::vector<Game> games;
+		std::vector<Game> games;         // on the drives
+		std::vector<const Game *> shown; // those and the servers', as the options and the search have them
 		Placement placement;
 		size_t selected = 0;
 		float scroll = 0;
@@ -179,7 +181,7 @@ private:
 		std::string text;
 		bool warns = false;
 		std::function<void(Request &)> run;
-		std::string covers = {}; // an address, to show how it did
+		std::string covers = {}, server = {}; // an address, to show how it did
 	};
 	struct Sheet {
 		std::string title;
@@ -203,6 +205,7 @@ private:
 		Keyboard keyboard;
 		bool address = false; // rather than a file's name
 		std::function<void(Request &, const std::string &)> run;
+		bool live = false; // what's looked for in Games, found as it's typed
 	};
 	struct Picker {
 		bool background = false;
@@ -228,10 +231,6 @@ private:
 		Plugin plugin;
 		bool installed = false;
 		std::string update; // the newer version there is, or empty
-	};
-	struct DownloadRow {
-		size_t server = 0;
-		const ServerGame *game = nullptr; // none for the server itself
 	};
 	struct Result {
 		enum Kind { AGame, AnApp, ASection, AnOption };
@@ -259,6 +258,8 @@ private:
 	void arrange_all();
 	const Game *find(const std::string &path) const;
 	const Game *selected_game() const;
+	std::string selected_path() const; // in Games
+	const Game *shown_game(const std::string &path) const;
 	void ask(std::string title, std::string text, std::string yes, std::function<void(Request &)> run);
 	void ask_name(std::string title, std::string text, std::function<void(Request &, const std::string &)> run);
 	void choose_covers(Request &request, size_t selected = 0);
@@ -278,6 +279,7 @@ private:
 	void update_name(uint16_t pressed, Request &request);
 	void update_details(uint16_t pressed, Request &request);
 	void update_games(uint16_t pressed, Request &request);
+	bool move_to_bar(uint16_t pressed);
 	std::string bytes_text(uint64_t bytes) const;
 	std::string size_text(const Game &game) const;
 	std::string time_text(const Game &game) const;
@@ -290,7 +292,7 @@ private:
 	Box zoomed(const Box &box, size_t at) const;
 	void draw_ring(Canvas &canvas, float across, float down) const;
 	void focus(Canvas &canvas, const Box &box) const;
-	void outline_chosen(Canvas &canvas, const Box &box, uint32_t gap, uint32_t color) const;
+	void halo(Canvas &canvas, const Box &box, uint32_t color) const;
 	// Where the focus is on its way to a line, in whatever list the tab has.
 	const Box &line_ring(const Box &line) { return line_ring_.follow(line, 10 * static_cast<int>(tab_) + static_cast<int>(section_), frame_, seconds_); }
 	// lit is on a line that has the focus.
@@ -298,6 +300,7 @@ private:
 	void meter(Canvas &canvas, const Box &box, float share, uint32_t color) const;
 	void button(Canvas &canvas, const Box &box, const std::string &text, bool on) const;
 	std::optional<ImTextureRef> own_art(const Game &game, Art art) const { return art_ ? art_(game, art) : std::nullopt; }
+	// Dimmed if the game isn't here yet.
 	void cover(Canvas &canvas, const Box &box, const Game &game, float corner, ImDrawFlags corners, bool name, float strip = 0) const;
 	void enter_screen(Canvas &canvas, int mark, float seconds);
 	void draw_bar(Canvas &canvas, const Status &status) const;
@@ -375,13 +378,30 @@ private:
 	void update_plugins(uint16_t pressed, Request &request);
 	void draw_plugins(Canvas &canvas, float seconds);
 
-	// downloads.cpp
-	void list_downloads();
-	const Download *download_of(const std::string &id) const;
-	void add_server();
-	void update_downloads(uint16_t pressed, Request &request);
+	// servers.cpp
+	const Download *download_of(std::string_view id) const;
+	// Its download, until it's done.
+	const Download *coming(const Game &game) const;
+	void list_coming();
+	void follow_downloads(float seconds);
+	float filled(const Game &game) const;
+	void draw_edge(Canvas &canvas, const Box &box, float share, bool going) const;
+	GamesShown games_shown() const;
+	void list_games();
+	void bring(const Game &game, Request &request);
+	void open_offer(const Game &game);
+	void add_download_items(Sheet &sheet, const Download &download) const;
+	std::string server_name(const Game &game) const;
 	std::string download_text(const Download &download) const;
-	void draw_downloads(Canvas &canvas, float seconds);
+	void draw_offer(Canvas &canvas, const Box &box, const Game &game, bool to_the_end) const;
+	void ask_search();
+	void look_for(const std::string &text);
+	void draw_search_bar(Canvas &canvas, const Box &box) const;
+	static int rank(GameServer::State state);
+	static CoversState state_of(GameServer::State state);
+	const GameServer *server_at(const std::string &url) const;
+	void add_server();
+	void choose_servers(size_t selected = 0);
 
 	// finder.cpp
 	void build_index();
@@ -463,10 +483,12 @@ private:
 
 	std::vector<GameServer> servers_;
 	std::vector<Download> downloads_;
-	std::vector<DownloadRow> download_rows_; // of the two above, made again when either changes
-	size_t download_ = 0;
-	std::string download_key_; // the selected one's id or address
-	float download_scroll_ = 0;
+	std::shared_ptr<const Shelf> shelf_ = make_shelf({});
+	std::vector<Game> coming_; // what's being brought
+	std::map<std::string, float, std::less<>> filled_; // how much of each one's cover has its colors, by ID
+	float sheen_ = 0; // where the light that goes down them is, from 0 to 1
+	std::string looking_for_;
+	bool in_bar_ = false; // the focus is on the search bar over the games
 
 	SearchIndex index_;
 	std::vector<Result> entries_;

@@ -74,7 +74,12 @@ void Launcher::watch_downloads(uint32_t frame)
 	const uint32_t changes = servers_->changes();
 	if (changes != server_changes_) {
 		server_changes_ = changes;
-		interface_.set_servers(servers_->list());
+		auto shelf = servers_->shelf();
+		std::vector<std::string> urls;
+		for (const Shelf::Place &place : shelf->servers)
+			urls.push_back(place.url);
+		cover_loader_->set_servers(std::move(urls));
+		interface_.set_servers(servers_->list(), std::move(shelf));
 	}
 	interface_.set_downloads(downloads_->list());
 	const uint32_t arrived = downloads_->arrived();

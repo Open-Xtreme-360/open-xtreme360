@@ -38,6 +38,7 @@
 #include "core/saved_library.h"
 #include "core/search.h"
 #include "core/settings.h"
+#include "core/shelf.h"
 #include "core/storage_check.h"
 #include "core/theme.h"
 #include "core/xex.h"
@@ -1044,6 +1045,9 @@ static void test_game_server()
 		{"id":"a1","name":"Jogo","system":"PS1","size":10,"files":".xtreme360/a1.json"},
 		{"id":"../x","name":"Bad","size":1,"files":"x.json"},{"id":"b","name":"Bad","size":1,"files":"../x.json"},{"id":"c","name":"Bad","files":"x.json"}]})");
 	CHECK(index && index->name == "Mine" && index->games.size() == 1 && index->games[0].system == "PS1" && index->games[0].bytes == 10);
+	const auto more = parse_server(R"({"format":"xtreme360-games-1","name":"M","games":[
+		{"id":"a","name":"A","size":1,"files":"a","path":"Games/A/default.xex","title":"45410830"},{"id":"b","name":"B","size":1,"files":"b","path":"../x","title":"zz"}]})");
+	CHECK(more && more->games[0].path == "Games/A/default.xex" && more->games[0].title_id == 0x45410830 && more->games[1].path.empty() && !more->games[1].title_id);
 	CHECK(!parse_server("{}") && !parse_server("") && !parse_server(R"({"format":"other","games":[]})"));
 
 	const std::string hash(64, 'a');
@@ -1078,18 +1082,74 @@ void test_game_servers()
 	};
 	servers.look({ "http://good/", "http://locked/", "http://page/", "http://off/" });
 	const auto list = settled();
-	CHECK(list.size() == 4 && list[0].state == GameServer::Ready && list[0].index.games.size() == 1);
+	CHECK(list.size() == 4 && list[0].state == GameServer::Ready && list[0].index->games.size() == 1);
 	CHECK(list[1].state == GameServer::Refused && list[2].state == GameServer::NotOne && list[3].state == GameServer::Unreachable);
+	// What they have is put in order on that thread too.
+	const auto shelf_of = [&](size_t count) {
+		for (int i = 0; i < 500 && servers.shelf()->games.size() != count; i++)
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		return servers.shelf();
+	};
+	const auto shelf = shelf_of(1);
+	CHECK(shelf->games.size() == 1 && shelf->games[0].server == 1 && shelf->url(0) == "http://good/" && shelf->source(0).files == "a.json");
 	const uint32_t changes = servers.changes();
 	servers.look({ "http://good/" });
-	CHECK(servers.list().size() == 1 && servers.list()[0].index.name == "Mine" && servers.changes() > changes);
+	CHECK(servers.list().size() == 1 && servers.list()[0].index->name == "Mine" && servers.changes() > changes);
 	(void)settled();
+	servers.look({});
+	CHECK(shelf_of(0)->games.empty());
 
 	Settings settings;
+	settings.games_shown = GamesShown::Servers;
 	settings.covers = { "http://good/covers/" };
 	settings.servers = { "http://good/", "https://me:secret@other.example/games/" };
 	CHECK(parse_settings(write_settings(settings)) == settings);
 	CHECK(parse_settings(R"({"servers":["", 5, "ftp://x/", "good"]})").servers == std::vector<std::string>{ "http://good/" });
+}
+
+static void test_shelf()
+{
+	const auto index = std::make_shared<ServerIndex>();
+	const auto add = [&](const char *id, const char *name, const char *system, uint64_t bytes, const char *path, uint32_t title = 0) {
+		index->games.push_back({ .id = id, .name = name, .system = system, .bytes = bytes, .files = "x", .path = path, .title_id = title });
+	};
+	add("a", "Órbita", "Xbox 360", 30, "Games/Orbita/default.xex", 0x45410830);
+	add("b", "Zebra (USA)", "GBC", 10, "Roms/GBC/Zebra (USA).gbc");
+	add("c", "Alfa", "Xbox", 20, "Games/Alfa/default.xex", 0x45410831);
+	add("d", "Long Game Disc 1", "Xbox 360", 0, "Games/Long 1/default.xex", 0x45410832);
+	add("e", "Long Game Disc 2", "Xbox 360", 40, "Games/Long 2/default.xex", 0x45410832);
+	add("f", "Old List", "PS1", 50, "");
+	const auto other = std::make_shared<ServerIndex>(*index);
+	const auto shelf = make_shelf({ { index, "http://one/" }, { other, "http://two/" } });
+	const auto ids = [&](const std::vector<uint32_t> &places) {
+		std::string all;
+		for (const uint32_t at : places)
+			all += server_id(shelf->games[at]);
+		return all;
+	};
+	// Each once, though both have it.
+	const std::vector<bool> none(6);
+	CHECK(shelf->games.size() == 6 && shelf->games[0].server == 1 && ids(pick_from_shelf(*shelf, none, "", SortOrder::Name, false)) == "cdefab");
+	CHECK(ids(pick_from_shelf(*shelf, none, "", SortOrder::Name, true)) == "bafedc" && ids(pick_from_shelf(*shelf, none, "", SortOrder::LastPlayed, true)) == "cdefab");
+	CHECK(ids(pick_from_shelf(*shelf, none, "", SortOrder::Size, false)) == "feacbd" && ids(pick_from_shelf(*shelf, none, "", SortOrder::Size, true)) == "bcaefd");
+	CHECK(ids(pick_from_shelf(*shelf, none, "orb", SortOrder::Name, false)) == "a" && ids(pick_from_shelf(*shelf, none, " 2  LONG ", SortOrder::Name, false)) == "e");
+	CHECK(pick_from_shelf(*shelf, none, "orbitazebra", SortOrder::Name, false).empty() && pick_from_shelf(*shelf, none, "1\nlong", SortOrder::Name, false).empty());
+	// A ROM's name and system are as the library has them, and its file's is what its cover goes by.
+	const Game &zebra = shelf->games[*shelf->find("b")];
+	CHECK(zebra.kind == GameKind::Rom && zebra.name == "Zebra" && zebra.system == "Game Boy" && shared_cover_name(zebra) == "Zebra (USA)" && !shelf->find("x"));
+	CHECK(cover_urls("https://names/{system}/{name}.png", zebra, Art::Cover) == std::vector<std::string>{ "https://names/Nintendo%20-%20Game%20Boy%20Color/Zebra%20%28USA%29.png" });
+	// On a drive: in the same place, kept another way, one disc of two, and with an old list.
+	const auto here = [&](Game game) {
+		std::string all;
+		const std::vector<bool> found = find_on_shelf(*shelf, { game });
+		for (size_t i = 0; i < found.size(); i++)
+			all += found[i] ? server_id(shelf->games[i]) : std::string_view();
+		return all;
+	};
+	CHECK(here({ .kind = GameKind::Rom, .name = "Zebra", .path = "usb0:/roms/gbc/zebra (usa).GBC" }) == "b");
+	CHECK(here({ .kind = GameKind::GameOnDemand, .title_id = 0x45410830, .name = "Orbit", .path = "hdd:/Content/0000000000000000/45410830/00007000/X" }) == "a");
+	CHECK(here({ .title_id = 0x45410832, .name = "Long Game", .path = "hdd:/Games/Long 1/default.xex" }) == "d");
+	CHECK(here({ .kind = GameKind::Rom, .name = "old list", .path = "hdd:/Roms/PS1/x.cue" }) == "f" && here({ .name = "Old List", .path = "hdd:/Games/Old/default.xex" }).empty());
 }
 
 static void test_downloads()
@@ -1666,13 +1726,16 @@ static void test_platforms()
 	add("E", GameKind::Rom, "NES");
 	add("F", GameKind::Folder, "");
 	add("G", GameKind::Rom, "SNES");
-	const auto counts = group_by_platform(games);
-	std::string order;
+	std::vector<const Game *> shown;
 	for (const Game &game : games)
-		order += game.name.back();
+		shown.push_back(&game);
+	const auto counts = group_by_platform(shown);
+	std::string order;
+	for (const Game *const game : shown)
+		order += game->name.back();
 	CHECK(counts == std::vector<size_t>({ 2, 1, 1, 2 }) && order == "DFeECG");
-	games.clear();
-	CHECK(group_by_platform(games).empty());
+	shown.clear();
+	CHECK(group_by_platform(shown).empty());
 }
 
 // Everything the launcher keeps, with nothing as it comes. With --keep and a folder the files are left there: each version
@@ -1682,6 +1745,7 @@ static std::map<std::string, std::string> kept_samples()
 	Settings settings;
 	settings.layout = Layout::List;
 	settings.size = CoverSize::Large;
+	settings.games_shown = GamesShown::Here;
 	settings.sort = settings.apps_sort = SortOrder::PlayTime;
 	settings.reversed = settings.favorites_first = settings.by_platform = settings.apps_list = settings.files_by_folder = true;
 	settings.files_by_name = settings.system_partitions = settings.ftp = settings.auto_update = settings.assistants = true;
@@ -1917,6 +1981,7 @@ int main(int argc, char **argv)
 	test_plugin_format();
 	test_plugin_store();
 	test_game_server();
+	test_shelf();
 	test_game_servers();
 	test_downloads();
 	test_roms();

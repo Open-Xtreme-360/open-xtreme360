@@ -248,16 +248,18 @@ int main(int argc, char **argv)
 	PluginStatus plugin_status;
 	plugin_status.state = PluginStatus::Idle;
 	std::vector<GameServer> servers;
+	std::shared_ptr<const Shelf> shelf = make_shelf({});
 	std::vector<Download> downloads;
 	const auto make_downloads = [&] {
-		const auto game = [](const char *id, const char *name, const char *system, uint64_t bytes) { return ServerGame{ id, name, system, bytes, "x.json" }; };
-		servers = { { "http://192.168.0.5:8360/", GameServer::Ready, { english ? "My shelf" : "Minha estante",
+		const auto game = [](const char *id, const char *name, const char *system, uint64_t bytes) { return ServerGame{ .id = id, .name = name, .system = system, .bytes = bytes, .files = "x.json" }; };
+		const auto index = std::make_shared<ServerIndex>(ServerIndex{ english ? "My shelf" : "Minha estante",
 						{ game("a", english ? "Valley of Winds" : "Vale dos Ventos", "Xbox 360", 6'812'000'000), game("b", "Neon Rali", "Xbox 360", 7'104'000'000),
-							game("c", "He Run", "PS1", 41'000'000), game("d", "Nova", "NES", 40'976), game("e", "Miniplanets", "Mega Drive", 524'288) } } },
-			{ "http://me:secret@192.168.0.9/", GameServer::Unreachable } };
-		downloads = { { servers[0].url, servers[0].index.games[0], Download::Running, Download::None, 2'900'000'000, 6'812'000'000, 9'400'000, 0 },
-			{ servers[0].url, servers[0].index.games[1], Download::Retrying, Download::Network, 410'000'000, 7'104'000'000, 0, 8 },
-			{ servers[0].url, servers[0].index.games[3], Download::Done, Download::None, 40'976, 40'976, 0, 0 } };
+							game("c", "He Run", "PS1", 41'000'000), game("d", "Nova", "NES", 40'976), game("e", "Miniplanets", "Mega Drive", 524'288) } });
+		servers = { { "http://192.168.0.5:8360/", GameServer::Ready, index }, { "http://me:secret@192.168.0.9/", GameServer::Unreachable } };
+		shelf = make_shelf({ { index, servers[0].url } });
+		downloads = { { servers[0].url, index->games[0], Download::Running, Download::None, 2'900'000'000, 6'812'000'000, 9'400'000, 0 },
+			{ servers[0].url, index->games[1], Download::Retrying, Download::Network, 410'000'000, 7'104'000'000, 0, 8 },
+			{ servers[0].url, index->games[3], Download::Done, Download::None, 40'976, 40'976, 0, 0 } };
 	};
 	ControllersLink *driven = nullptr;
 	const auto shot = [&](const char *name, size_t games, size_t apps, std::initializer_list<uint16_t> presses, int width, Theme theme = {}, Settings settings = {}) {
@@ -269,7 +271,7 @@ int main(int argc, char **argv)
 		interface.set_update(shown_update);
 		interface.set_plugins(installed, available);
 		interface.set_plugin_status(plugin_status);
-		interface.set_servers(servers);
+		interface.set_servers(servers, shelf);
 		interface.set_downloads(downloads);
 		interface.set_controllers(driven);
 		Picture picture{ width, width * 9 / 16 };
@@ -413,13 +415,39 @@ int main(int argc, char **argv)
 	shot("plugin-coming", 14, 3, { LB, LB, LB, DOWN, DOWN }, 1280);
 	plugin_status = {};
 	plugin_status.state = PluginStatus::Idle;
-	shot("downloads-none", 14, 3, { LB, LB, LB, LB }, 1280);
 	make_downloads();
 	settings_with_servers.servers = { servers[0].url, servers[1].url };
-	shot("downloads", 14, 3, { LB, LB, LB, LB, DOWN, DOWN, DOWN, DOWN }, 1280, {}, settings_with_servers);
-	shot("downloads-actions", 14, 3, { LB, LB, LB, LB, A }, 1280, {}, settings_with_servers);
+	shot("games-servers", 4, 3, { RB, RIGHT, RIGHT }, 1280, {}, settings_with_servers);
+	shot("games-search", 4, 3, { RB, BUTTON_LEFT_THUMB, RIGHT, RIGHT, RIGHT, RIGHT, A }, 1280, {}, settings_with_servers);
+	shot("games-nothing", 4, 3, { RB, BUTTON_LEFT_THUMB, DOWN, DOWN, DOWN, DOWN, RIGHT, A, BUTTON_START }, 1280, {}, settings_with_servers);
+	shot("games-bar", 4, 3, { RB, BUTTON_UP }, 1280, {}, settings_with_servers);
+	shot("games-offer", 4, 3, { RB, RIGHT, RIGHT, RIGHT, RIGHT, BUTTON_Y }, 1280, {}, settings_with_servers);
+	shot("games-coming", 4, 3, { RB, BUTTON_LEFT, BUTTON_LEFT, A }, 1280, {}, settings_with_servers);
+	shot("games-servers-options", 4, 3, { RB, BUTTON_START }, 1280, {}, settings_with_servers);
+	Settings others = settings_with_servers;
+	others.layout = Layout::List;
+	shot("list-servers", 4, 3, { RB, RIGHT, RIGHT }, 1280, {}, others);
+	others.layout = Layout::Mosaic;
+	shot("mosaic-servers", 4, 3, { RB, RIGHT, RIGHT }, 1280, {}, others);
+	others.layout = Layout::Showcase;
+	shot("showcase-servers", 4, 3, { RB, RIGHT, RIGHT, RIGHT }, 1280, {}, others);
+	others.layout = Layout::Covers;
+	others.by_platform = true;
+	shot("servers-platforms", 4, 3, { RB }, 1280, {}, others);
+	shot("servers-list", 4, 3, { LB, LB, DOWN, DOWN, DOWN, A, BUTTON_UP, A, DOWN }, 1280, {}, settings_with_servers);
+	// As many as a server may have.
+	{
+		const auto before = std::exchange(shelf, nullptr);
+		auto many = std::make_shared<ServerIndex>();
+		for (int i = 0; i < 10000; i++)
+			many->games.push_back({ .id = "g" + std::to_string(i), .name = "Game " + std::to_string(i * 7919 % 10007), .system = i % 3 ? "Xbox 360" : "PS1", .bytes = 1'000'000u * static_cast<uint64_t>(i % 977), .files = "x.json" });
+		shelf = make_shelf({ { many, servers[0].url } });
+		shot("games-thousands", 4, 3, { RB, BUTTON_LEFT }, 1280, {}, settings_with_servers);
+		shelf = before;
+	}
 	shot("downloads-address", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, A, BUTTON_Y, BUTTON_Y, A }, 1280, {}, settings_with_servers);
 	servers.clear();
+	shelf = make_shelf({});
 	downloads.clear();
 	covers = false;
 	shot("home-bare", 14, 3, {}, 1280);
@@ -592,7 +620,7 @@ int main(int argc, char **argv)
 	Interface interface({}, languages(), "pt-BR", {});
 	interface.set_drives(drives);
 	const uint16_t BUTTONS[] = { BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT, BUTTON_A, BUTTON_B, BUTTON_LEFT_SHOULDER,
-		BUTTON_RIGHT_SHOULDER, BUTTON_START, BUTTON_Y, BUTTON_X, BUTTON_BACK };
+		BUTTON_RIGHT_SHOULDER, BUTTON_START, BUTTON_Y, BUTTON_X, BUTTON_BACK, BUTTON_LEFT_THUMB };
 	std::optional<FileProgress> progress;
 	size_t jobs = 0;
 	size_t started = 0, changes = 0, asked = 0;
@@ -610,7 +638,7 @@ int main(int argc, char **argv)
 		}
 		answer(interface, request);
 		if (i % 250 == 0) {
-			interface.set_servers(i % 500 ? servers : std::vector<GameServer>{});
+			interface.set_servers(i % 500 ? servers : std::vector<GameServer>{}, i % 500 ? shelf : make_shelf({}));
 			downloads[0].state = static_cast<Download::State>(random() % 6);
 			downloads[0].error = static_cast<Download::Error>(random() % 7);
 			interface.set_downloads(i % 750 ? downloads : std::vector<Download>{});

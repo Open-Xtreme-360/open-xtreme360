@@ -25,6 +25,7 @@ constexpr size_t LANGUAGE_BYTES_MAX = 16, SERVERS_MAX = 16, PLUGINS_ON_MAX = 32;
 constexpr const char *LAYOUTS[] = { "covers", "mosaic", "showcase", "list" };
 constexpr const char *SIZES[] = { "small", "medium", "large" };
 constexpr const char *SORTS[] = { "name", "last_played", "play_time", "size" };
+constexpr const char *SHOWN[] = { "all", "here", "servers", "coming" };
 constexpr const char *SIDES[] = { "recent", "favorites", "most_played" };
 
 template <typename Value, size_t N> void read(const cJSON *json, const char *key, const char *const (&names)[N], Value &value)
@@ -57,6 +58,7 @@ Settings parse_settings(std::string_view text)
 	read(games, "favorites_first", settings.favorites_first);
 	read(games, "show_names", settings.show_names);
 	read(games, "by_platform", settings.by_platform);
+	read(games, "shown", SHOWN, settings.games_shown);
 	read(cJSON_GetObjectItemCaseSensitive(json.get(), "home"), "side", SIDES, settings.home_side);
 	const cJSON *const apps = cJSON_GetObjectItemCaseSensitive(json.get(), "apps");
 	read(apps, "list", settings.apps_list);
@@ -112,6 +114,7 @@ std::string write_settings(const Settings &settings)
 	cJSON_AddBoolToObject(games, "favorites_first", settings.favorites_first);
 	cJSON_AddBoolToObject(games, "show_names", settings.show_names);
 	cJSON_AddBoolToObject(games, "by_platform", settings.by_platform);
+	cJSON_AddStringToObject(games, "shown", SHOWN[static_cast<int>(settings.games_shown)]);
 	cJSON_AddStringToObject(cJSON_AddObjectToObject(json.get(), "home"), "side", SIDES[static_cast<int>(settings.home_side)]);
 	cJSON *const apps = cJSON_AddObjectToObject(json.get(), "apps");
 	cJSON_AddBoolToObject(apps, "list", settings.apps_list);

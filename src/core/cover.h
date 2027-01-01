@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <utility>
@@ -32,6 +33,7 @@ struct Cover {
 	Art art = Art::Cover;
 	Levels levels; // empty if it has none
 	int milliseconds = 0; // what it took
+	bool dropped = false; // so many came after it that it wasn't looked for: to ask for again if it's in sight
 };
 
 // Finds and prepares covers on a thread of its own, the last asked for first, as that's what is on the screen. What
@@ -48,6 +50,8 @@ public:
 	void want(const Game &game, Art art = Art::Cover);
 	// Other addresses. What wasn't found before may be there.
 	void look_in(std::vector<std::string> addresses);
+	// The addresses of the servers that games which aren't here come from, by their numbers.
+	void set_servers(std::vector<std::string> servers);
 	// Sees whether each address gives covers, with some of these games and some that most collections have.
 	void try_addresses(const std::vector<Game> &games);
 	// One that was tried, and how it did.
@@ -77,6 +81,9 @@ private:
 	std::optional<Made> from_disk(const Game &game, Art art, bool icon, uint64_t shown) const;
 	std::optional<Made> prepare(const Wanted &wanted, const std::vector<std::string> &addresses, bool online, uint64_t shown);
 	void hand_over(const Wanted &wanted, Levels levels, std::chrono::steady_clock::time_point began);
+	std::optional<Made> prepare_offered(const Wanted &wanted, const std::vector<std::string> &addresses, bool online);
+	void keep_offered(const Wanted &wanted, const Levels &levels);
+	void look_later(const Wanted &wanted);
 	void finish(const Wanted &wanted, const std::vector<std::string> &addresses, bool online, uint64_t shown, std::chrono::steady_clock::time_point began);
 	void keep(const Made &made, Art art);
 	void run_ahead();
@@ -91,7 +98,10 @@ private:
 	std::mutex mutex_;
 	std::condition_variable wake_;
 	std::vector<std::string> addresses_;
+	std::vector<std::string> servers_;
 	bool forget_ = false;
+	std::set<std::string> nowhere_; // what no address has, of games that aren't here; only for its thread
+	size_t offered_kept_ = SIZE_MAX; // how many of those have one ready, once it's known
 	std::vector<std::string> to_try_;
 	std::vector<Game> try_with_;
 	std::vector<std::pair<std::string, CoversState>> tried_;

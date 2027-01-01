@@ -378,7 +378,7 @@ void Interface::draw_places(Canvas &canvas, float seconds)
 	}
 	const Box now = { LEFT, TOP + static_cast<float>(place_) * (height + gap), PLACES, height };
 	if (in_place_) {
-		outline_chosen(canvas, now, theme_.background_top, EDGE);
+		halo(canvas, now, EDGE);
 	} else {
 		focus(canvas, line_ring(now));
 	}

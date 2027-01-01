@@ -45,7 +45,7 @@ void Interface::build_index()
 		{ "option_set_clock", "relogio data hora fuso clock date", General },
 		{ "option_time_zone", "relogio data hora clock", General },
 		{ "option_covers", "capa imagem servidor endereco cover art image server address", General },
-		{ "server_add", "jogos downloads baixar endereco games address", General },
+		{ "option_servers", "jogos downloads baixar endereco games address", General },
 		{ "ftp_server", "rede wifi network computador computer pc", Network },
 		{ "ftp_password", "ftp", Network },
 		{ "assistants", "mcp ia ai claude assistente assistant", Network },
@@ -55,7 +55,7 @@ void Interface::build_index()
 	};
 	for (const auto &[name, tags, section] : PLACES)
 		add({ .kind = Result::ASection, .name = texts_.get(name), .where = texts_.get("tab_settings"), .path = {}, .section = section }, tags);
-	const std::pair<Tab, const char *> TABS[] = { { Home, "tab_home" }, { Games, "tab_games" }, { Apps, "tab_apps" }, { Files, "tab_files" }, { Downloads, "tab_downloads" } };
+	const std::pair<Tab, const char *> TABS[] = { { Home, "tab_home" }, { Games, "tab_games" }, { Apps, "tab_apps" }, { Files, "tab_files" } };
 	for (const auto &[tab, name] : TABS) {
 		const std::vector<Option> lines = options(tab);
 		for (size_t i = 0; i < lines.size(); i++) {

@@ -7,6 +7,7 @@
 #include <cstdio>
 
 #include "core/cover_address.h"
+#include "core/game_server.h"
 #include "core/navigation.h"
 #include "core/text.h"
 #include "ui/style.h"
@@ -26,14 +27,16 @@ std::vector<Interface::Option> Interface::options(Tab tab)
 	switch (tab) {
 	case Home: return { choice("option_home_side", { "home_recent", "home_favorites", "home_most_played" }, s.home_side) };
 	case Games: {
-		std::vector<Option> lines = {
-			choice("option_layout", { "layout_covers", "layout_mosaic", "layout_showcase", "layout_list" }, s.layout),
-			choice("option_size", { "size_small", "size_medium", "size_large" }, s.size),
-			choice("option_sort", { "sort_name", "game_last_time", "game_play_time", "game_space" }, s.sort),
-			choice("option_direction", DIRECTIONS[static_cast<int>(s.sort)], s.reversed),
-			choice("option_favorites_first", { "state_no", "state_yes" }, s.favorites_first),
-			choice("option_group", { "group_none", "group_platform" }, s.by_platform),
-		};
+		std::vector<Option> lines;
+		lines.reserve(8);
+		if (!s.servers.empty() || !coming_.empty())
+			lines.push_back(choice("option_shown", { "shown_all", "shown_here", "shown_servers", "shown_coming" }, s.games_shown));
+		lines.push_back(choice("option_layout", { "layout_covers", "layout_mosaic", "layout_showcase", "layout_list" }, s.layout));
+		lines.push_back(choice("option_size", { "size_small", "size_medium", "size_large" }, s.size));
+		lines.push_back(choice("option_sort", { "sort_name", "game_last_time", "game_play_time", "game_space" }, s.sort));
+		lines.push_back(choice("option_direction", DIRECTIONS[static_cast<int>(s.sort)], s.reversed));
+		lines.push_back(choice("option_favorites_first", { "state_no", "state_yes" }, s.favorites_first));
+		lines.push_back(choice("option_group", { "group_none", "group_platform" }, s.by_platform));
 		if (s.layout == Layout::Covers || s.layout == Layout::Mosaic)
 			lines.push_back(choice("option_names", { "state_hide", "state_show" }, s.show_names));
 		return lines;
@@ -101,14 +104,14 @@ void Interface::update_dialog(uint16_t pressed, Request &request)
 
 void Interface::ask_name(std::string title, std::string text, std::function<void(Request &, const std::string &)> run)
 {
-	name_ = NameEntry{ std::move(title), std::move(text), {}, {}, {}, false, std::move(run) };
+	name_ = NameEntry{ std::move(title), std::move(text), {}, {}, {}, false, std::move(run), false };
 }
 
 void Interface::ask_address(std::string title, std::function<void(Request &, const std::string &)> run, std::string now, std::string example, std::string start)
 {
 	if (now.empty())
 		now = start;
-	name_ = NameEntry{ std::move(title), std::move(now), std::move(example), std::move(start), {}, true, std::move(run) };
+	name_ = NameEntry{ std::move(title), std::move(now), std::move(example), std::move(start), {}, true, std::move(run), false };
 }
 
 void Interface::update_name(uint16_t pressed, Request &request)
@@ -122,7 +125,7 @@ void Interface::update_name(uint16_t pressed, Request &request)
 	std::string &text = name_->text;
 	if (pressed & BUTTON_A) {
 		// Words start with a capital.
-		const bool starts = !address && (text.empty() || text.back() == ' ');
+		const bool starts = !address && !name_->live && (text.empty() || text.back() == ' ');
 		const size_t size = text.size();
 		name_->keyboard.press(text, BYTES_MAX);
 		if (name_->keyboard.at == Keyboard::CLEAR)
@@ -132,6 +135,15 @@ void Interface::update_name(uint16_t pressed, Request &request)
 	}
 	if (pressed & BUTTON_X)
 		Keyboard::erase(text);
+	if (name_->live) {
+		if (text != looking_for_)
+			look_for(text);
+		if (pressed & (BUTTON_B | BUTTON_START)) {
+			name_.reset();
+			in_bar_ = games_.shown.empty();
+		}
+		return;
+	}
 	if (pressed & BUTTON_Y && address)
 		name_->keyboard.next_set();
 	if (pressed & BUTTON_B) {
@@ -141,7 +153,7 @@ void Interface::update_name(uint16_t pressed, Request &request)
 		while (wanted.ends_with(' '))
 			wanted.pop_back();
 		if (address)
-			wanted = covers_url(wanted);
+			wanted = name_->start.empty() ? server_url(wanted) : covers_url(wanted);
 		if (address ? wanted.empty() : !is_file_name(wanted))
 			return say(address ? "address_invalid" : "name_invalid");
 		const NameEntry entry = *std::exchange(name_, std::nullopt);
@@ -238,7 +250,7 @@ void Interface::draw_panel(Canvas &canvas, float seconds)
 	// Along with the panel as it comes in.
 	Box ring = panel_ring_.follow({ 0, FIRST + static_cast<float>(panel_line_) * step, PANEL - 64, step - GAP }, tab_, frame_, seconds);
 	ring.x += x;
-	outline_chosen(canvas, ring, theme_.background_bottom, theme_.accent);
+	halo(canvas, ring, theme_.accent);
 }
 
 void Interface::draw_sheet(Canvas &canvas, const Status &status, float seconds)
@@ -290,17 +302,22 @@ void Interface::draw_sheet(Canvas &canvas, const Status &status, float seconds)
 		const Box row = { x, y, width, 58 };
 		const bool here = i == sheet_.selected && sheet_.open;
 		canvas.fill(row, here ? theme_.accent : theme_.surface, 1, small_radius());
-		const bool tried = !item.covers.empty();
-		const CoversState state = tried ? covers_state(item.covers) : CoversState::Trying;
+		const bool tried = !item.covers.empty() || !item.server.empty();
+		const GameServer *const server = item.server.empty() ? nullptr : server_at(item.server);
+		const CoversState state = !item.covers.empty() ? covers_state(item.covers) : server ? state_of(server->state) : CoversState::Trying;
 		canvas.text(Font::TextSemiBold, 21, row.x + 22, row.y + row.h / 2, here ? text_color_on(theme_.accent) : item.warns ? WARM : state_color(state), item.text,
 			Align::Left, width - (tried ? 84 : 44));
 		if (tried)
 			draw_state(canvas, row.x + row.w - 30, row.y + row.h / 2, state);
 		y += 68;
 	}
-	if (const SheetItem *const on = sheet_.items.empty() ? nullptr : &sheet_.items[sheet_.selected]; on && !on->covers.empty()) {
+	if (const SheetItem *const on = sheet_.items.empty() ? nullptr : &sheet_.items[sheet_.selected]; on && !(on->covers.empty() && on->server.empty())) {
 		constexpr const char *STATES[] = { "covers_trying", "covers_works", "covers_empty", "covers_silent" };
-		y += 16 + 26 * static_cast<float>(canvas.paragraph(Font::Text, 19, x, y + 16, INK, texts_.get(STATES[static_cast<size_t>(covers_state(on->covers))]), width, 2));
+		static constexpr const char *SERVER_STATES[] = { "server_looking", "server_games", "server_unreachable", "server_refused", "server_wrong" };
+		const GameServer *const server = on->server.empty() ? nullptr : server_at(on->server);
+		const std::string about = on->server.empty() ? texts_.get(STATES[static_cast<size_t>(covers_state(on->covers))])
+			: texts_.get(SERVER_STATES[server ? server->state : GameServer::Looking], { std::to_string(server && server->index ? server->index->games.size() : 0) });
+		y += 16 + 26 * static_cast<float>(canvas.paragraph(Font::Text, 19, x, y + 16, INK, about, width, 2));
 		// All of it, as what tells two apart may not fit above.
 		std::string_view rest = on->text;
 		for (int line = 0; line < 5 && !rest.empty(); line++, y += 23) {
@@ -342,8 +359,9 @@ void Interface::draw_dialog(Canvas &canvas) const
 
 void Interface::draw_name(Canvas &canvas) const
 {
-	canvas.fill({ 0, 0, 1280, 640 }, 0x000000, 0.62f);
-	constexpr Box BOX = { 412, 40, 456, 596 };
+	if (!name_->live)
+		canvas.fill({ 0, 0, 1280, 640 }, 0x000000, 0.62f);
+	const Box BOX = { name_->live ? 1280 - 456.0f - 24 : 412.0f, 40, 456, 596 };
 	canvas.shadow(BOX, radius(), 100);
 	canvas.fill(BOX, theme_.background_bottom, 1, radius());
 	const bool example = !name_->example.empty();
