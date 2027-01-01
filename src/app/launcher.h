@@ -52,7 +52,7 @@ constexpr char PLUGINS_FOLDER[] = "game:/plugins", PLUGINS_NAME[] = "\\plugins\\
 constexpr char CONTROLLERS_PLUGIN[] = "controllers"; // whose driver's controllers the launcher maps
 constexpr uint32_t CONTROLLERS = 4;
 constexpr uint32_t BEGIN_TIMEOUT_MS = 5000;
-constexpr uint32_t DISK_THREAD = 4;
+constexpr uint32_t DISK_THREAD = 4, AVATAR_THREAD = 5;
 
 class Launcher {
 public:
@@ -90,7 +90,7 @@ private:
 	static std::string resident_path(const Plugin &plugin);
 	std::vector<Plugin> plugins_on() const;
 	void leave_residents();
-	void take_play_time();
+	void take_play_time(const std::string &kept);
 	void answer(const Request &request);
 	void scan();
 	void new_password();
@@ -121,7 +121,8 @@ private:
 		Mailbox<std::pair<std::string, std::vector<Game>>> found;
 		Mailbox<std::vector<std::string>> images;
 		Mailbox<std::string> new_cover;
-		Mailbox<XtremepadLink *> resident;
+		Mailbox<std::pair<XtremepadLink *, std::string>> resident; // and the time it left in PLAYED_FILE
+		Mailbox<std::string> plugins_stopped; // those the console stopped on, last time
 		Mailbox<std::vector<std::string>> residents_refused; // the plug-ins that didn't start, once all were tried
 		std::atomic<bool> closing = false;
 	};

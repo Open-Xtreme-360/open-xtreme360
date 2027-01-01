@@ -48,16 +48,20 @@ std::string Launcher::plugin_data(const std::string &rom) const
 void Launcher::start_resident()
 {
 	worker_->post([brought = brought_] {
-		if (!brought->closing)
-			brought->resident.put(load_resident());
+		brought->plugins_stopped.put(load_file(PLUGINS_MARK, 1024));
+		(void)remove(PLUGINS_MARK);
+		if (brought->closing)
+			return;
+		XtremepadLink *const loaded = load_resident();
+		brought->resident.put({ loaded, load_file(PLAYED_FILE, 1024) });
 	});
 }
 
 void Launcher::watch_resident()
 {
 	if (const auto loaded = brought_->resident.take()) {
-		resident_ = *loaded;
-		take_play_time();
+		resident_ = loaded->first;
+		take_play_time(loaded->second);
 	}
 }
 
@@ -75,14 +79,15 @@ void Launcher::watch_resident_plugins()
 	if (!plugins_read_)
 		return;
 	if (!residents_checked_) {
+		const auto stopped = brought_->plugins_stopped.take();
+		if (!stopped)
+			return;
 		residents_checked_ = true;
-		const std::string stopped = load_file(PLUGINS_MARK, 1024);
-		(void)remove(PLUGINS_MARK);
 		for (const Plugin &plugin : plugins_) {
 			// One loaded before this title that's off now has to leave.
 			if (!plugin.resident.empty())
 				residents_.push_back({ plugin.id, resident_path(plugin), "" });
-			if (!stopped.contains(plugin.id + "\n"))
+			if (!stopped->contains(plugin.id + "\n"))
 				continue;
 			interface_.turn_off_plugin(plugin.id);
 			interface_.say("plugin_stopped_console", { plugin.name(interface_.language()) });
@@ -140,14 +145,14 @@ void Launcher::watch_resident_plugins()
 }
 
 // What was played since the launcher last ran: from the plugin, or from the file it keeps if the console was turned off.
-void Launcher::take_play_time()
+void Launcher::take_play_time(const std::string &kept)
 {
 	std::optional<Played> played;
 	if (resident_ && resident_->play_state != XTREMEPAD_IDLE) {
 		played = { resident_->game, resident_->play_seconds };
 		resident_->play_state = XTREMEPAD_IDLE;
 	} else {
-		played = parse_played(load_file(PLAYED_FILE, 1024));
+		played = parse_played(kept);
 	}
 	worker_->post([] { (void)remove(PLAYED_FILE); });
 	if (!played)

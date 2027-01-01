@@ -79,7 +79,7 @@ void Launcher::forget_cover(const std::string &path)
 // On a thread of its own, as it reads the console's files for a quarter of a second.
 void Launcher::load_avatar()
 {
-	(void)xsdk_thread_move(DISK_THREAD);
+	(void)xsdk_thread_move(AVATAR_THREAD);
 	const Clock::time_point began = Clock::now();
 	int result = XSDK_AVATAR_ERROR_NOT_FOUND;
 	for (uint32_t user = 0; user < CONTROLLERS && result != XSDK_AVATAR_OK; user++)

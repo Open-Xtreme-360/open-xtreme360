@@ -1,0 +1,216 @@
+diff --git a/src/lock.c b/src/lock.c
+index e46bd9b..ff72cea 100644
+--- a/src/lock.c
++++ b/src/lock.c
+@@ -1,10 +1,13 @@
+ #include "lock_private.h"
+ 
++#include <stdbool.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <sys/lock.h>
+ 
++#include "pthread_private.h"
+ #include "xsdk/kernel.h"
++#include "xsdk/thread.h"
+ 
+ // newlib's locks (built with --enable-newlib-retargetable-locking) on kernel critical sections, which are recursive.
+ 
+@@ -67,9 +70,42 @@ void __retarget_lock_acquire(_LOCK_T lock)
+ 		RtlEnterCriticalSection(&lock->section);
+ }
+ 
++// The heap's lock is held for microseconds, but threads that share a processor take turns of 16 ms or more: one that lost
++// its turn with the heap locked kept every other thread waiting. So whoever takes it runs first until it's done.
++static int32_t heap_owner_priority;
++static bool heap_owner_hurries;
++static uint32_t heap_depth;
++static bool several_threads;
++
++void xsdk_lock_thread_starts(void) { several_threads = true; }
++
++static void acquire_heap(void)
++{
++	// A title starts with one, and no one to keep waiting.
++	const bool hurries = several_threads;
++	const int32_t priority = hurries ? KeSetBasePriorityThread(xsdk_thread_object(), XSDK_PRIORITY_MAX) : 0;
++	RtlEnterCriticalSection(&__lock___malloc_recursive_mutex.section);
++	if (heap_depth++)
++		return;
++	heap_owner_priority = priority;
++	heap_owner_hurries = hurries;
++}
++
++static void release_heap(void)
++{
++	const bool calms_down = !--heap_depth && heap_owner_hurries;
++	const int32_t priority = heap_owner_priority;
++	RtlLeaveCriticalSection(&__lock___malloc_recursive_mutex.section);
++	if (calms_down)
++		(void)KeSetBasePriorityThread(xsdk_thread_object(), priority);
++}
++
+ void __retarget_lock_acquire_recursive(_LOCK_T lock)
+ {
+-	__retarget_lock_acquire(lock);
++	if (lock == &__lock___malloc_recursive_mutex)
++		acquire_heap();
++	else
++		__retarget_lock_acquire(lock);
+ }
+ 
+ // Nonzero when it took the lock, as newlib's own stub reports (newlib/libc/misc/lock.c).
+@@ -91,7 +127,10 @@ void __retarget_lock_release(_LOCK_T lock)
+ 
+ void __retarget_lock_release_recursive(_LOCK_T lock)
+ {
+-	__retarget_lock_release(lock);
++	if (lock == &__lock___malloc_recursive_mutex)
++		release_heap();
++	else
++		__retarget_lock_release(lock);
+ }
+ 
+ // POSIX's stdio locks, which newlib declares but doesn't define, on the lock newlib gives each FILE.
+diff --git a/src/lock_private.h b/src/lock_private.h
+index 5f484a0..f40067d 100644
+--- a/src/lock_private.h
++++ b/src/lock_private.h
+@@ -3,5 +3,7 @@
+ 
+ // Must run before anything in newlib does.
+ void xsdk_lock_init(void);
++// Before each thread the title makes.
++void xsdk_lock_thread_starts(void);
+ 
+ #endif
+diff --git a/src/pthread.c b/src/pthread.c
+index 572f6b2..e5ed8c1 100644
+--- a/src/pthread.c
++++ b/src/pthread.c
+@@ -39,6 +39,9 @@ typedef struct Thread {
+ 	HANDLE wake;
+ 	struct Thread *next_waiter;
+ 	uint32_t state;
++	// Mutexes it holds or waits for, and its priority without them.
++	uint32_t mutexes;
++	int32_t own_priority;
+ } Thread;
+ 
+ typedef struct {
+@@ -439,6 +442,23 @@ static RTL_CRITICAL_SECTION *mutex_section(pthread_mutex_t *mutex)
+ 	return (RTL_CRITICAL_SECTION *)(uintptr_t)value;
+ }
+ 
++// A mutex is mostly held for microseconds, but threads that share a processor take turns of 16 ms or more, and one that
++// lost its turn holding a mutex kept the others waiting. So a thread runs first from when it asks for one until it has
++// none. Threads without a record go as they are: making one takes the heap, whose lock may be why we're here.
++static void hurry(void)
++{
++	Thread *const self = self_slot == TLS_OUT_OF_INDEXES ? NULL : KeTlsGetValue(self_slot);
++	if (self && !self->mutexes++)
++		self->own_priority = KeSetBasePriorityThread(xsdk_thread_object(), XSDK_PRIORITY_MAX);
++}
++
++static void calm_down(void)
++{
++	Thread *const self = self_slot == TLS_OUT_OF_INDEXES ? NULL : KeTlsGetValue(self_slot);
++	if (self && self->mutexes && !--self->mutexes)
++		(void)KeSetBasePriorityThread(xsdk_thread_object(), self->own_priority);
++}
++
+ // Every type is recursive, as critical sections are; relocking a normal mutex is undefined anyway.
+ int pthread_mutex_init(pthread_mutex_t *mutex, const pthread_mutexattr_t *attr)
+ {
+@@ -460,6 +480,7 @@ int pthread_mutex_lock(pthread_mutex_t *mutex)
+ 	RTL_CRITICAL_SECTION *section = mutex_section(mutex);
+ 	if (!section)
+ 		return ENOMEM;
++	hurry();
+ 	RtlEnterCriticalSection(section);
+ 	return 0;
+ }
+@@ -469,7 +490,11 @@ int pthread_mutex_trylock(pthread_mutex_t *mutex)
+ 	RTL_CRITICAL_SECTION *section = mutex_section(mutex);
+ 	if (!section)
+ 		return ENOMEM;
+-	return RtlTryEnterCriticalSection(section) ? 0 : EBUSY;
++	hurry();
++	if (RtlTryEnterCriticalSection(section))
++		return 0;
++	calm_down();
++	return EBUSY;
+ }
+ 
+ int pthread_mutex_clocklock(pthread_mutex_t *mutex, clockid_t clock, const struct timespec *deadline)
+@@ -478,9 +503,12 @@ int pthread_mutex_clocklock(pthread_mutex_t *mutex, clockid_t clock, const struc
+ 	if (!section)
+ 		return ENOMEM;
+ 	// Critical sections have no timed wait, so poll.
++	hurry();
+ 	while (!RtlTryEnterCriticalSection(section)) {
+-		if (remaining_until(clock, deadline) <= 0)
++		if (remaining_until(clock, deadline) <= 0) {
++			calm_down();
+ 			return ETIMEDOUT;
++		}
+ 		(void)KeDelayExecutionThread(USER_MODE, 0, &POLL_INTERVAL);
+ 	}
+ 	return 0;
+@@ -497,6 +525,7 @@ int pthread_mutex_unlock(pthread_mutex_t *mutex)
+ 	if (value == (uint32_t)PTHREAD_MUTEX_INITIALIZER)
+ 		return EPERM;
+ 	RtlLeaveCriticalSection((RTL_CRITICAL_SECTION *)(uintptr_t)value);
++	calm_down();
+ 	return 0;
+ }
+ 
+diff --git a/src/pthread_private.h b/src/pthread_private.h
+index 792a212..f5f0aa2 100644
+--- a/src/pthread_private.h
++++ b/src/pthread_private.h
+@@ -6,4 +6,7 @@ void xsdk_pthread_init(void);
+ // Runs the calling thread's thread-specific data destructors; threads the SDK starts call it as they end.
+ void xsdk_pthread_thread_end(void);
+ 
++// The calling thread, as the kernel knows it.
++void *xsdk_thread_object(void);
++
+ #endif
+diff --git a/src/thread.c b/src/thread.c
+index 93d3532..ad29fe8 100644
+--- a/src/thread.c
++++ b/src/thread.c
+@@ -1,5 +1,6 @@
+ #include "xsdk/thread.h"
+ 
++#include "lock_private.h"
+ #include "pthread_private.h"
+ #include "xsdk/kernel.h"
+ #include "xsdk/log.h"
+@@ -24,6 +25,7 @@ void xsdk_thread_run(XsdkThreadEntry entry, void *context)
+ 
+ static NTSTATUS create(HANDLE *thread, uint32_t stack_bytes, XsdkThreadEntry entry, void *context, uint32_t flags)
+ {
++	xsdk_lock_thread_starts();
+ 	uint32_t thread_id;
+ 	NTSTATUS status =
+ 		ExCreateThread(thread, stack_bytes, &thread_id, (void *)xsdk_thread_run, (void *)entry, context, flags);
+@@ -55,11 +57,16 @@ static volatile uint8_t *processor_control_region(void)
+ 	return (volatile uint8_t *)(uintptr_t)region;
+ }
+ 
++void *xsdk_thread_object(void)
++{
++	return (void *)(uintptr_t)*(volatile uint32_t *)(processor_control_region() + PCR_CURRENT_THREAD);
++}
++
+ NTSTATUS xsdk_thread_move(uint32_t hardware_thread)
+ {
+ 	if (hardware_thread >= XSDK_HARDWARE_THREADS)
+ 		return STATUS_INVALID_PARAMETER;
+-	void *const self = (void *)(uintptr_t)*(volatile uint32_t *)(processor_control_region() + PCR_CURRENT_THREAD);
++	void *const self = xsdk_thread_object();
+ 	uint32_t previous;
+ 	return KeSetAffinityThread(self, 1u << hardware_thread, &previous);
+ }

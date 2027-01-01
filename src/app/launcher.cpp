@@ -43,7 +43,7 @@ constexpr char INTERNAL_CHECK[] = "xtmu:/Xtreme360/check";
 constexpr char HARD_DRIVE_CHECK[] = "hdd:/Xtreme360/check";
 constexpr uint64_t CHECK_BYTES = 64 * 1024 * 1024;
 constexpr uint32_t STALL_MS = 500;
-constexpr uint32_t DOWNLOAD_THREAD = 3; // it checks all that comes
+constexpr uint32_t INTERNET_THREAD = 3; // with the sums that check what comes
 constexpr int READINGS_SECONDS = 2;
 // How long after the last file sent over FTP to look for new games.
 constexpr int64_t QUIET_SECONDS = 5;
@@ -110,11 +110,11 @@ void Launcher::start_threads()
 	// Started from another file, such as the previous version, that one isn't what's replaced.
 	const bool usual = std::string_view(ExLoadedImageName ? ExLoadedImageName : "").ends_with("\\default.xex");
 	updater_.emplace(UpdateSettings{ XTREME360_VERSION, RELEASES_URL, std::string(assets::update_key()), PROGRAM_FILE,
-		usual ? PREVIOUS_FILE : "", https_get, [] { (void)xsdk_thread_move(DISK_THREAD); } });
+		usual ? PREVIOUS_FILE : "", https_get, [] { (void)xsdk_thread_move(INTERNET_THREAD); } });
 	store_.emplace(PluginSettings{ PLUGINS_FOLDER, XTREME360_VERSION, CATALOG_URL, std::string(assets::update_key()), https_get,
-		[] { (void)xsdk_thread_move(DISK_THREAD); } });
+		[] { (void)xsdk_thread_move(INTERNET_THREAD); } });
 	plugin_changes_ = 0;
-	servers_.emplace(web_get, [] { (void)xsdk_thread_move(DISK_THREAD); });
+	servers_.emplace(web_get, [] { (void)xsdk_thread_move(INTERNET_THREAD); });
 	server_changes_ = downloads_arrived_ = 0;
 	servers_asked_ = false;
 	DownloadSettings downloads;
@@ -126,7 +126,7 @@ void Launcher::start_threads()
 		const auto space = read_space("\\Device\\Harddisk0\\Partition1\\");
 		return space ? space->free : 0;
 	};
-	downloads.on_thread = [] { (void)xsdk_thread_move(DOWNLOAD_THREAD); };
+	downloads.on_thread = [] { (void)xsdk_thread_move(INTERNET_THREAD); };
 	downloads_.emplace(std::move(downloads));
 	worker_.emplace(LIBRARY_FILE, [] { (void)xsdk_thread_move(DISK_THREAD); });
 	start_ftp();
@@ -382,18 +382,25 @@ bool Launcher::run()
 	sign_in_last();
 	start_resident();
 	uint32_t frame = 0;
+	FrameSteps steps;
 	Clock::time_point last = Clock::now();
 	// Ending with the Xbox menu open freezes the console.
 	while (!remote.restart || menu_open_) {
 		const uint16_t pressed = read_pads();
+		steps.mark("pads");
 		take_results();
+		steps.mark("results");
 		watch_update();
 		watch_resident();
+		steps.mark("resident");
 		watch_plugins();
 		watch_resident_plugins();
+		steps.mark("plugins");
 		watch_downloads(frame);
+		steps.mark("downloads");
 		if (frame % 60 == 0)
 			refresh_status();
+		steps.mark("status");
 		const Request request = interface_.update(pressed);
 #ifdef XTREME360_DEV
 		if (const auto wanted = remote.play.take()) {
@@ -418,6 +425,7 @@ bool Launcher::run()
 			}
 		}
 		answer(request);
+		steps.mark("update");
 		if (request.play) {
 			const Game game = *request.play;
 			start(game);
@@ -426,11 +434,13 @@ bool Launcher::run()
 		}
 
 		watch_menu(frame);
+		steps.mark("menu");
 		uint32_t address;
 		// The Xbox menu can hold a frame up for seconds as it opens, and ending under it freezes the console, so this
 		// waits for as long as it takes.
 		for (uint32_t waited = STALL_MS; !NT_SUCCESS(xsdk_present_begin(&address, STALL_MS)); waited += STALL_MS)
 			log_stall(frame, waited);
+		steps.mark("wait");
 		const Clock::time_point began = Clock::now();
 		const float seconds = std::min(0.1f, std::chrono::duration<float>(began - last).count());
 		last = began;
@@ -445,26 +455,34 @@ bool Launcher::run()
 		}
 		if (avatar_loaded_.exchange(false))
 			take_avatar();
+		steps.mark("avatar");
 		frame_ = frame;
 		take_cover();
+		steps.mark("cover");
 		if (status_.has_avatar)
 			draw_avatar();
+		steps.mark("draw avatar");
 		ImGui_ImplXsdk_NewFrame(width_, height_);
 		ImGui::NewFrame();
 		interface_.draw(status_, static_cast<float>(width_), seconds);
+		steps.mark("draw");
 		(void)Canvas::warm_up(static_cast<float>(width_));
+		steps.mark("letters");
 		ImGui::Render();
 		// Only color, which is all that fits at 1920x1080, and all that the screen needs.
 		xsdk_gpu_set_resolve_clears(true, false);
 		xsdk_gpu_set_target_at(width_, height_, 0, 0);
 		ImGui_ImplXsdk_RenderDrawData(ImGui::GetDrawData());
+		steps.mark("render");
 		if (remote.photo.exchange(false))
 			take_photo();
 		xsdk_gpu_resolve(address, width_, height_, 0xFF000000);
 		xsdk_gpu_write_clock(xsdk_gpu_address(words + XSDK_GPU_CLOCK_WORDS), true);
 		const std::string report = times_.add(milliseconds_since(began), gpu_ms);
 		xsdk_present_end();
+		steps.mark("end");
 		log(report);
+		log(steps.finish(frame));
 		if (remote.shot.exchange(false))
 			save_shot(address);
 		frame++;
