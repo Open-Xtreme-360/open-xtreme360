@@ -24,6 +24,8 @@ in_container() {
 if [ ! -x "$CACHE/toolchain/bin/powerpc-xsdk-elf-g++" ]; then
 	in_container env PREFIX=/tc WORK=/work JOBS="$JOBS" bash third_party/xsdk/tools/toolchain/build.sh
 fi
+# The avatar library compiles its shaders with glslang, and looks for it at this path (its README), which git ignores.
+in_container sh -c 'd=third_party/xsdk/xenos-toolchain/tools/glslang/bin; mkdir -p $d; ln -sf /usr/bin/glslangValidator $d/glslang.exe'
 in_container make -s -C third_party/xsdk -j"$JOBS" TOOLCHAIN=/tc/bin/powerpc-xsdk-elf- build/libxsdk.a build/libxsdk_plugin.a build/host/libxsc.so
 in_container cmake -S . -B build-xbox -G Ninja -DCMAKE_BUILD_TYPE=Release \
 	-DCMAKE_TOOLCHAIN_FILE=/src/third_party/xsdk/cmake/xsdk.cmake -DXSDK_TOOLCHAIN=/tc -DXTREME360_DEV="${DEV:-OFF}"

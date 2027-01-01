@@ -30,6 +30,7 @@
 #include "core/library_worker.h"
 #include "core/navigation.h"
 #include "core/package.h"
+#include "core/picture.h"
 #include "core/playtime.h"
 #include "core/plugin.h"
 #include "pad/models.h"
@@ -512,6 +513,14 @@ static void test_bad_memory()
 		std::this_thread::sleep_for(std::chrono::milliseconds(5));
 	CHECK(checker.result() && checker.result()->complete);
 	fs::remove_all(root);
+}
+
+static void test_half()
+{
+	// A clear pixel takes from the alpha and not from the color.
+	const Image half = half_of({ 4, 2, { 0xFF102030, 0xFF102030, 0xFF000000, 0xFFFFFFFF, 0, 0xFF102030, 0xFF000000, 0xFFFFFFFF } });
+	CHECK(half.width == 2 && half.height == 1 && half.pixels == std::vector<uint32_t>({ 0xBF102030, 0xFF808080 }));
+	CHECK(half_of({ 2, 2, { 0, 0, 0, 0 } }).pixels == std::vector<uint32_t>({ 0 }));
 }
 
 static void test_navigation()
@@ -1827,6 +1836,7 @@ int main(int argc, char **argv)
 	test_clock();
 	test_mapping();
 	test_platforms();
+	test_half();
 	// So that what failed shows even if a later check stops the program.
 	(void)setvbuf(stdout, nullptr, _IOLBF, BUFSIZ);
 	test_settings();

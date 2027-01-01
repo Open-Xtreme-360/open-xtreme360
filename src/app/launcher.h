@@ -29,6 +29,7 @@
 #include "services/plugin_store.h"
 #include "services/updater.h"
 #include "ui/interface.h"
+#include "xsdk/avatar.h"
 #include "xsdk/kernel.h"
 #include "xsdk/system.h"
 #include "xsdk/texture.h"
@@ -83,6 +84,24 @@ private:
 	void go_online();
 	void set_time_zone();
 	void refresh_profile();
+	struct CloseAvatar {
+		void operator()(XsdkAvatar *avatar) const;
+	};
+	struct FoundAvatar {
+		std::string look, pixels; // what the console says of it, and its picture if that's known
+		std::unique_ptr<XsdkAvatar, CloseAvatar> model; // to draw, if it isn't
+	};
+	struct DrawnAvatar {
+		~DrawnAvatar() { xsdk_texture_free(&picture); }
+		std::string look;
+		std::unique_ptr<XsdkAvatar, CloseAvatar> model;
+		XsdkTexture picture = {};
+		uint32_t fence = 0;
+	};
+	void watch_avatar();
+	static FoundAvatar find_avatar(uint32_t user);
+	static std::shared_ptr<DrawnAvatar> draw_avatar(FoundAvatar found);
+	static FoundAvatar keep_avatar(DrawnAvatar &drawn);
 	void sign_in_last();
 	void name_pad(uint32_t user);
 	int place_of(uint32_t user) const;
@@ -120,6 +139,7 @@ private:
 	struct Brought {
 		Mailbox<Readings> readings;
 		Mailbox<Disc> disc;
+		Mailbox<FoundAvatar> avatar;
 		Mailbox<std::pair<std::string, std::vector<FileEntry>>> folders[2];
 		Mailbox<std::pair<std::string, std::vector<Game>>> found;
 		Mailbox<std::vector<std::string>> images;
@@ -161,6 +181,11 @@ private:
 	std::vector<uint16_t> presses_;
 #endif
 	std::string profile_id_;
+	uint64_t avatar_of_ = 0;
+	uint32_t avatar_user_ = 0;
+	bool avatar_wanted_ = false, avatar_busy_ = false;
+	std::shared_ptr<DrawnAvatar> drawn_avatar_; // until the GPU is done
+	XsdkTexture avatar_picture_ = {};
 	XtremepadLink *resident_ = nullptr; // the plugin's memory, once it's loaded
 	uint32_t pads_were_ = 0; // a bit for each player with a controller
 	std::string pad_names_[CONTROLLERS];

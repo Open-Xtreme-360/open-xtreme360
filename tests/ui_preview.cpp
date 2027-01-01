@@ -322,6 +322,9 @@ int main(int argc, char **argv)
 	status.holding_b = 0.7f;
 	shot("closing", 14, 3, { BUTTON_BACK }, 1280);
 	status.holding_b = 0;
+	status.avatar = drawn_cover(2);
+	shot("menu-avatar", 14, 3, { BUTTON_BACK }, 1280);
+	status.avatar.reset();
 	const std::string profile = std::exchange(status.profile, "");
 	shot("menu-no-profile", 14, 3, { BUTTON_BACK }, 1280);
 	status.profile = profile;

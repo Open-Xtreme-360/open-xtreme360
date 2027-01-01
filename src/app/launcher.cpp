@@ -180,6 +180,9 @@ void Launcher::start_threads()
 {
 	brought_ = std::make_shared<Brought>();
 	reading_ = false;
+	avatar_wanted_ = avatar_of_ != 0;
+	avatar_busy_ = false;
+	drawn_avatar_.reset();
 	scanned_.clear();
 	start_covers();
 	// Started from another file, such as the previous version, that one isn't what's replaced.
@@ -428,6 +431,13 @@ void Launcher::refresh_profile()
 {
 	const auto profile = signed_in();
 	status_.profile = profile ? profile->name : "";
+	if (const uint64_t id = profile ? profile->id : 0; id != avatar_of_) {
+		avatar_of_ = id;
+		status_.avatar.reset();
+	}
+	// The same one may have changed clothes.
+	avatar_wanted_ = profile.has_value();
+	avatar_user_ = profile ? profile->user : 0;
 	if (!profile)
 		return;
 	char id[17];
@@ -540,6 +550,8 @@ bool Launcher::run()
 		frame_ = frame;
 		take_covers();
 		steps.mark("cover");
+		watch_avatar();
+		steps.mark("avatar");
 		ImGui_ImplXsdk_NewFrame(width_, height_);
 		ImGui::NewFrame();
 		interface_.draw(status_, static_cast<float>(width_), seconds);

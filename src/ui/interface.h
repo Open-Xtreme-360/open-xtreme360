@@ -56,6 +56,7 @@ struct Status {
 	std::string clock;
 	int64_t now = 0; // seconds since 1970, to tell today from yesterday
 	std::string profile; // empty if no one is signed in
+	std::optional<ImTextureRef> avatar; // the profile's, square, on a transparent background
 	float holding_b = 0; // how far it's from closing, up to 1
 	std::optional<DiscDrive> disc; // nothing until it's known
 	std::vector<Pad> pads; // those that are connected

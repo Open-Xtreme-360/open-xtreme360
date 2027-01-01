@@ -210,22 +210,26 @@ void Interface::draw_panel(Canvas &canvas, float seconds)
 	draw_side(canvas, panel_shown_);
 	const float x = 1280 - PANEL * panel_shown_ + 32;
 	canvas.text(Font::DisplayExtraBold, 30, x, 54, INK, texts_.get("options_title", { texts_.get(TAB_NAMES[tab_]) }), Align::Left, PANEL - 64);
+	// Closer together when there are many, so that the last one is whole.
+	constexpr float FIRST = 102, LAST = 684, GAP = 11;
+	const float step = std::min(96.0f, (LAST - FIRST + GAP) / static_cast<float>(lines.size()));
 	for (size_t i = 0; i < lines.size(); i++) {
 		const Option &line = lines[i];
-		const Box row = { x, 102 + static_cast<float>(i) * 96, PANEL - 64, 84 };
+		const Box row = { x, FIRST + static_cast<float>(i) * step, PANEL - 64, step - GAP };
+		const float middle = row.y + row.h / 2;
 		const bool here = i == panel_line_;
 		canvas.fill(row, theme_.surface, 1, radius());
 		if (here) {
 			canvas.outline(row.grown(4), theme_.background_bottom, radius() + 4, 4);
 			canvas.outline(row.grown(8), theme_.accent, radius() + 8, 4);
 		}
-		canvas.text(Font::Text, 17, row.x + 20, row.y + 21, DIM, texts_.get(line.name));
-		canvas.text(Font::DisplayBold, 24, row.x + 20, row.y + 46, INK, texts_.get(line.values[static_cast<size_t>(line.value)]), Align::Left,
+		canvas.text(Font::Text, 17, row.x + 20, middle - 21, DIM, texts_.get(line.name));
+		canvas.text(Font::DisplayBold, 24, row.x + 20, middle + 4, INK, texts_.get(line.values[static_cast<size_t>(line.value)]), Align::Left,
 			here ? 186 : 300);
 		for (size_t v = 0; v < line.values.size(); v++)
-			canvas.fill({ row.x + 20 + static_cast<float>(v) * 23, row.y + 67, 18, 4 }, static_cast<int>(v) == line.value ? theme_.accent : track(), 1, 2);
+			canvas.fill({ row.x + 20 + static_cast<float>(v) * 23, middle + 24, 18, 4 }, static_cast<int>(v) == line.value ? theme_.accent : track(), 1, 2);
 		for (int side = 0; here && side < 2; side++) {
-			const Box key = { row.x + row.w - 110 + static_cast<float>(side) * 50, row.y + 22, 44, 40 };
+			const Box key = { row.x + row.w - 110 + static_cast<float>(side) * 50, middle - 20, 44, 40 };
 			canvas.outline(key, EDGE, 10, 2);
 			canvas.text(Font::TextSemiBold, 17, key.x + key.w / 2, key.y + key.h / 2, INK, side ? "RB" : "LB", Align::Center);
 		}
@@ -243,10 +247,13 @@ void Interface::draw_sheet(Canvas &canvas, const Status &status, float seconds)
 	const float x = left ? LEFT_PANEL * (sheet_.shown - 1) + MARGIN : 1280 - PANEL * sheet_.shown + 32, width = PANEL - 64;
 	float y = 102;
 	if (sheet_.shows_status) {
-		constexpr float RADIUS = 30, MIDDLE = 74;
+		constexpr float RADIUS = 36, MIDDLE = 74;
 		const bool someone = !status.profile.empty();
-		canvas.circle(x + RADIUS, MIDDLE, RADIUS, someone ? theme_.accent : raised());
-		canvas.text(Font::DisplayExtraBold, 30, x + RADIUS, MIDDLE, someone ? text_color_on(theme_.accent) : DIM, someone ? first_letter(status.profile) : "?", Align::Center);
+		canvas.circle(x + RADIUS, MIDDLE, RADIUS, someone && !status.avatar ? theme_.accent : raised());
+		if (status.avatar)
+			canvas.image({ x, MIDDLE - RADIUS, 2 * RADIUS, 2 * RADIUS }, *status.avatar, RADIUS);
+		else
+			canvas.text(Font::DisplayExtraBold, 34, x + RADIUS, MIDDLE, someone ? text_color_on(theme_.accent) : DIM, someone ? first_letter(status.profile) : "?", Align::Center);
 		const float name = x + 2 * RADIUS + 16;
 		canvas.text(Font::DisplayExtraBold, 26, name, MIDDLE - 12, INK, someone ? status.profile : texts_.get("menu_no_profile"), Align::Left, x + width - name);
 		canvas.text(Font::Text, 17, name, MIDDLE + 16, DIM, texts_.get(someone ? "menu_profile_active" : "menu_profile_choose"), Align::Left, x + width - name);

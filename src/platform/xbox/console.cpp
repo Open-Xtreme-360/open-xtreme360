@@ -303,6 +303,7 @@ std::optional<Profile> signed_in()
 			continue;
 		if (XamUserGetName(user, name, 16) == ERROR_SUCCESS)
 			profile.name = name;
+		profile.user = user;
 		return profile;
 	}
 	return std::nullopt;

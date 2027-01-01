@@ -47,6 +47,7 @@ std::string launch_package(const std::string &path, bool return_here = false);
 struct Profile {
 	uint64_t id;
 	std::string name;
+	uint32_t user; // the controller it's on, for one signed in
 };
 // Those saved on the console, signed in or not. Reads the disks.
 std::vector<Profile> list_profiles();

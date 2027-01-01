@@ -275,4 +275,26 @@ std::vector<std::vector<uint16_t>> compress(const Image &image, int levels)
 	return out;
 }
 
+Image half_of(const Image &image)
+{
+	Image half{ image.width / 2, image.height / 2, {} };
+	half.pixels.reserve(static_cast<size_t>(half.width) * static_cast<size_t>(half.height));
+	for (int y = 0; y < half.height; y++) {
+		for (int x = 0; x < half.width; x++) {
+			uint32_t alpha = 0, colors[3] = {};
+			for (const auto &[dx, dy] : { std::pair(0, 0), { 1, 0 }, { 0, 1 }, { 1, 1 } }) {
+				const uint32_t pixel = image.pixels[static_cast<size_t>(2 * y + dy) * static_cast<size_t>(image.width) + static_cast<size_t>(2 * x + dx)];
+				alpha += pixel >> 24;
+				for (int i = 0; i < 3; i++)
+					colors[i] += (pixel >> (8 * i) & 0xFF) * (pixel >> 24);
+			}
+			uint32_t all = (alpha + 2) / 4 << 24;
+			for (int i = 0; alpha && i < 3; i++)
+				all |= (colors[i] + alpha / 2) / alpha << (8 * i);
+			half.pixels.push_back(all);
+		}
+	}
+	return half;
+}
+
 } // namespace x360

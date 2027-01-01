@@ -28,6 +28,8 @@ std::optional<Image> make_wide(Bytes file);
 // An image as a cover: one that's nearly the shape is cut to fit, a whole box's wrap gives its front, and an icon
 // goes on a background of its own color. Nothing if it can't be read or is unreasonably large.
 std::optional<Image> make_cover(Bytes file);
+// Half as wide and high, each pixel from four; the clear ones don't darken the edges.
+Image half_of(const Image &image);
 // DXT1's words, 4 for each block of 4 by 4 pixels, for the image and each half of it.
 std::vector<std::vector<uint16_t>> compress(const Image &image, int levels);
 
