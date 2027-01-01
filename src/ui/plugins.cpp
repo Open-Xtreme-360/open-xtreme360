@@ -55,6 +55,8 @@ const Interface::PluginRow *Interface::plugin_of(const Game &app) const
 // Among the apps, as that's what they are to who uses them.
 void Interface::list_plugin_apps()
 {
+	// They come after the library, and the first app stays chosen unless it was the user who chose it.
+	const bool first = tab_ != Apps && !apps_.selected;
 	std::erase_if(apps_.games, [](const Game &app) { return app.path.starts_with(PLUGINS_FOLDER); });
 	for (const PluginRow &row : plugins_) {
 		if (!row.installed || !is_on(row.plugin) || row.plugin.program.empty())
@@ -65,6 +67,8 @@ void Interface::list_plugin_apps()
 		apps_.games.push_back(std::move(app));
 	}
 	arrange_all();
+	if (first)
+		apps_.selected = 0;
 	home_selected_ = std::min(home_selected_, home_tiles().size() - 1);
 }
 
