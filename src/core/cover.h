@@ -11,32 +11,11 @@
 #include <utility>
 #include <vector>
 
-#include "core/bytes.h"
 #include "core/library.h"
+#include "core/picture.h"
 #include "services/http.h"
 
 namespace x360 {
-
-enum class Art { Cover, Wide }; // three by four, or sixteen by nine
-
-// The size of the first level, which each of the others halves.
-struct ArtSize {
-	int width, height, levels;
-};
-constexpr ArtSize size_of(Art art) { return art == Art::Cover ? ArtSize{ 384, 512, 5 } : ArtSize{ 1280, 720, 3 }; }
-
-struct Image {
-	int width = 0, height = 0;
-	std::vector<uint32_t> pixels; // 0xAARRGGBB
-};
-
-// Cuts a PNG or JPEG to sixteen by nine.
-std::optional<Image> make_wide(Bytes file);
-// A PNG or JPEG as a cover: one that's nearly the shape is cut to fit, a whole box's wrap gives its front, and an icon
-// goes on a background of its own color. Nothing if it can't be read or is unreasonably large.
-std::optional<Image> make_cover(Bytes file);
-// DXT1's words, 4 for each block of 4 by 4 pixels, for the image and each half of it.
-std::vector<std::vector<uint16_t>> compress(const Image &image, int levels);
 
 // The name of a game's own image in the covers folder, without the extension: its title ID where that tells it apart.
 std::string cover_name(const Game &game);

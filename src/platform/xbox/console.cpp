@@ -47,7 +47,7 @@ template <typename Call> Call find_export(const char *module_name, uint32_t ordi
 	void *address = nullptr;
 	if (XexGetModuleHandle(module_name, &module) != 0
 		|| !NT_SUCCESS(XexGetProcedureAddress(module, ordinal, &address)) || !address) {
-		xsdk_log_write("probe: %s has no export 0x%X", module_name, static_cast<unsigned>(ordinal));
+		xsdk_log_write("console: %s has no export 0x%X", module_name, static_cast<unsigned>(ordinal));
 		return nullptr;
 	}
 	return reinterpret_cast<Call>(address);
@@ -91,39 +91,6 @@ std::optional<Temperatures> read_temperatures()
 			return std::nullopt;
 	}
 	return Temperatures{ values[0], values[1], values[2], values[3] };
-}
-
-std::vector<Storage> list_storage()
-{
-	constexpr struct {
-		const char *name, *device;
-	} DEVICES[] = {
-		{ "HD", "\\Device\\Harddisk0\\Partition1" },
-		{ "Interna (FlashMu)", "\\Device\\BuiltInMuSfc" },
-		{ "Interna (IntMu)", "\\Device\\BuiltInMuUsb\\Storage" },
-		{ "Interna (MmcMu)", "\\Device\\BuiltInMuMmc\\Storage" },
-		{ "USB 1", "\\Device\\Mass0" },
-		{ "USB 2", "\\Device\\Mass1" },
-		{ "USB 3", "\\Device\\Mass2" },
-	};
-	std::vector<Storage> found;
-	for (const auto &[name, device] : DEVICES) {
-		// A device's root opens only through a drive or with its closing backslash, so each gets a drive for the call.
-		const ANSI_STRING link = ansi("\\??\\xtdrive:");
-		const ANSI_STRING target = ansi(device);
-		(void)ObDeleteSymbolicLink(&link);
-		if (!NT_SUCCESS(ObCreateSymbolicLink(&link, &target)))
-			continue;
-		struct statvfs info;
-		if (statvfs("xtdrive:/", &info) == 0) {
-			const uint64_t unit = info.f_frsize;
-			found.push_back({ name, device, unit * info.f_blocks, unit * info.f_bavail });
-			xsdk_log_write("probe: storage %s, %s: %u of %u MB free", name, device,
-				static_cast<unsigned>(found.back().free_bytes >> 20), static_cast<unsigned>(found.back().total_bytes >> 20));
-		}
-		(void)ObDeleteSymbolicLink(&link);
-	}
-	return found;
 }
 
 std::optional<Space> read_space(const char *root, bool *unreadable)
@@ -190,14 +157,14 @@ std::string own_folder()
 std::string launch_xex(const std::string &path, bool return_here)
 {
 	const std::string back = return_here && ExLoadedImageName ? ExLoadedImageName : "";
-	xsdk_log_write("probe: launching %s", path.c_str());
+	xsdk_log_write("console: launching %s", path.c_str());
 	(void)xsdk_launch(path.c_str(), back.c_str(), back.empty() ? 0 : back.size() + 1);
 	return text("xsdk_launch falhou: errno %u", static_cast<unsigned>(errno));
 }
 
 std::string launch_plugin(const std::string &path, const std::string &data)
 {
-	xsdk_log_write("probe: launching %s", path.c_str());
+	xsdk_log_write("console: launching %s", path.c_str());
 	(void)xsdk_launch(path.c_str(), data.c_str(), data.size() + 1);
 	return text("xsdk_launch falhou: errno %u", static_cast<unsigned>(errno));
 }
@@ -233,7 +200,7 @@ std::string launch_package(const std::string &path, bool return_here)
 			c = '\\';
 	}
 	const uint32_t opened = open_file(ANY_USER, PACKAGE_DRIVE, file.c_str(), OPEN_FLAGS, nullptr, nullptr, nullptr);
-	xsdk_log_write("probe: XamContentOpenFile(%s): 0x%08X", file.c_str(), static_cast<unsigned>(opened));
+	xsdk_log_write("console: XamContentOpenFile(%s): 0x%08X", file.c_str(), static_cast<unsigned>(opened));
 	if (opened != 0)
 		return text("XamContentOpenFile falhou: 0x%08X", static_cast<unsigned>(opened));
 
@@ -362,6 +329,6 @@ std::string load_plugin(const char *file_name, const char *device_path)
 	*type = PROCESS_SYSTEM;
 	const NTSTATUS status = load_image(device_path, SYSTEM_DLL, 0, &module);
 	*type = old_type;
-	xsdk_log_write("probe: XexLoadImage(%s): 0x%08X", device_path, static_cast<unsigned>(status));
+	xsdk_log_write("console: XexLoadImage(%s): 0x%08X", device_path, static_cast<unsigned>(status));
 	return NT_SUCCESS(status) ? std::string() : text("XexLoadImage falhou: 0x%08X", static_cast<unsigned>(status));
 }

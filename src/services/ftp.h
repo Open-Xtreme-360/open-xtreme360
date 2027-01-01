@@ -73,6 +73,7 @@ private:
 
 	void run();
 	void accept_clients(int listener);
+	void serve(int control); // closes it at the end
 
 	const FtpSettings settings_;
 	std::atomic<bool> stop_ = false;

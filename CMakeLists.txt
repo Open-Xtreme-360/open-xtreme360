@@ -19,9 +19,9 @@ set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
 add_subdirectory(third_party/mbedtls-xenon mbedtls EXCLUDE_FROM_ALL)
 
 add_library(core STATIC src/core/clock.cpp src/core/cover.cpp src/core/file.cpp src/core/files.cpp src/core/game_server.cpp src/core/language.cpp src/core/library.cpp src/core/library_worker.cpp
-	src/core/navigation.cpp src/core/package.cpp src/core/playtime.cpp src/core/plugin.cpp src/core/saved_library.cpp src/core/search.cpp src/core/settings.cpp src/core/storage_check.cpp
+	src/core/navigation.cpp src/core/package.cpp src/core/picture.cpp src/core/playtime.cpp src/core/plugin.cpp src/core/saved_library.cpp src/core/search.cpp src/core/settings.cpp src/core/storage_check.cpp
 	src/core/text.cpp src/core/theme.cpp src/pad/mapping.cpp src/pad/models.cpp
-	src/core/xbe.cpp src/core/xex.cpp src/services/downloads.cpp src/services/ftp.cpp src/services/game_servers.cpp src/services/internet_clock.cpp src/services/updater.cpp
+	src/core/xbe.cpp src/core/xex.cpp src/services/downloads.cpp src/services/ftp.cpp src/services/ftp_session.cpp src/services/game_servers.cpp src/services/internet_clock.cpp src/services/updater.cpp
 	src/services/plugin_store.cpp)
 target_include_directories(core PUBLIC src)
 find_package(Threads REQUIRED)
@@ -36,8 +36,8 @@ target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS IM
 file(GLOB assets CONFIGURE_DEPENDS assets/fonts/*.ttf lang/*.json keys/*.pem)
 set_source_files_properties(src/ui/assets.S PROPERTIES OBJECT_DEPENDS "${assets}"
 	COMPILE_OPTIONS "-Wa,-I,${CMAKE_CURRENT_SOURCE_DIR}")
-add_library(ui STATIC src/ui/assets.S src/ui/canvas.cpp src/ui/downloads.cpp src/ui/files.cpp src/ui/finder.cpp
-	src/ui/interface.cpp src/ui/keyboard.cpp src/ui/layout.cpp src/ui/plugins.cpp src/ui/setup.cpp)
+add_library(ui STATIC src/ui/assets.S src/ui/canvas.cpp src/ui/controllers.cpp src/ui/downloads.cpp src/ui/files.cpp src/ui/finder.cpp src/ui/games.cpp
+	src/ui/interface.cpp src/ui/keyboard.cpp src/ui/layout.cpp src/ui/look.cpp src/ui/overlays.cpp src/ui/plugins.cpp src/ui/setup.cpp)
 target_link_libraries(ui PUBLIC core imgui)
 target_compile_options(ui PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${warnings}>)
 
@@ -57,19 +57,16 @@ if(XSDK)
 	set(CURL_DISABLE_INSTALL ON CACHE BOOL "" FORCE)
 	add_subdirectory(third_party/curl-xenon curl EXCLUDE_FROM_ALL)
 
-	add_executable(probe src/probe/main.cpp src/platform/xbox/console.cpp src/platform/xbox/avatar_shim.c)
-	target_link_libraries(probe PRIVATE core imgui xsdk_avatar m)
-	target_compile_options(probe PRIVATE ${warnings})
-	xsdk_add_xex(probe TITLE_ID 0x58333650 NAME "Xtreme360 Probe" VERSION 0.0.1.0)
-
-	add_executable(xtreme360 src/app/main.cpp src/platform/xbox/console.cpp src/platform/xbox/https.cpp src/platform/xbox/resident.cpp
+	add_executable(xtreme360 src/app/frame_times.cpp src/app/launcher.cpp src/app/main.cpp src/app/online.cpp src/app/pads.cpp
+		src/app/pictures.cpp src/app/plugins.cpp src/app/readings.cpp src/app/remote.cpp src/app/requests.cpp
+		src/platform/xbox/console.cpp src/platform/xbox/https.cpp src/platform/xbox/resident.cpp
 		src/platform/xbox/avatar_shim.c)
 	target_link_libraries(xtreme360 PRIVATE ui xsdk_avatar CURL::libcurl mbedtls m)
 	target_compile_options(xtreme360 PRIVATE ${warnings})
 	target_compile_definitions(xtreme360 PRIVATE XTREME360_VERSION="${PROJECT_VERSION} beta" $<$<BOOL:${XTREME360_DEV}>:XTREME360_DEV>)
 	xsdk_add_xex(xtreme360 TITLE_ID 0x58333630 NAME "Xtreme360" VERSION ${PROJECT_VERSION}.0)
 
-	add_executable(test_game src/probe/game.cpp)
+	add_executable(test_game tests/console/game.cpp)
 	target_link_libraries(test_game PRIVATE imgui)
 	target_compile_options(test_game PRIVATE ${warnings})
 	xsdk_add_xex(test_game TITLE_ID 0x58334754 NAME "Xtreme360 Teste" VERSION 0.0.1.0)

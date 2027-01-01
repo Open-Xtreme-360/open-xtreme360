@@ -14,16 +14,6 @@ struct Temperatures {
 // Nothing if the reply isn't plausible, so a wrong value never shows.
 std::optional<Temperatures> read_temperatures();
 
-struct Storage {
-	const char *name;
-	const char *device;
-	uint64_t total_bytes, free_bytes;
-};
-
-// The storage that's plugged in, internal memory included, whichever kind this console has.
-std::vector<Storage> list_storage();
-
-// Names the internal memory xtmu: for the file calls. False if this console has none.
 struct Space {
 	uint64_t total, free;
 };
@@ -31,6 +21,7 @@ struct Space {
 // unreadable tells a drive that's there in a format the console doesn't read.
 std::optional<Space> read_space(const char *root, bool *unreadable = nullptr);
 
+// Names the internal memory xtmu: for the file calls. False if this console has none.
 bool mount_internal_memory();
 // Names the console's own system files xtflash:, only to look at.
 bool mount_system_partition();

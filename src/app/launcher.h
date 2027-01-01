@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <atomic>
+#include <chrono>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#include "app/frame_times.h"
+#include "app/readings.h"
+#include "core/cover.h"
+#include "core/files.h"
+#include "core/library_worker.h"
+#include "core/mailbox.h"
+#include "core/navigation.h"
+#include "core/saved_library.h"
+#include "core/storage_check.h"
+#include "pad/controllers_link.h"
+#include "pad/link.h"
+#include "services/downloads.h"
+#include "services/ftp.h"
+#include "services/game_servers.h"
+#include "services/internet_clock.h"
+#include "services/plugin_store.h"
+#include "services/updater.h"
+#include "ui/interface.h"
+#include "xsdk/avatar.h"
+#include "xsdk/kernel.h"
+#include "xsdk/system.h"
+#include "xsdk/texture.h"
+
+namespace x360 {
+
+using Clock = std::chrono::steady_clock;
+
+inline float milliseconds_since(Clock::time_point start)
+{
+	return std::chrono::duration<float, std::milli>(Clock::now() - start).count();
+}
+
+// In the launcher's own folder.
+constexpr char SETTINGS_FILE[] = "game:/settings.json";
+constexpr char COVERS_FOLDER[] = "game:/covers";
+constexpr char THEME_FILE[] = "game:/theme.json";
+constexpr char PLAYED_FILE[] = "game:/playing.txt", PLAYED_NAME[] = "\\playing.txt";
+constexpr char PLUGINS_FOLDER[] = "game:/plugins", PLUGINS_NAME[] = "\\plugins\\";
+constexpr char CONTROLLERS_PLUGIN[] = "controllers"; // whose driver's controllers the launcher maps
+constexpr uint32_t CONTROLLERS = 4;
+constexpr uint32_t BEGIN_TIMEOUT_MS = 5000;
+constexpr uint32_t DISK_THREAD = 4;
+
+class Launcher {
+public:
+	Launcher();
+	// Draws until there's a game to start or SITE RESTART. False if the screen failed.
+	bool run();
+
+private:
+	void start_threads();
+	void stop_threads();
+	void start_ftp();
+	void start(const Game &game);
+	void leave_for(const std::function<std::string()> &launch);
+	void open_plugin(const std::string &id);
+	void watch_plugins();
+	void watch_downloads(uint32_t frame);
+	std::string plugin_data(const std::string &rom) const;
+	uint16_t read_pads();
+	void change_game(const std::string &path, const std::function<void(Game &)> &change);
+	void take_results();
+	void measure_next();
+	void log(std::string text);
+	void log_stall(uint32_t frame, uint32_t waited_ms);
+	void watch_menu(uint32_t frame);
+	void refresh_status();
+	void go_online();
+	void set_time_zone();
+	void refresh_profile();
+	void sign_in_last();
+	void name_pad(uint32_t user);
+	int place_of(uint32_t user) const;
+	void start_resident();
+	void watch_resident();
+	void watch_resident_plugins();
+	static std::string resident_path(const Plugin &plugin);
+	std::vector<Plugin> plugins_on() const;
+	void leave_residents();
+	void take_play_time();
+	void answer(const Request &request);
+	void scan();
+	void new_password();
+	std::optional<ImTextureRef> art(const Game &game, Art kind);
+	void take_cover();
+	void watch_update();
+	void forget_cover(const std::string &path);
+	void load_avatar();
+	void take_avatar();
+	void draw_avatar();
+	void save_shot(uint32_t address) const;
+	void take_photo();
+
+	SavedLibrary library_;
+	Interface interface_;
+	Navigation navigation_;
+	Status status_;
+	FtpAccount account_;
+	std::optional<LibraryWorker> worker_;
+	std::vector<std::string> to_measure_; // folders whose size isn't known yet
+	std::shared_ptr<FtpServer> ftp_;
+	std::optional<FileRunner> runner_;
+	// What the disk's thread brings back. Its jobs hold on to it, as they may outlast a screen.
+	struct Brought {
+		Mailbox<Readings> readings;
+		Mailbox<std::pair<std::string, std::vector<FileEntry>>> folders[2];
+		Mailbox<std::pair<std::string, std::vector<Game>>> found;
+		Mailbox<std::vector<std::string>> images;
+		Mailbox<std::string> new_cover;
+		Mailbox<XtremepadLink *> resident;
+		Mailbox<std::vector<std::string>> residents_refused; // the plug-ins that didn't start, once all were tried
+		std::atomic<bool> closing = false;
+	};
+	std::shared_ptr<Brought> brought_ = std::make_shared<Brought>();
+	struct CoverPicture {
+		XsdkTexture texture = {};
+		bool ready = false;
+		uint32_t used = 0; // the last frame that drew it
+	};
+	std::map<std::string, CoverPicture> art_[2]; // for each kind, by the game's path
+	std::optional<CoverLoader> cover_loader_;
+	std::optional<Updater> updater_;
+	std::optional<PluginStore> store_;
+	std::optional<GameServers> servers_;
+	std::optional<Downloads> downloads_;
+	uint32_t server_changes_ = 0, downloads_arrived_ = 0;
+	bool servers_asked_ = false;
+	std::vector<Plugin> plugins_; // those installed
+	uint32_t plugin_changes_ = 0;
+	bool plugins_read_ = false, residents_checked_ = false;
+	bool updating_alone_ = false, plugins_updated_ = false;
+	std::optional<InternetClock> clock_;
+	const std::string consoles_zone_ = getenv("TZ") ? getenv("TZ") : "UTC0";
+	int zone_ = Settings::CONSOLES_ZONE;
+	std::vector<std::string> plugins_were_on_; // when the games were last looked for
+	bool looked_for_update_ = false;
+	bool updated_ = false;
+	uint32_t frame_ = 0;
+	bool reading_ = false;
+	std::vector<std::string> scanned_; // the drives with games, as they were when last looked through
+#ifdef XTREME360_DEV
+	std::vector<uint16_t> presses_;
+#endif
+	std::string profile_id_;
+	XtremepadLink *resident_ = nullptr; // the plugin's memory, once it's loaded
+	uint32_t pads_were_ = 0; // a bit for each player with a controller
+	std::string pad_names_[CONTROLLERS];
+	uint32_t last_pad_ = 0; // the player who pressed something last, whose controller shows first
+	struct ResidentFile {
+		std::string id, path, sha256;
+		bool operator==(const ResidentFile &) const = default;
+	};
+	std::vector<ResidentFile> residents_; // those that are to stay loaded
+	ControllersLink *controllers_ = nullptr; // one of them, in its own memory
+	std::optional<Clock::time_point> residents_started_;
+	std::optional<StorageChecker> checker_;
+	Clock::time_point check_started_, job_started_;
+	FrameTimes times_;
+	HANDLE system_events_ = XamNotifyCreateListener(1, 0);
+	bool menu_open_ = false; // the Xbox menu, over the launcher
+	XsdkAvatar *avatar_ = nullptr;
+	XsdkTexture avatar_picture_ = {};
+	std::thread avatar_thread_;
+	std::atomic<bool> avatar_loaded_ = false;
+	XsdkAvatar *new_avatar_ = nullptr; // the loading thread's until avatar_loaded_
+	bool avatar_wanted_ = true;
+	bool profile_changed_ = true;
+	uint32_t width_ = 0, height_ = 0;
+	bool internal_memory_ = false;
+	bool bad_memory_ = false;
+	bool checking_internal_ = false;
+};
+
+} // namespace x360
