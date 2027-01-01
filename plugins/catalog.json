@@ -1,10 +1,10 @@
 {
 	"app": "xtreme360-plugins",
-	"number": 3,
+	"number": 6,
 	"plugins": [
 		{
 			"id": "browser",
-			"version": "0.1.0",
+			"version": "0.1.1",
 			"launcher": "0.0.3",
 			"author": "Xtreme360",
 			"license": "GPL-3.0",
@@ -18,12 +18,12 @@
 			},
 			"help": {
 				"en": [
-					"Turn it on and choose Open.",
+					"Turn it on, and open it in Apps.",
 					"Write an address or a search.",
 					"Secure sites need the console's date to be right."
 				],
 				"pt-BR": [
-					"Ligue e escolha Abrir.",
+					"Ligue e abra em Apps.",
 					"Escreva um endereço ou uma pesquisa.",
 					"Sites seguros precisam da data certa no console."
 				]
@@ -36,16 +36,26 @@
 					"sha256": "3be2baf0410ea938915fcc22a8f57cc0180e82a70b194f2e41660d0e9386ef49"
 				},
 				{
+					"name": "background.png",
+					"size": 27689,
+					"sha256": "10e9b76ae6a2a5ba857d724d9ec523599af9f60c48e709776714dd7704005396"
+				},
+				{
 					"name": "browser.xex",
 					"size": 9109504,
-					"sha256": "c94393a8e22c1071e6145f601bc4873bb5b138e353f49cee631a74159d053a86"
+					"sha256": "5afc1ea7d43467b49ac01e5cbe033fbcf832132be934a4273315cd30f5321807"
+				},
+				{
+					"name": "cover.png",
+					"size": 16342,
+					"sha256": "65e1fc51f36fd5000ea75b00f6ff19a7bc7104ea382a728f124991db715bb0e0"
 				}
 			],
-			"url": "https://github.com/Open-Xtreme-360/open-xtreme360-browser/releases/download/v0.1.0/"
+			"url": "https://github.com/Open-Xtreme-360/open-xtreme360-browser/releases/download/v0.1.1/"
 		},
 		{
 			"id": "controllers",
-			"version": "0.1.0",
+			"version": "0.1.1",
 			"launcher": "0.0.3",
 			"author": "Xtreme360",
 			"license": "GPL-3.0",
@@ -79,16 +89,26 @@
 					"sha256": "08c9f0ab32234879bc4b3f13022d10a997faf5a1a34b3dbb0fb192d370696b2d"
 				},
 				{
+					"name": "background.png",
+					"size": 19842,
+					"sha256": "27e9f039a7577099385ea54abdb9978759dbb133aa14739d0efe28af7a793872"
+				},
+				{
 					"name": "controllers.xex",
 					"size": 69632,
 					"sha256": "9ace0a5e3a00703289d7e1ee8811540669d5542ebef0b10d40c24105a7431e65"
+				},
+				{
+					"name": "cover.png",
+					"size": 11736,
+					"sha256": "adea8f18320401092c5122d9006811044452dd4f636a9edbdbddbe5ef684fdfd"
 				}
 			],
-			"url": "https://github.com/Open-Xtreme-360/open-xtreme360-controllers/releases/download/v0.1.0/"
+			"url": "https://github.com/Open-Xtreme-360/open-xtreme360-controllers/releases/download/v0.1.1/"
 		},
 		{
 			"id": "emulators",
-			"version": "0.1.0",
+			"version": "0.1.1",
 			"launcher": "0.0.3",
 			"author": "Xtreme360",
 			"license": "GPL, AGPL, MPL",
@@ -172,37 +192,47 @@
 					"sha256": "620d2f02bd6efb83e93336ff8fc1979555cd661a72314e5d24e4262b1c493f5a"
 				},
 				{
+					"name": "background.png",
+					"size": 14599,
+					"sha256": "d96b21316465f9f5bbddd80df16e3634b08c2d9a8081d1fae73c000d395c1740"
+				},
+				{
+					"name": "cover.png",
+					"size": 8612,
+					"sha256": "d3e199c2c873792f0a97705cd32a6ad35c86496caabf32f9a3a3058a61f7d505"
+				},
+				{
 					"name": "gameboy.xex",
 					"size": 3428352,
-					"sha256": "013336276d8a67a4c4b05bb5b6ef0d85d06bb0c877b1a3f894672fb803fc2525"
+					"sha256": "4a835fe04874d7ca8c6d5789a60563b21e5852ba8bb3321ee750db2425432879"
 				},
 				{
 					"name": "gba.xex",
 					"size": 3870720,
-					"sha256": "af7a3a200bbb42f9b5d548832a9fbee68eb5f0b1c4870a2aea24db624c29b92c"
+					"sha256": "12a19aa2a11892272447e9ffca07f0967ae8cc3bd378381f996f9323c9ff0506"
 				},
 				{
 					"name": "megadrive.xex",
 					"size": 2924544,
-					"sha256": "02c2e21cebdf728c67a3d579e7037a32acf0be46c162858673d94a7456216f12"
+					"sha256": "ebf51b3c246463c724aacc375debe2d25f426ec3fa7cb3d302f04a60b7ea1b4a"
 				},
 				{
 					"name": "nes.xex",
 					"size": 4685824,
-					"sha256": "215af8ba684128fdf95cf26dba983985c2b7ace4187d449611e5858d4da5755c"
+					"sha256": "dc0bf1bd747a42b8f461a9aee35194f1d0909e528c90563ae9663d3d2478d338"
 				},
 				{
 					"name": "ps1.xex",
 					"size": 5017600,
-					"sha256": "aa62e2d0c093acb10ad1f23f0b468e2f8f86be57ab3a9be282ed5f6322f6cb1b"
+					"sha256": "1a1adde1e0acd5436631cd47e8eb2c6c9e09b1ae51abad6e42d19f0de9730205"
 				},
 				{
 					"name": "snes.xex",
 					"size": 3198976,
-					"sha256": "a765e127f51c8fbc43984c7a8e6555fe12cd6d53bb09e8f73f3b369dddd829db"
+					"sha256": "c2ce51fe3d685ae0a666549b02c0c11b1c12354c818d25295e66e3fc27ca200a"
 				}
 			],
-			"url": "https://github.com/Open-Xtreme-360/open-xtreme360-emulators/releases/download/v0.1.0/"
+			"url": "https://github.com/Open-Xtreme-360/open-xtreme360-emulators/releases/download/v0.1.1/"
 		}
 	]
 }
