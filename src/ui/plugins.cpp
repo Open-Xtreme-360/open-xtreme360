@@ -56,6 +56,12 @@ void Interface::set_plugin_status(const PluginStatus &status)
 	}
 }
 
+bool Interface::is_off(const Plugin &plugin) const
+{
+	const std::vector<std::string> &off = settings_.plugins_off;
+	return !plugin.resident.empty() && std::find(off.begin(), off.end(), plugin.id) != off.end();
+}
+
 void Interface::open_plugin_sheet(const PluginRow &row)
 {
 	const std::string name = row.plugin.name(language()), id = row.plugin.id;
@@ -69,6 +75,16 @@ void Interface::open_plugin_sheet(const PluginRow &row)
 	sheet.title = name;
 	if (!row.plugin.program.empty())
 		sheet.items.push_back({ texts_.get("action_open"), false, leave });
+	if (!row.plugin.resident.empty()) {
+		const bool off = is_off(row.plugin);
+		sheet.items.push_back({ texts_.get(off ? "plugin_turn_on" : "plugin_turn_off"), false, [this, id, off](Request &request) {
+			if (off)
+				std::erase(settings_.plugins_off, id);
+			else
+				settings_.plugins_off.push_back(id);
+			request.save_settings = true;
+		} });
+	}
 	if (!row.update.empty())
 		sheet.items.push_back({ texts_.get("plugin_update", { row.update }), false, [id](Request &request) { request.install_plugin = id; } });
 	sheet.items.push_back({ texts_.get("plugin_remove"), true, [this, name, id](Request &) {
@@ -132,7 +148,7 @@ void Interface::draw_plugins(Canvas &canvas, float seconds)
 		} else {
 			canvas.text(Font::TextSemiBold, 18, right, middle, row.update.empty() ? row.installed ? theme_.accent : INK : STAR,
 				busy ? texts_.get("plugin_removing") : !row.update.empty() ? texts_.get("plugin_update", { row.update })
-											  : texts_.get(row.installed ? "plugin_here" : "plugin_install"), Align::Right, 260);
+											  : texts_.get(!row.installed ? "plugin_install" : is_off(row.plugin) ? "plugin_off" : "plugin_here"), Align::Right, 260);
 		}
 	}
 	focus(canvas, { LEFT, TOP + (static_cast<float>(plugin_) - plugin_scroll_) * (ROW + GAP), WIDTH, ROW }, radius());

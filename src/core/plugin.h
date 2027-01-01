@@ -12,7 +12,7 @@
 namespace x360 {
 
 // A plug-in is a folder of Xtreme360/plugins with a plugin.json, which docs/plugins.md describes. It may have a program
-// of its own to open, programs that play other consoles' games, or both.
+// of its own to open, programs that play other consoles' games, one that stays loaded while games run, or all of them.
 
 struct PluginFile {
 	std::string name, sha256; // in lower case hexadecimal
@@ -23,13 +23,15 @@ struct Plugin {
 	std::string id, version, author, license;
 	std::string launcher; // the launcher's version it needs, at least
 	std::map<std::string, std::string> names, notes; // by language, always in "en"
-	std::string program; // what opens it; empty if there's nothing to open
+	std::string program;  // what opens it; empty if there's nothing to open
+	std::string resident; // what stays loaded; empty if nothing does
 	std::vector<RomSystem> systems;
 	std::vector<PluginFile> files;
 	std::string url;  // the folder its files are in on the network; only from the catalog
 	std::string json; // all of the above as it's kept in plugin.json
 
 	uint64_t bytes() const;
+	const PluginFile *file(const std::string &name) const; // null if there's none
 	// In this language, or in English.
 	const std::string &name(const std::string &language) const;
 	const std::string &note(const std::string &language) const;

@@ -52,6 +52,7 @@ static void follow_wanted(void)
 void plugin_main(HANDLE module)
 {
 	(void)module;
+	uint32_t offer = 0;
 	const bool supported = XboxKrnlVersion->build == KERNEL_BUILD;
 	if (supported)
 		(void)usb_open();
@@ -61,6 +62,10 @@ void plugin_main(HANDLE module)
 		for (int i = 0; i < 10 && !xtremepad_link.quit; i++) {
 			follow_wanted();
 			sleep_ms(100);
+		}
+		if (offer != xtremepad_link.offer) {
+			offer = xtremepad_link.offer;
+			usb_offer_again();
 		}
 		playtime_tick();
 		usb_tick();

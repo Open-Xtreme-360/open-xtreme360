@@ -128,6 +128,7 @@ public:
 	const std::string &language() const { return languages_[language_line_].code; }
 	// After they stopped the console.
 	void turn_off_other_pads() { settings_.other_pads = false; }
+	void turn_off_plugin(const std::string &id) { settings_.plugins_off.push_back(id); }
 	const Theme &theme() const { return theme_; }
 	void draw(const Status &status, float width, float seconds);
 
@@ -306,6 +307,7 @@ private:
 	void draw_progress(Canvas &canvas, const Box &box) const;
 
 	// plugins.cpp
+	bool is_off(const Plugin &plugin) const;
 	void open_plugin_sheet(const PluginRow &row);
 	void update_plugins(uint16_t pressed, Request &request);
 	void draw_plugins(Canvas &canvas, float seconds);

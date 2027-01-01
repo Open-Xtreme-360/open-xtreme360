@@ -9,7 +9,7 @@ extern "C" {
 #endif
 
 // Raise it with any change to this file or to the plugin, so a newer launcher replaces the one that's loaded.
-#define XTREMEPAD_VERSION 3u
+#define XTREMEPAD_VERSION 4u
 #define XTREMEPAD_MAGIC "xtremepad link 1" // 16 characters, without the closing zero
 
 enum {
@@ -60,6 +60,7 @@ typedef struct {
 	volatile uint32_t resets;   // plugin: times it asked for those to be offered again
 	volatile uint32_t offered_count; // plugin: all since it loaded; offered keeps the last ones, by count
 	XtremepadOffer offered[XTREMEPAD_OFFERS];
+	volatile uint32_t offer;    // launcher: one more asks for those to be offered again
 	volatile uint32_t beats;    // plugin: one more each second
 	volatile uint32_t play_state;
 	volatile uint32_t play_seconds;

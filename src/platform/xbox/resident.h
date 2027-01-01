@@ -8,5 +8,19 @@
 // title ends. Takes up to some seconds, so not on the thread that draws. Null if it couldn't be loaded, which is logged.
 XtremepadLink *load_resident();
 
+// What every resident plug-in of docs/plugins.md has at the start of a 16-byte line of its memory, and the launcher finds.
+struct ResidentLink {
+	char magic[16]; // "xtreme360 plugin"
+	uint32_t format; // 1
+	volatile uint32_t state; // 0 starting, 1 ready, 2 doesn't work on this console, 3 about to unload
+	volatile uint32_t quit;  // the launcher's: to put everything back and unload
+	volatile uint32_t beats; // one more each second
+};
+// Loads the file, or finds it loaded from before this title. Null if it couldn't be or doesn't work here, which is logged.
+// Both take up to some seconds.
+ResidentLink *load_resident_plugin(const std::string &device_path);
+// False if it doesn't leave.
+bool stop_resident_plugin(const std::string &device_path);
+
 // Before another title starts or this one ends: waits for what the plugin is doing with the USB ports.
 void hold_resident(XtremepadLink *link);

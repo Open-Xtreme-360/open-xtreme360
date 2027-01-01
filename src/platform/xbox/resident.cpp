@@ -20,24 +20,26 @@ constexpr char MODULE[] = "xtremepad.xex";
 constexpr char FILE_NAME[] = "game:/xtremepad.xex";
 constexpr uint32_t PAGE = 4096, IMAGE_MAX = 1024 * 1024;
 
-// Where the plugin keeps it isn't known from outside, so its image is looked through.
-XtremepadLink *find_link()
+// Where a plugin keeps it isn't known from outside, so its image is looked through.
+void *find_line(const char *module_name, const char *magic)
 {
 	HANDLE module = 0;
-	if (XexGetModuleHandle(MODULE, &module) != 0 || !module)
+	if (XexGetModuleHandle(module_name, &module) != 0 || !module)
 		return nullptr;
 	const auto *const entry = reinterpret_cast<const LDR_DATA_TABLE_ENTRY *>(static_cast<uintptr_t>(module));
 	const uint32_t size = entry->image_size < IMAGE_MAX ? entry->image_size : IMAGE_MAX;
 	for (uint32_t page = 0; page < size; page += PAGE) {
-		const auto *const start = reinterpret_cast<const char *>(static_cast<uintptr_t>(entry->image_base + page));
+		char *const start = reinterpret_cast<char *>(static_cast<uintptr_t>(entry->image_base + page));
 		if (!MmIsAddressValid(start))
 			continue;
 		for (uint32_t at = 0; at < PAGE; at += 16)
-			if (memcmp(start + at, XTREMEPAD_MAGIC, 16) == 0)
-				return reinterpret_cast<XtremepadLink *>(const_cast<char *>(start + at));
+			if (memcmp(start + at, magic, 16) == 0)
+				return start + at;
 	}
 	return nullptr;
 }
+
+XtremepadLink *find_link() { return static_cast<XtremepadLink *>(find_line(MODULE, XTREMEPAD_MAGIC)); }
 
 template <typename Condition> bool wait_for(Condition condition, int milliseconds)
 {
@@ -49,10 +51,20 @@ template <typename Condition> bool wait_for(Condition condition, int millisecond
 	return true;
 }
 
-bool is_loaded()
+bool is_loaded(const char *module_name = MODULE)
 {
 	HANDLE module = 0;
-	return XexGetModuleHandle(MODULE, &module) == 0 && module;
+	return XexGetModuleHandle(module_name, &module) == 0 && module;
+}
+
+enum { READY = 1, STARTING = 0, FORMAT = 1 };
+
+const char *name_of(const std::string &device_path) { return device_path.c_str() + device_path.find_last_of('\\') + 1; }
+
+ResidentLink *find_plugin(const char *module)
+{
+	auto *const link = static_cast<ResidentLink *>(find_line(module, "xtreme360 plugin"));
+	return link && link->format == FORMAT ? link : nullptr;
 }
 
 } // namespace
@@ -89,6 +101,42 @@ XtremepadLink *load_resident()
 	xsdk_log_write("resident: version %u, state %u, link at %p", static_cast<unsigned>(link->version), static_cast<unsigned>(link->state),
 		static_cast<void *>(link));
 	return link->state == XTREMEPAD_READY ? link : nullptr;
+}
+
+ResidentLink *load_resident_plugin(const std::string &device_path)
+{
+	const char *const name = name_of(device_path);
+	ResidentLink *link = find_plugin(name);
+	if (link && link->state == READY && !link->quit)
+		return link;
+	if (!stop_resident_plugin(device_path))
+		return nullptr;
+	if (const std::string error = load_plugin(name, device_path.c_str()); !error.empty()) {
+		xsdk_log_write("resident: %s: %s", name, error.c_str());
+		return nullptr;
+	}
+	if (!wait_for([&] { return (link = find_plugin(name)) && link->state != STARTING; }, 3000)) {
+		xsdk_log_write("resident: %s loaded, but it doesn't answer", name);
+		return nullptr;
+	}
+	xsdk_log_write("resident: %s, state %u, link at %p", name, static_cast<unsigned>(link->state), static_cast<void *>(link));
+	if (link->state == READY)
+		return link;
+	(void)stop_resident_plugin(device_path);
+	return nullptr;
+}
+
+bool stop_resident_plugin(const std::string &device_path)
+{
+	const char *const name = name_of(device_path);
+	if (!is_loaded(name))
+		return true;
+	if (ResidentLink *const link = find_plugin(name))
+		link->quit = 1;
+	if (wait_for([&] { return !is_loaded(name); }, 8000))
+		return true;
+	xsdk_log_write("resident: %s doesn't leave", name);
+	return false;
 }
 
 void hold_resident(XtremepadLink *link)

@@ -16,7 +16,7 @@ struct DeleteJson {
 };
 using Json = std::unique_ptr<cJSON, DeleteJson>;
 
-constexpr size_t LANGUAGE_BYTES_MAX = 16, SERVERS_MAX = 16;
+constexpr size_t LANGUAGE_BYTES_MAX = 16, SERVERS_MAX = 16, PLUGINS_OFF_MAX = 32;
 
 // In each enum's order.
 constexpr const char *LAYOUTS[] = { "covers", "mosaic", "showcase", "list" };
@@ -73,6 +73,11 @@ Settings parse_settings(std::string_view text)
 		if (!url.empty() && settings.servers.size() < SERVERS_MAX)
 			settings.servers.push_back(url);
 	}
+	const cJSON *plugin;
+	cJSON_ArrayForEach(plugin, cJSON_GetObjectItemCaseSensitive(json.get(), "plugins_off")) {
+		if (cJSON_IsString(plugin) && settings.plugins_off.size() < PLUGINS_OFF_MAX)
+			settings.plugins_off.push_back(plugin->valuestring);
+	}
 	return settings;
 }
 
@@ -97,6 +102,9 @@ std::string write_settings(const Settings &settings)
 	cJSON *const servers = cJSON_AddArrayToObject(json.get(), "servers");
 	for (const std::string &server : settings.servers)
 		cJSON_AddItemToArray(servers, cJSON_CreateString(server.c_str()));
+	cJSON *const plugins = cJSON_AddArrayToObject(json.get(), "plugins_off");
+	for (const std::string &plugin : settings.plugins_off)
+		cJSON_AddItemToArray(plugins, cJSON_CreateString(plugin.c_str()));
 	cJSON_AddStringToObject(json.get(), "language", settings.language.c_str());
 	cJSON_AddBoolToObject(json.get(), "ftp", settings.ftp);
 	cJSON_AddBoolToObject(json.get(), "check_updates", settings.check_updates);

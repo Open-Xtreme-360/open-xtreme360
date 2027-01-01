@@ -32,6 +32,7 @@ struct Settings {
 	bool other_pads = true;    // lets controllers that aren't the original's work
 
 	std::vector<std::string> servers = {}; // the addresses of the user's own, with games
+	std::vector<std::string> plugins_off = {}; // the ids of those that would stay loaded while games run
 
 	bool operator==(const Settings &) const = default;
 };

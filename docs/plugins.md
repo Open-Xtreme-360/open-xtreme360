@@ -5,7 +5,8 @@
 A plug-in is a folder with a `plugin.json` and one or more `.xex` files. It can be:
 
 - **a program**, opened from the Plug-ins tab, such as a browser;
-- **an emulator**, whose games show in the Games tab.
+- **an emulator**, whose games show in the Games tab;
+- **a resident**, which stays loaded while games run, such as a driver.
 
 Start from [xtreme360-emulators](https://github.com/msntsroot/xtreme360-emulators), a complete example.
 
@@ -49,12 +50,29 @@ emulators. Ignore any name you don't know.
 Updating replaces the plug-in's folder, except for files that start with `user-`: keep settings in those. Emulators keep
 saves in a `saves` folder beside the game.
 
-## 3. Try it
+## 3. If it stays loaded
+
+`"resident": "driver.xex"` is an [xsdk plugin](https://github.com/xenosworks/xsdk) with this in its memory:
+
+```c
+struct {
+	char magic[16];          // "xtreme360 plugin", aligned to 16 bytes
+	uint32_t format;         // 1
+	volatile uint32_t state; // 0 starting, 1 ready, 2 doesn't work on this console, 3 about to unload
+	volatile uint32_t quit;  // the launcher's: put everything back and unload
+	volatile uint32_t beats; // one more each second
+};
+```
+
+The launcher loads it as it opens, and takes it out when it's turned off, updated or removed. If the console stops in the
+first 5 seconds, it's turned off. [xtreme360-controllers](https://github.com/msntsroot/xtreme360-controllers) is an example.
+
+## 4. Try it
 
 Send the folder by FTP to `Hdd1/Xtreme360/plugins/<id>/` and open the launcher again. If it isn't in the Plug-ins tab,
 something in `plugin.json` is wrong.
 
-## 4. Publish it
+## 5. Publish it
 
 Put each file, without a `.zip`, in a GitHub release and [open an issue](https://github.com/msntsroot/xtreme360/issues)
 with the link. We look at the source, try it and add it to the signed catalog, the only place the launcher installs from.

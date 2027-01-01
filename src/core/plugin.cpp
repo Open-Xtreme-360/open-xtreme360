@@ -61,6 +61,7 @@ std::optional<Plugin> read_plugin(const cJSON *json)
 	plugin.names = texts_of(json, "name");
 	plugin.notes = texts_of(json, "note");
 	plugin.program = text_of(json, "program");
+	plugin.resident = text_of(json, "resident");
 	plugin.url = text_of(json, "url");
 	if (!is_id(plugin.id) || !parse_version(plugin.version) || !parse_version(plugin.launcher) || plugin.names.empty() || plugin.notes.empty())
 		return std::nullopt;
@@ -75,9 +76,7 @@ std::optional<Plugin> read_plugin(const cJSON *json)
 		file.bytes = static_cast<uint64_t>(bytes);
 		plugin.files.push_back(std::move(file));
 	}
-	const auto has = [&](const std::string &name) {
-		return std::any_of(plugin.files.begin(), plugin.files.end(), [&](const PluginFile &file) { return file.name == name; });
-	};
+	const auto has = [&](const std::string &name) { return plugin.file(name) != nullptr; };
 	cJSON_ArrayForEach(item, cJSON_GetObjectItemCaseSensitive(json, "systems")) {
 		RomSystem system = { text_of(item, "name"), {}, text_of(item, "program") };
 		const cJSON *extension;
@@ -91,7 +90,8 @@ std::optional<Plugin> read_plugin(const cJSON *json)
 			return std::nullopt;
 		plugin.systems.push_back(std::move(system));
 	}
-	if ((!plugin.program.empty() && !has(plugin.program)) || (plugin.program.empty() && plugin.systems.empty()) || plugin.bytes() > BYTES_MAX)
+	if ((!plugin.program.empty() && !has(plugin.program)) || (!plugin.resident.empty() && !has(plugin.resident))
+		|| (plugin.program.empty() && plugin.resident.empty() && plugin.systems.empty()) || plugin.bytes() > BYTES_MAX)
 		return std::nullopt;
 	const std::unique_ptr<char, decltype(&cJSON_free)> text(cJSON_Print(json), cJSON_free);
 	plugin.json = text ? text.get() : "";
@@ -112,6 +112,12 @@ uint64_t Plugin::bytes() const
 	for (const PluginFile &file : files)
 		all += file.bytes;
 	return all;
+}
+
+const PluginFile *Plugin::file(const std::string &name) const
+{
+	const auto found = std::find_if(files.begin(), files.end(), [&](const PluginFile &file) { return file.name == name; });
+	return found == files.end() ? nullptr : &*found;
 }
 
 const std::string &Plugin::name(const std::string &language) const { return in_language(names, language); }

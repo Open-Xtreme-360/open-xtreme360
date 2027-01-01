@@ -67,6 +67,8 @@ constexpr char PLAYED_FILE[] = "game:/playing.txt", PLAYED_NAME[] = "\\playing.t
 // There while the resident plugin starts. If it's still there the next time, the console stopped in the middle.
 constexpr char RESIDENT_MARK[] = "game:/xtremepad.starting";
 constexpr uint32_t RESIDENT_SURE_SECONDS = 5;
+// The same for the plug-ins that stay loaded: their ids, a line each.
+constexpr char PLUGINS_MARK[] = "game:/plugins.starting";
 constexpr char DOWNLOADS_FOLDER[] = "hdd:/Xtreme360/downloads"; // where the games go too, wherever this is
 constexpr char PLUGINS_FOLDER[] = "game:/plugins", PLUGINS_NAME[] = "\\plugins\\";
 constexpr char CATALOG_URL[] = "https://raw.githubusercontent.com/msntsroot/xtreme360/main/plugins/catalog.json";
@@ -224,6 +226,7 @@ private:
 	void start_resident();
 	void watch_resident();
 	void set_other_pads();
+	void watch_resident_plugins();
 	void take_play_time();
 	void answer(const x360::Request &request);
 	void scan();
@@ -254,6 +257,7 @@ private:
 		x360::Mailbox<std::vector<std::string>> images;
 		x360::Mailbox<std::string> new_cover;
 		x360::Mailbox<XtremepadLink *> resident;
+		x360::Mailbox<std::vector<std::string>> residents_refused; // the plug-ins that didn't start, once all were tried
 		std::atomic<bool> closing = false;
 	};
 	std::shared_ptr<Brought> brought_ = std::make_shared<Brought>();
@@ -272,6 +276,7 @@ private:
 	bool servers_asked_ = false;
 	std::vector<x360::Plugin> plugins_; // those installed
 	uint32_t plugin_changes_ = 0;
+	bool plugins_read_ = false, residents_checked_ = false;
 	bool looked_for_update_ = false;
 	bool updated_ = false;
 	uint32_t frame_ = 0;
@@ -288,6 +293,12 @@ private:
 	bool resident_marked_ = false;
 	bool resident_answered_ = false;
 	uint32_t resident_beats_ = 0, offers_seen_ = 0;
+	struct ResidentFile {
+		std::string id, path, sha256;
+		bool operator==(const ResidentFile &) const = default;
+	};
+	std::vector<ResidentFile> residents_; // those that are to stay loaded
+	std::optional<Clock::time_point> residents_started_;
 	std::optional<x360::StorageChecker> checker_;
 	Clock::time_point check_started_, job_started_;
 	FrameTimes times_;
@@ -756,6 +767,69 @@ void Launcher::watch_resident()
 	}
 }
 
+// Keeps loaded the plug-ins that want it and are on, and no others.
+void Launcher::watch_resident_plugins()
+{
+	// After the launcher's own, so that each answers for itself if the console stops.
+	if (!resident_answered_ || resident_marked_ || !plugins_read_)
+		return;
+	if (!residents_checked_) {
+		residents_checked_ = true;
+		const std::string stopped = x360::load_file(PLUGINS_MARK, 1024);
+		(void)remove(PLUGINS_MARK);
+		for (const x360::Plugin &plugin : plugins_) {
+			if (!stopped.contains(plugin.id + "\n"))
+				continue;
+			interface_.turn_off_plugin(plugin.id);
+			interface_.say("plugin_stopped_console", { plugin.name(interface_.language()) });
+			worker_->save_text(SETTINGS_FILE, x360::write_settings(interface_.settings()));
+		}
+	}
+	if (const auto refused = brought_->residents_refused.take()) {
+		residents_started_ = Clock::now();
+		for (const x360::Plugin &plugin : plugins_) {
+			if (std::find(refused->begin(), refused->end(), plugin.id) != refused->end())
+				interface_.say("plugin_not_started", { plugin.name(interface_.language()) });
+		}
+		// A controller may have been waiting for it.
+		if (resident_ && refused->size() < residents_.size())
+			resident_->offer = resident_->offer + 1;
+	}
+	if (residents_started_ && Clock::now() - *residents_started_ > std::chrono::seconds(RESIDENT_SURE_SECONDS)) {
+		residents_started_.reset();
+		worker_->post([] { (void)remove(PLUGINS_MARK); });
+	}
+	std::vector<ResidentFile> wanted;
+	const std::vector<std::string> &off = interface_.settings().plugins_off;
+	for (const x360::Plugin &plugin : plugins_) {
+		if (!plugin.resident.empty() && std::find(off.begin(), off.end(), plugin.id) == off.end())
+			wanted.push_back({ plugin.id, own_folder() + PLUGINS_NAME + plugin.id + "\\" + plugin.resident, plugin.file(plugin.resident)->sha256 });
+	}
+	if (wanted == residents_)
+		return;
+	worker_->post([brought = brought_, before = std::exchange(residents_, wanted), wanted] {
+		const auto in = [](const std::vector<ResidentFile> &list, const ResidentFile &file) { return std::find(list.begin(), list.end(), file) != list.end(); };
+		for (const ResidentFile &file : before) {
+			if (!in(wanted, file))
+				(void)stop_resident_plugin(file.path);
+		}
+		std::string ids;
+		for (const ResidentFile &file : wanted)
+			ids += in(before, file) ? "" : file.id + "\n";
+		if (ids.empty() || brought->closing || !x360::save_file(PLUGINS_MARK, ids))
+			return;
+		std::vector<std::string> refused;
+		for (const ResidentFile &file : wanted) {
+			if (in(before, file))
+				continue;
+			const std::string local = std::string(PLUGINS_FOLDER) + "/" + file.id + "/" + file.path.substr(file.path.find_last_of('\\') + 1);
+			if (x360::sha256(x360::load_file(local, 32 * 1024 * 1024)) != file.sha256 || !load_resident_plugin(file.path))
+				refused.push_back(file.id);
+		}
+		brought->residents_refused.put(std::move(refused));
+	});
+}
+
 void Launcher::set_other_pads()
 {
 	if (!resident_)
@@ -871,6 +945,7 @@ void Launcher::answer(const x360::Request &request)
 		stop_threads();
 		hold_resident(resident_);
 		(void)remove(RESIDENT_MARK);
+		(void)remove(PLUGINS_MARK);
 		if (request.power == x360::Power::OriginalMenu)
 			(void)launch_original_menu();
 		else
@@ -899,6 +974,7 @@ void Launcher::watch_plugins()
 		return;
 	plugin_changes_ = changes;
 	plugins_ = store_->installed();
+	plugins_read_ = true;
 	interface_.set_plugins(plugins_, store_->available());
 	if (!scanned_.empty())
 		scan();
@@ -1097,6 +1173,7 @@ void Launcher::leave_for(const std::function<std::string()> &launch)
 	stop_threads();
 	hold_resident(resident_);
 	(void)remove(RESIDENT_MARK);
+	(void)remove(PLUGINS_MARK);
 	xsdk_log_write("start: %s", launch().c_str());
 	if (resident_) {
 		resident_->play_state = XTREMEPAD_IDLE;
@@ -1153,6 +1230,7 @@ bool Launcher::run()
 		watch_update();
 		watch_resident();
 		watch_plugins();
+		watch_resident_plugins();
 		watch_downloads(frame);
 		if (frame % 60 == 0)
 			refresh_status();

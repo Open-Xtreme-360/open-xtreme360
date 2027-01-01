@@ -5,7 +5,8 @@
 Um plug-in é uma pasta com um `plugin.json` e um ou mais arquivos `.xex`. Ele pode ser:
 
 - **um programa**, aberto pela aba Plug-ins, como um navegador;
-- **um emulador**, com os jogos aparecendo na aba Jogos.
+- **um emulador**, com os jogos aparecendo na aba Jogos;
+- **um residente**, que fica carregado durante os jogos, como um driver.
 
 Comece pelo [xtreme360-emulators](https://github.com/msntsroot/xtreme360-emulators), um exemplo completo.
 
@@ -49,12 +50,29 @@ emuladores. Ignore os nomes que não conhecer.
 Atualizar troca a pasta do plug-in, menos os arquivos que começam com `user-`: guarde neles os ajustes. Emuladores guardam
 os saves numa pasta `saves` ao lado do jogo.
 
-## 3. Teste
+## 3. Se ele fica carregado
+
+`"resident": "driver.xex"` é um [plugin do xsdk](https://github.com/xenosworks/xsdk) com isto na memória:
+
+```c
+struct {
+	char magic[16];          // "xtreme360 plugin", aligned to 16 bytes
+	uint32_t format;         // 1
+	volatile uint32_t state; // 0 starting, 1 ready, 2 doesn't work on this console, 3 about to unload
+	volatile uint32_t quit;  // the launcher's: put everything back and unload
+	volatile uint32_t beats; // one more each second
+};
+```
+
+O launcher carrega ao abrir e retira ao desligar, atualizar ou remover. Se o console parar nos primeiros 5 segundos, ele é
+desligado. O [xtreme360-controllers](https://github.com/msntsroot/xtreme360-controllers) é um exemplo.
+
+## 4. Teste
 
 Envie a pasta por FTP para `Hdd1/Xtreme360/plugins/<id>/` e abra o launcher de novo. Se ele não estiver na aba Plug-ins,
 há algo errado no `plugin.json`.
 
-## 4. Publique
+## 5. Publique
 
 Ponha cada arquivo, sem `.zip`, numa release do GitHub e [abra uma issue](https://github.com/msntsroot/xtreme360/issues)
 com o link. Nós olhamos o código, testamos e o incluímos no catálogo assinado, o único lugar de onde o launcher instala.
