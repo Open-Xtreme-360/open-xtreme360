@@ -65,6 +65,9 @@ void Interface::say(const char *key, std::initializer_list<std::string_view> val
 	constexpr float SECONDS = 4;
 	message_ = texts_.get(key, values);
 	message_left_ = SECONDS;
+	constexpr size_t SAID_MAX = 8;
+	if (said_.size() < SAID_MAX)
+		said_.push_back(key);
 }
 
 const Game *Interface::find(const std::string &path) const
@@ -532,7 +535,7 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 		else if (section_ == System && (update_.state <= UpdateStatus::Current || update_.state == UpdateStatus::Failed) && update_.state != UpdateStatus::Checking)
 			hint("A", GREEN, "update_look");
 		if (section_ == System)
-			hint("X", BLUE, status.bad_memory ? "system_check_again" : "system_check");
+			hint("X", BLUE, status.bad_memory ? "system_check_again" : "system_check"), hint("Y", YELLOW, "events_save");
 		break;
 	default:
 		hint("A", GREEN, in_results_ ? "action_open" : "search_type");

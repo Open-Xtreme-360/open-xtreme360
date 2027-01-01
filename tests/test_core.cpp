@@ -23,6 +23,7 @@
 #include "core/cover.h"
 #include "core/cover_address.h"
 #include "pad/mapping.h"
+#include "core/event_log.h"
 #include "core/file.h"
 #include "core/kept_file.h"
 #include "core/files.h"
@@ -595,6 +596,59 @@ static void test_settings()
 	settings.language = "pt-BR";
 	CHECK(parse_settings(write_settings(settings)) == settings && parse_settings(write_settings({})) == Settings());
 	CHECK(parse_settings("{") == Settings() && parse_settings(R"({"ftp":1,"language":5,"games":[],"apps":7})") == Settings());
+}
+
+static void test_events()
+{
+	CHECK(without_addresses("ftp://a:b@192.168.0.5/x and 10.1.2.3:8360, or 10.1.2.3") == "(address) and (address), or (address)");
+	CHECK(without_addresses("Xtreme360 0.0.5, kernel 17559, 045E:0000, 1.2.3, 1234.5.6.7\nx") == "Xtreme360 0.0.5, kernel 17559, 045E:0000, 1.2.3, 1234.5.6.7 x");
+	CHECK(without_addresses("").empty() && without_addresses("1.2.3.") == "1.2.3." && without_addresses("1.2.3.4") == "(address)");
+
+	const std::string path = (fs::temp_directory_path() / "xtreme360-events.txt").string();
+	fs::remove(path);
+	const auto text = [&] { return load_file(path, 1 << 20); };
+	{
+		EventLog log(path);
+		log.begin("Xtreme360 0.0.5");
+		CHECK(text().starts_with("Xtreme360's events") && text().contains(" START Xtreme360 0.0.5\n") && !text().contains("goodbye"));
+		log.add("Turning off the plug-in controllers");
+	}
+	{
+		// It's kept, and what came last before it stopped is told.
+		EventLog log(path);
+		log.begin("again");
+		CHECK(text().contains("no goodbye") && text().contains(": Turning off the plug-in controllers\n") && text().ends_with("controllers\n"));
+		log.end("Opening Tobu Tobu Girl");
+	}
+	{
+		EventLog log(path);
+		const size_t before = text().size();
+		log.begin("third");
+		CHECK(text().substr(before).contains("START third") && !text().substr(before).contains("goodbye"));
+		// It never grows past its most, and keeps whole lines, the newest.
+		for (int i = 0; i < 3000; i++)
+			log.add("line " + std::to_string(i) + " at 192.168.0.5");
+		const std::string now = text();
+		CHECK(now.size() <= EventLog::BYTES_MAX && now.size() > EventLog::BYTES_MAX / 3 && now.starts_with("Xtreme360's events") && now.ends_with("line 2999 at (address)\n"));
+		CHECK(now.substr(now.find("\n\n") + 2).starts_with("20") && !now.contains("192.168"));
+	}
+	{
+		// What's older than two days goes, but what came last is still told.
+		const auto line = [](int hours, const char *what) {
+			const time_t then = time(nullptr) - hours * 3600;
+			char start[32];
+			strftime(start, sizeof start, "%Y-%m-%d %H:%M:%S       ", localtime(&then));
+			return start + std::string(what) + "\n";
+		};
+		std::ofstream(path) << line(80, "three days ago") << line(49, "two days and an hour ago") << line(40, "yesterday") << "2005-11-22 00:00:10       without a date\n" << line(3, "today");
+		EventLog(path).begin("x");
+		CHECK(!text().contains("days") && text().contains("yesterday") && text().contains("without a date") && text().contains("controllers") == false && text().contains(": today\n"));
+		std::ofstream(path) << line(80, "three days ago");
+		EventLog(path).begin("x");
+		const std::string left = text();
+		CHECK(left.contains(": three days ago\n") && std::count(left.begin(), left.end(), '\n') == 5);
+	}
+	fs::remove(path);
 }
 
 static void test_search()
@@ -1438,12 +1492,16 @@ static void test_downloads()
 		auto downloads = open();
 		downloads->add("http://s/", game);
 		CHECK(reaches(*downloads, Download::Running));
+		for (int i = 0; i < 5000 && !downloads->list().at(0).done; i++)
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
 		downloads->pause("a");
 		CHECK(reaches(*downloads, Download::Paused));
 		std::this_thread::sleep_for(std::chrono::milliseconds(50));
+		const uint64_t done = downloads->list().at(0).done;
 		downloads.reset();
 		downloads = open();
-		CHECK(reaches(*downloads, Download::Paused));
+		// It still shows how much has come.
+		CHECK(reaches(*downloads, Download::Paused) && done && downloads->list().at(0).done == done);
 		downloads->remove("a");
 		for (int i = 0; i < 5000 && fs::exists("hdd/Xtreme360/downloads/" + sha256("http://s/\na").substr(0, 16)); i++)
 			std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -2161,6 +2219,7 @@ int main(int argc, char **argv)
 	// So that what failed shows even if a later check stops the program.
 	(void)setvbuf(stdout, nullptr, _IOLBF, BUFSIZ);
 	test_settings();
+	test_events();
 	test_search();
 	test_files();
 	test_saved_library();

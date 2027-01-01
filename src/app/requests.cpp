@@ -143,11 +143,14 @@ void Launcher::answer(const Request &request)
 			});
 		}
 	}
+	if (!request.save_events.empty())
+		save_events(request.save_events);
 	if (request.cancel_job && runner_)
 		runner_->cancel();
 	if (request.power != Power::None) {
 		stop_threads();
 		leave_residents();
+		events().end(request.power == Power::OriginalMenu ? "Opening the original menu" : request.power == Power::Restart ? "Restarting the console" : "Turning the console off");
 		if (request.power == Power::OriginalMenu)
 			(void)launch_original_menu();
 		else
@@ -158,11 +161,14 @@ void Launcher::answer(const Request &request)
 }
 
 // Ends the launcher for another title. Returns only if that one didn't start.
-void Launcher::leave_for(const std::function<std::string()> &launch)
+void Launcher::leave_for(const std::string &what, const std::function<std::string()> &launch)
 {
 	stop_threads();
 	leave_residents();
-	xsdk_log_write("start: %s", launch().c_str());
+	events().end("Opening " + what);
+	const std::string why = launch();
+	xsdk_log_write("start: %s", why.c_str());
+	events().add("It didn't open: " + why);
 	if (resident_) {
 		resident_->play_state = XTREMEPAD_IDLE;
 	}
@@ -195,7 +201,7 @@ void Launcher::start(const Game &game)
 		resident_->play_seconds = 0;
 		resident_->play_state = XTREMEPAD_ARMED;
 	}
-	leave_for(launch);
+	leave_for(game.name + (game.system.empty() ? "" : ", " + game.system), launch);
 }
 
 // Everything that can go wrong does before the launcher ends: the server is asked, and the game's first bytes come through
@@ -243,7 +249,7 @@ void Launcher::prepare_network(const std::string &server, const ServerGame &game
 void Launcher::start_network(const std::string &path)
 {
 	// Its time isn't counted, as it isn't one of the library's.
-	leave_for([path] { return path.starts_with("Content/") ? launch_package("net:/" + path) : launch_xex(network_path(path)); });
+	leave_for("a game from its server, over the network", [path] { return path.starts_with("Content/") ? launch_package("net:/" + path) : launch_xex(network_path(path)); });
 	interface_.say("network_not_ready");
 }
 
@@ -253,7 +259,7 @@ void Launcher::open_plugin(const std::string &id)
 	const auto plugin = std::find_if(on.begin(), on.end(), [&](const Plugin &one) { return one.id == id; });
 	if (plugin == on.end() || plugin->program.empty())
 		return;
-	leave_for([path = own_folder() + PLUGINS_NAME + id + "\\" + plugin->program, data = plugin_data("")] { return launch_plugin(path, data); });
+	leave_for("the plug-in " + id, [path = own_folder() + PLUGINS_NAME + id + "\\" + plugin->program, data = plugin_data("")] { return launch_plugin(path, data); });
 }
 
 } // namespace x360

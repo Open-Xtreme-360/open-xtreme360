@@ -56,6 +56,7 @@ void Launcher::start_resident()
 			stops = judge_stops(starting, load_file(PLUGINS_STOPPED, 1024));
 			const auto said = [](std::string ids) { return std::replace(ids.begin(), ids.end(), '\n', ' '), ids; };
 			xsdk_log_write("plugins: the console stopped as these started: once %s; again, so turned off: %s", said(stops.once).c_str(), said(stops.off).c_str());
+			events().add("The console stopped the last time these plug-ins were starting: " + said(stops.once + stops.off) + (stops.off.empty() ? "" : "and it was the second time, so they're off now: " + said(stops.off)));
 			if (stops.once.empty())
 				(void)remove(PLUGINS_STOPPED);
 			else
@@ -139,8 +140,10 @@ void Launcher::watch_resident_plugins()
 		const auto in = [](const std::vector<ResidentFile> &list, const ResidentFile &file) { return std::find(list.begin(), list.end(), file) != list.end(); };
 		for (const ResidentFile &file : before) {
 			const bool stays = std::any_of(wanted.begin(), wanted.end(), [&](const ResidentFile &one) { return one.path == file.path; });
-			if (!stays || (!file.sha256.empty() && !in(wanted, file)))
-				(void)stop_resident_plugin(file.path);
+			if (!stays || (!file.sha256.empty() && !in(wanted, file))) {
+				events().add("Turning off the plug-in " + file.id);
+				events().add("The plug-in " + file.id + (stop_resident_plugin(file.path) ? " is off" : " didn't leave"));
+			}
 		}
 		std::string ids;
 		for (const ResidentFile &file : wanted)
@@ -154,7 +157,10 @@ void Launcher::watch_resident_plugins()
 			if (in(before, file))
 				continue;
 			const std::string local = std::string(PLUGINS_FOLDER) + "/" + file.id + "/" + file.path.substr(file.path.find_last_of('\\') + 1);
-			if (sha256(load_file(local, 32 * 1024 * 1024)) != file.sha256 || !load_resident_plugin(file.path))
+			events().add("Starting the plug-in " + file.id);
+			const bool whole = sha256(load_file(local, 32 * 1024 * 1024)) == file.sha256, started = whole && load_resident_plugin(file.path);
+			events().add("The plug-in " + file.id + (started ? " started" : whole ? " didn't start" : " isn't as it was installed, so it wasn't started"));
+			if (!started)
 				refused.push_back(file.id);
 		}
 		brought->residents_refused.put(std::move(refused));
@@ -175,6 +181,7 @@ void Launcher::take_play_time(const std::string &kept)
 	if (!played)
 		return;
 	log("played: " + played->path + ": " + std::to_string(played->seconds) + " s");
+	event("Back from the game, after " + std::to_string(played->seconds / 60) + " min");
 	if (const uint32_t minutes = minutes_played(played->seconds))
 		change_game(played->path, [minutes](Game &game) { game.play_minutes += minutes; });
 }

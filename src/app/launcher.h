@@ -14,6 +14,7 @@
 #include "app/frame_times.h"
 #include "app/readings.h"
 #include "core/cover.h"
+#include "core/event_log.h"
 #include "core/files.h"
 #include "core/library_worker.h"
 #include "core/mailbox.h"
@@ -55,6 +56,9 @@ constexpr uint32_t CONTROLLERS = 4;
 constexpr uint32_t BEGIN_TIMEOUT_MS = 5000;
 constexpr uint32_t DISK_THREAD = 4, SPARE_THREAD = 5;
 
+// What who reports a bug sends.
+EventLog &events();
+
 class Launcher {
 public:
 	Launcher();
@@ -68,7 +72,7 @@ private:
 	void stop_threads();
 	void start_ftp();
 	void start(const Game &game);
-	void leave_for(const std::function<std::string()> &launch);
+	void leave_for(const std::string &what, const std::function<std::string()> &launch);
 	void open_plugin(const std::string &id);
 	void prepare_network(const std::string &server, const ServerGame &game);
 	void start_network(const std::string &path);
@@ -80,6 +84,10 @@ private:
 	void take_results();
 	void measure_next();
 	void log(std::string text);
+	void event(std::string what);
+	void tell(const std::string &about, const std::string &what);
+	void watch_events();
+	void save_events(const std::string &drive);
 	void log_stall(uint32_t frame, uint32_t waited_ms);
 	void watch_menu(uint32_t frame);
 	void refresh_status();
@@ -151,6 +159,7 @@ private:
 		Mailbox<std::vector<std::string>> residents_refused; // the plug-ins that didn't start, once all were tried
 		Mailbox<bool> recovered; // something of the user's, from a copy or a snapshot
 		Mailbox<std::pair<std::string, const char *>> network; // the path of what can be played from its server, or what to say
+		Mailbox<bool> events_saved; // on the USB drive
 		std::atomic<bool> closing = false;
 	};
 	std::shared_ptr<Brought> brought_ = std::make_shared<Brought>();
@@ -206,6 +215,8 @@ private:
 	std::optional<StorageChecker> checker_;
 	Clock::time_point check_started_, job_started_;
 	FrameTimes times_;
+	std::map<std::string, std::string> told_; // the last event about each thing
+	std::pair<std::string, int> driven_[CONTROLLER_PLACES]; // what the plug-in's driver says of each, and for how many seconds
 	HANDLE system_events_ = XamNotifyCreateListener(1, 0);
 	bool menu_open_ = false; // the Xbox menu, over the launcher
 	bool profile_changed_ = true;

@@ -30,7 +30,7 @@ set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
 add_subdirectory(third_party/mbedtls-xenon mbedtls EXCLUDE_FROM_ALL)
 target_compile_options(mbedcrypto PRIVATE ${fast})
 
-add_library(core STATIC src/core/aurora_art.cpp src/core/clock.cpp src/core/cover.cpp src/core/cover_address.cpp src/core/file.cpp src/core/files.cpp src/core/game_server.cpp src/core/kept_file.cpp src/core/language.cpp src/core/library.cpp src/core/library_worker.cpp
+add_library(core STATIC src/core/aurora_art.cpp src/core/clock.cpp src/core/cover.cpp src/core/cover_address.cpp src/core/event_log.cpp src/core/file.cpp src/core/files.cpp src/core/game_server.cpp src/core/kept_file.cpp src/core/language.cpp src/core/library.cpp src/core/library_worker.cpp
 	src/core/navigation.cpp src/core/network_kept.cpp src/core/network_list.cpp src/core/package.cpp src/core/picture.cpp src/core/playtime.cpp src/core/plugin.cpp src/core/qr_code.cpp src/core/ready_picture.cpp src/core/release_notes.cpp src/core/saved_library.cpp src/core/search.cpp src/core/settings.cpp src/core/shelf.cpp src/core/storage_check.cpp
 	src/core/text.cpp src/core/theme.cpp src/pad/mapping.cpp src/pad/models.cpp
 	src/core/speed_history.cpp src/core/xbe.cpp src/core/xex.cpp src/services/downloads.cpp src/services/ftp.cpp src/services/ftp_session.cpp src/services/game_servers.cpp src/services/internet_clock.cpp src/services/updater.cpp
@@ -71,7 +71,7 @@ if(XSDK)
 	add_subdirectory(third_party/open-avatar-lib avatar EXCLUDE_FROM_ALL)
 	target_compile_options(xsdk_avatar PRIVATE $<$<COMPILE_LANGUAGE:C>:-include${CMAKE_CURRENT_SOURCE_DIR}/src/platform/xbox/avatar_shim.h> -DXTREME360_AVATAR_LIBRARY)
 
-	add_executable(xtreme360 src/app/avatar.cpp src/app/frame_times.cpp src/app/launcher.cpp src/app/main.cpp src/app/online.cpp src/app/pads.cpp
+	add_executable(xtreme360 src/app/avatar.cpp src/app/events.cpp src/app/frame_times.cpp src/app/launcher.cpp src/app/main.cpp src/app/online.cpp src/app/pads.cpp
 		src/app/pictures.cpp src/app/plugins.cpp src/app/readings.cpp src/app/remote.cpp src/app/requests.cpp
 		src/platform/xbox/avatar_shim.c src/platform/xbox/console.cpp src/platform/xbox/https.cpp src/platform/xbox/resident.cpp)
 	target_link_libraries(xtreme360 PRIVATE ui xsdk_avatar CURL::libcurl mbedtls m)

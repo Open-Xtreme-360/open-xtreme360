@@ -266,6 +266,7 @@ void Launcher::log_stall(uint32_t frame, uint32_t waited_ms)
 		static_cast<unsigned>(shown.system_frames), static_cast<unsigned>(gpu.system_draws), static_cast<unsigned>(gpu.swap_fence),
 		static_cast<unsigned>(gpu.swap_fence_landed));
 	log(text);
+	event("The screen has been stopped for " + std::to_string(waited_ms / 1000) + " s" + (menu_open_ ? ", under the Xbox menu" : ""));
 }
 
 // The Xbox menu, or a dialog of the console's, opening and closing, and profiles signing in and out.
@@ -280,6 +281,7 @@ void Launcher::watch_menu(uint32_t frame)
 			continue;
 		menu_open_ = open;
 		log("menu: " + std::string(open ? "opened" : "closed") + " at frame " + std::to_string(frame));
+		event(open ? "The Xbox menu, or a window of it, opened" : "The Xbox menu closed");
 	}
 }
 
@@ -314,6 +316,7 @@ void Launcher::take_results()
 		std::transform(plugins_.begin(), plugins_.end(), std::back_inserter(all), plugin_face);
 		cover_loader_->prepare_ahead(all, [] { (void)xsdk_thread_move(SPARE_THREAD); });
 		log("library: " + std::to_string(library_.games.size()) + " games");
+		tell("Games and apps on the console:", std::to_string(library_.games.size()));
 	}
 	if (const auto measured = worker_->take_measure()) {
 		const auto game = std::find_if(library_.games.begin(), library_.games.end(), [&](const Game &g) { return g.path == measured->first; });
@@ -356,6 +359,8 @@ void Launcher::take_results()
 		interface_.set_images(*images);
 	if (brought_->recovered.take())
 		interface_.say("kept_recovered");
+	if (const auto saved = brought_->events_saved.take())
+		interface_.say(*saved ? "events_saved" : "events_not_saved");
 	if (const auto path = brought_->new_cover.take())
 		forget_cover(*path);
 	if (runner_) {
@@ -364,6 +369,8 @@ void Launcher::take_results()
 		if (progress.finished) {
 			log("files: " + progress.name + ": error " + std::to_string(static_cast<int>(progress.error)) + ", "
 				+ std::to_string(progress.done >> 20) + " MB in " + std::to_string(static_cast<int>(milliseconds_since(job_started_))) + " ms");
+			constexpr const char *ENDED[] = { "done", "no space", "there's another one in its place", "it's protected", "it couldn't be read", "it couldn't be written", "it came damaged", "cancelled" };
+			event(std::string("Files: ") + ENDED[static_cast<int>(progress.error)]);
 			runner_.reset();
 			scan();
 		}
@@ -378,6 +385,7 @@ void Launcher::take_results()
 	if (const auto check = checker_ ? checker_->result() : std::nullopt) {
 		log("storage check: " + std::to_string(check->bytes >> 20) + " MB in " + std::to_string(static_cast<int>(milliseconds_since(check_started_)))
 			+ " ms, " + std::to_string(check->bad_files) + " bad files" + (check->complete ? "" : ", cut short"));
+		event((checking_internal_ ? "The internal memory's check: " : "The hard drive's check: ") + std::to_string(check->bad_files) + " bad files" + (check->complete ? "" : ", cut short"));
 		checker_.reset();
 		if (checking_internal_ && (check->complete || check->bad_files))
 			bad_memory_ = check->bad_files > 0;
@@ -492,6 +500,9 @@ bool Launcher::run()
 #ifdef XTREME360_DEV
 	log("memory: screen open: " + describe_memory());
 #endif
+	set_time_zone();
+	events().begin("Xtreme360 " XTREME360_VERSION ", kernel " + std::to_string(XboxKrnlVersion->build) + ", " + std::to_string(width_) + "x"
+		+ std::to_string(height_) + ", in " + interface_.language());
 	sign_in_last();
 	start_resident();
 	uint32_t frame = 0;
@@ -511,8 +522,10 @@ bool Launcher::run()
 		steps.mark("plugins");
 		watch_downloads(frame);
 		steps.mark("downloads");
-		if (frame % 60 == 0)
+		if (frame % 60 == 0) {
 			refresh_status();
+			watch_events();
+		}
 		steps.mark("status");
 		const Request request = interface_.update(pressed);
 #ifdef XTREME360_DEV
@@ -611,6 +624,7 @@ bool Launcher::run()
 	}
 	stop_threads();
 	leave_residents();
+	events().end(updated_ ? "Restarting, as a new version is installed" : "Restarting the launcher");
 	(void)launch_xex(updated_ ? PROGRAM_FILE : ExLoadedImageName);
 	return false;
 }

@@ -104,6 +104,18 @@ Pictures of a real console, with free games. What belongs to others, or is priva
 
 Does it work on yours? [Tell us](https://github.com/Open-Xtreme-360/open-xtreme360/issues) the model and kernel, and what went wrong if it didn't.
 
+## Something went wrong?
+
+[Open an issue](https://github.com/Open-Xtreme-360/open-xtreme360/issues/new/choose), in English or Portuguese, with:
+
+1. **What you were doing** when it happened, and whether it happens again. A photo of the TV helps.
+2. **Your console and the launcher's version**, as in Settings, System.
+3. **The event log.** Connect a USB drive, open Settings, System, and press **Y**. Attach the file `xtreme360-events.txt`.
+   By FTP, it's `Hdd1/Xtreme360/events.txt`.
+
+If the console hangs, turn it off and on, and only then save the log: what came before is still in it. It tells what the
+launcher did in the last two days, with the names of games, but no addresses, passwords or profile names.
+
 ## Taking part
 
 - **Translate:** copy `lang/en.json` to your language's code, such as `lang/es.json`, translate the texts and open a pull request.

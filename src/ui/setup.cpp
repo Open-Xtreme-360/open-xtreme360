@@ -35,6 +35,10 @@ void Interface::update_setup(uint16_t pressed, Request &request)
 		request.check_memory = true;
 		return;
 	}
+	if (section_ == System && pressed & BUTTON_Y) {
+		const auto usb = std::find_if(drives_.begin(), drives_.end(), [](const Drive &drive) { return drive.kind == Drive::Usb && !drive.unreadable; });
+		return usb == drives_.end() ? say("events_no_usb") : void(request.save_events = usb->root);
+	}
 	if (section_ == System && pressed & BUTTON_A) {
 		if (update_.state == UpdateStatus::Available)
 			ask(texts_.get("update_title", { update_.version }), texts_.get("update_note"), texts_.get("update_now"), [](Request &r) { r.install_update = true; });

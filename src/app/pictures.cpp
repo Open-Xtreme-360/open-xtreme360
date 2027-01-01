@@ -32,6 +32,9 @@ void Launcher::take_covers()
 	const Clock::time_point began = Clock::now();
 	while (const auto tried = cover_loader_ ? cover_loader_->take_tried() : std::nullopt) {
 		log("covers: " + shown_url(tried->first) + (tried->second == CoversState::Works ? ": works" : tried->second == CoversState::Empty ? ": answers, with no covers" : ": no answer"));
+		const std::vector<std::string> &covers = interface_.settings().covers;
+		const auto place = std::find(covers.begin(), covers.end(), tried->first) - covers.begin() + 1;
+		tell("Covers address " + std::to_string(place), tried->second == CoversState::Works ? "works" : tried->second == CoversState::Empty ? "answers, with no covers" : "doesn't answer");
 		interface_.set_covers_state(tried->first, tried->second);
 	}
 	// Those that have none, and haven't been in sight for a while.

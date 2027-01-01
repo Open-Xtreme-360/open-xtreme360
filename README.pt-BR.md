@@ -103,6 +103,18 @@ Fotos de um console de verdade, com jogos livres. O que é de terceiros, ou priv
 
 Funciona no seu? [Conte para nós](https://github.com/Open-Xtreme-360/open-xtreme360/issues) o modelo e o kernel, e o que deu errado, se não funcionou.
 
+## Algo deu errado?
+
+[Abra uma issue](https://github.com/Open-Xtreme-360/open-xtreme360/issues/new/choose), em português ou inglês, com:
+
+1. **O que você estava fazendo** quando aconteceu, e se acontece de novo. Uma foto da TV ajuda.
+2. **Seu console e a versão do launcher**, como aparecem em Ajustes, Sistema.
+3. **O registro de eventos.** Conecte um pendrive, abra Ajustes, Sistema, e aperte **Y**. Anexe o arquivo
+   `xtreme360-events.txt`. Por FTP, ele é `Hdd1/Xtreme360/events.txt`.
+
+Se o console travar, desligue e ligue, e só depois salve o registro: o que veio antes continua nele. Ele conta o que o
+launcher fez nos últimos dois dias, com os nomes dos jogos, mas sem endereços, senhas nem nomes de perfil.
+
 ## Participar
 
 - **Traduzir:** copie `lang/en.json` para o código do seu idioma, como `lang/es.json`, traduza os textos e abra um pull

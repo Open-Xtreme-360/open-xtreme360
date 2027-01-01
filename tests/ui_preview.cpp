@@ -784,6 +784,17 @@ int main(int argc, char **argv)
 		CHECK(!some.b_closes());
 	}
 
+	// The event log goes to a USB drive, if there's one it can go to.
+	{
+		Interface some({}, languages(), "en", {});
+		for (const uint16_t button : { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN })
+			(void)some.update(button);
+		some.set_drives({ { Drive::HardDrive, 0, "hdd:/", 100, 50 }, { Drive::Usb, 1, "usb0:/", 0, 0, true } });
+		CHECK(some.update(BUTTON_Y).save_events.empty() && some.take_said() == std::vector<std::string>{ "events_no_usb" } && some.take_said().empty());
+		some.set_drives({ { Drive::HardDrive, 0, "hdd:/", 100, 50 }, { Drive::Usb, 2, "usb1:/", 100, 50 } });
+		CHECK(some.update(BUTTON_Y).save_events == "usb1:/" && some.take_said().empty());
+	}
+
 	// With private data hidden, the screens are the same whoever it is, and aren't otherwise.
 	{
 		const auto draw = [&](bool hide, bool other, std::initializer_list<uint16_t> buttons) {

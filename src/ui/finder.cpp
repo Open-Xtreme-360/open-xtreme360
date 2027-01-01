@@ -52,6 +52,7 @@ void Interface::build_index()
 		{ "assistants", "mcp ia ai claude assistente assistant", Network },
 		{ "system_heat", "cpu gpu", System },
 		{ "system_check", "defeito saves interna internal", System },
+		{ "events_save", "erro problema defeito relatar bug issue log registro report usb pendrive", System },
 		{ "system_storage", "hd disco disk memoria memory", System },
 		{ "settings_credits", "doar doacao apoiar bitcoin pix autor donate donation support author", Credits },
 		{ "settings_news", "changelog recursos versao ajuda guia manual docs github features help guide", News },

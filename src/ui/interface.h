@@ -88,6 +88,7 @@ struct Request {
 	bool save_profiles = false; // the controllers', which the plug-in's driver has
 	bool new_password = false;
 	bool check_memory = false;
+	std::string save_events; // the drive to copy the event log to
 	bool check_update = false;
 	bool install_update = false;
 	bool sign_in = false; // the console's own choice of profile
@@ -118,6 +119,8 @@ struct LanguageFile {
 // The screens: what's selected, how it moves and how it's drawn. It knows nothing of the console, so a PC draws it too.
 class Interface {
 public:
+	enum Tab { Home, Games, Apps, Files, Plugins, Setup, Search, TAB_COUNT };
+
 	// languages starts with English. console_language is a code, used until one is chosen.
 	Interface(Theme theme, std::vector<LanguageFile> languages, std::string console_language, Settings settings);
 
@@ -154,6 +157,9 @@ public:
 	// The games Home shows, the last played first.
 	const std::vector<Game> &recent() const { return recent_; }
 	void say(const char *key, std::initializer_list<std::string_view> values = {});
+	// What it said since this was last asked, by the texts' names.
+	std::vector<std::string> take_said() { return std::exchange(said_, {}); }
+	Tab tab() const { return tab_; }
 
 	// Takes the buttons just pressed.
 	Request update(uint16_t pressed);
@@ -170,7 +176,6 @@ public:
 	void draw(const Status &status, float width, float seconds);
 
 private:
-	enum Tab { Home, Games, Apps, Files, Plugins, Setup, Search, TAB_COUNT };
 	static constexpr const char *TAB_NAMES[] = { "tab_home", "tab_games", "tab_apps", "tab_files", "tab_plugins", "tab_settings" };
 	enum Section { Controllers, Look, Tongue, General, Network, System, Credits, News, SECTION_COUNT };
 	struct Grid {
@@ -470,6 +475,7 @@ private:
 	std::optional<Dialog> dialog_;
 	std::optional<NameEntry> name_;
 	std::string message_;
+	std::vector<std::string> said_;
 	float message_left_ = 0;
 	std::map<std::string, CoversState> covers_states_;
 	bool covers_tried_ = false;
