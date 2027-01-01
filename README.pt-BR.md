@@ -13,9 +13,10 @@ Launcher livre e de código aberto para Xbox 360 com RGH ou JTAG.
 
 - Abre jogos em pasta, GOD e XBLA, e homebrews, com capas de [um endereço seu](https://open-xtreme-360.github.io/open-xtreme360/server/)
 - Copia, move e apaga arquivos entre HD e pendrive, e por FTP
-- Atualiza a si mesmo e instala plug-ins, como emuladores (a partir da 0.0.3)
-- Instala jogos de [um servidor seu](https://open-xtreme-360.github.io/open-xtreme360/server/), mesmo se a rede cair (a partir da
-  0.0.3)
+- Atualiza a si mesmo e instala plug-ins: [emuladores](https://open-xtreme-360.github.io/open-xtreme360/emulators/), [navegador](https://open-xtreme-360.github.io/open-xtreme360/browser/) e
+  [mais controles](https://open-xtreme-360.github.io/open-xtreme360/controllers/)
+- Instala jogos de [um servidor seu](https://open-xtreme-360.github.io/open-xtreme360/server/), mesmo se a rede cair
+- Deixa um [assistente de IA](https://open-xtreme-360.github.io/open-xtreme360/assistants/) ver seus jogos e abrir um, se você permitir
 - Fica com as suas cores, em Full HD de verdade a 60 quadros por segundo
 
 | | |

@@ -13,9 +13,10 @@ A free, open source launcher for Xbox 360 consoles with RGH or JTAG.
 
 - Opens extracted, GOD and XBLA games, and homebrew, with covers from [an address of your own](https://open-xtreme-360.github.io/open-xtreme360/server/)
 - Copies, moves and deletes files between the hard drive and USB, and by FTP
-- Updates itself, and installs plug-ins such as emulators (from 0.0.3 on)
-- Installs games from [a server of your own](https://open-xtreme-360.github.io/open-xtreme360/server/), even if the network drops (from
-  0.0.3 on)
+- Updates itself, and installs plug-ins: [emulators](https://open-xtreme-360.github.io/open-xtreme360/emulators/), a [browser](https://open-xtreme-360.github.io/open-xtreme360/browser/) and
+  [more controllers](https://open-xtreme-360.github.io/open-xtreme360/controllers/)
+- Installs games from [a server of your own](https://open-xtreme-360.github.io/open-xtreme360/server/), even if the network drops
+- Lets an [AI assistant](https://open-xtreme-360.github.io/open-xtreme360/assistants/) see your games and open one, if you allow it
 - Takes your colors, in real Full HD at 60 frames per second
 
 | | |
