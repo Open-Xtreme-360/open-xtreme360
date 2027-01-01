@@ -27,8 +27,10 @@ struct Shelf {
 	// Of each one: what a search looks in, one after the other with a line's end between them, and where each starts.
 	std::string words;
 	std::vector<uint32_t> starts;
-	// By path and by title ID, to tell which ones the console has, by name for those without a path, and by their own ID.
-	std::vector<std::pair<std::string, uint32_t>> paths, names, ids;
+	// By what their paths sum up to, and by title ID, to tell which ones the console has; the names of those without a path; and
+	// the places by their own ID.
+	std::vector<std::pair<uint32_t, uint32_t>> paths, names;
+	std::vector<uint32_t> ids;
 	std::vector<std::pair<uint32_t, uint32_t>> titles;
 
 	std::string_view word(size_t at) const { return std::string_view(words).substr(starts[at], starts[at + 1] - starts[at] - 1); }

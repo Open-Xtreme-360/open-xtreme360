@@ -22,6 +22,14 @@ std::string system_of(const ServerGame &game)
 	return game.system;
 }
 
+uint32_t sum_of(std::string_view text)
+{
+	uint32_t hash = 2166136261;
+	for (const char c : text)
+		hash = (hash ^ static_cast<uint8_t>(c)) * 16777619;
+	return hash;
+}
+
 constexpr std::string_view SCHEME = "server:/";
 
 std::vector<std::string_view> words_of(std::string_view query)
@@ -67,8 +75,8 @@ std::string_view server_id(const Game &game)
 
 std::optional<uint32_t> Shelf::find(std::string_view id) const
 {
-	const auto at = std::lower_bound(ids.begin(), ids.end(), id, [](const auto &one, std::string_view wanted) { return one.first < wanted; });
-	return at != ids.end() && at->first == id ? std::optional(at->second) : std::nullopt;
+	const auto at = std::lower_bound(ids.begin(), ids.end(), id, [this](uint32_t one, std::string_view wanted) { return server_id(games[one]) < wanted; });
+	return at != ids.end() && server_id(games[*at]) == id ? std::optional(*at) : std::nullopt;
 }
 
 std::shared_ptr<const Shelf> make_shelf(std::vector<Shelf::Place> servers)
@@ -81,6 +89,10 @@ std::shared_ptr<const Shelf> make_shelf(std::vector<Shelf::Place> servers)
 		uint32_t source;
 	};
 	std::vector<Row> rows;
+	size_t all = 0;
+	for (const Shelf::Place &place : shelf->servers)
+		all += place.index->games.size();
+	rows.reserve(all);
 	for (size_t server = 0; server < shelf->servers.size(); server++) {
 		const std::vector<ServerGame> &games = shelf->servers[server].index->games;
 		for (size_t i = 0; i < games.size(); i++) {
@@ -100,16 +112,17 @@ std::shared_ptr<const Shelf> make_shelf(std::vector<Shelf::Place> servers)
 	const auto count = static_cast<uint32_t>(order.size());
 	shelf->games.reserve(count);
 	shelf->sources.reserve(count);
+	shelf->ids.reserve(count);
 	shelf->starts.reserve(count + 1);
 	for (const uint32_t at : order) {
 		Row &row = rows[at];
 		const ServerGame &source = shelf->servers[row.game.server - 1u].index->games[row.source];
 		const auto place = static_cast<uint32_t>(shelf->games.size());
 		if (!source.path.empty())
-			shelf->paths.emplace_back(fold_text(source.path), place);
+			shelf->paths.emplace_back(sum_of(fold_text(source.path)), place);
 		else
-			shelf->names.emplace_back(row.word, place);
-		shelf->ids.emplace_back(source.id, place);
+			shelf->names.emplace_back(sum_of(row.word), place);
+		shelf->ids.push_back(place);
 		if (row.game.title_id)
 			shelf->titles.emplace_back(row.game.title_id, place);
 		shelf->starts.push_back(static_cast<uint32_t>(shelf->words.size()));
@@ -118,9 +131,13 @@ std::shared_ptr<const Shelf> make_shelf(std::vector<Shelf::Place> servers)
 		shelf->games.push_back(std::move(row.game));
 	}
 	shelf->starts.push_back(static_cast<uint32_t>(shelf->words.size()));
-	for (auto *const list : { &shelf->paths, &shelf->names, &shelf->ids })
+	for (auto *const list : { &shelf->paths, &shelf->names })
 		std::sort(list->begin(), list->end());
+	std::sort(shelf->ids.begin(), shelf->ids.end(), [&](uint32_t a, uint32_t b) { return server_id(shelf->games[a]) < server_id(shelf->games[b]); });
 	std::sort(shelf->titles.begin(), shelf->titles.end());
+	shelf->paths.shrink_to_fit();
+	shelf->titles.shrink_to_fit();
+	shelf->words.shrink_to_fit();
 	// As sort_games has them: what has no size stays last, and ties go by name.
 	for (const bool reversed : { false, true }) {
 		std::vector<uint32_t> &places = shelf->sizes[reversed];
@@ -140,16 +157,17 @@ std::vector<bool> find_on_shelf(const Shelf &shelf, const std::vector<Game> &gam
 {
 	std::vector<bool> here(shelf.games.size());
 	for (const Game &game : games) {
-		const auto all_like = [&](const std::vector<std::pair<std::string, uint32_t>> &list, const std::string &text) {
-			for (auto at = std::lower_bound(list.begin(), list.end(), std::pair(text, 0u)); at != list.end() && at->first == text; ++at) {
-				if ((shelf.games[at->second].kind == GameKind::Rom) == (game.kind == GameKind::Rom))
+		const auto all_like = [&](const std::vector<std::pair<uint32_t, uint32_t>> &list, const std::string &text, bool path) {
+			const uint32_t sum = sum_of(text);
+			for (auto at = std::lower_bound(list.begin(), list.end(), std::pair(sum, 0u)); at != list.end() && at->first == sum; ++at) {
+				if ((path ? fold_text(shelf.source(at->second).path) : shelf.word(at->second)) == text && (shelf.games[at->second].kind == GameKind::Rom) == (game.kind == GameKind::Rom))
 					here[at->second] = true;
 			}
 		};
 		const size_t drive = game.path.find(":/");
-		all_like(shelf.paths, fold_text(game.path.substr(drive == std::string::npos ? 0 : drive + 2)));
+		all_like(shelf.paths, fold_text(game.path.substr(drive == std::string::npos ? 0 : drive + 2)), true);
 		if (!shelf.names.empty())
-			all_like(shelf.names, fold_text(game.name));
+			all_like(shelf.names, fold_text(game.name), false);
 		// The same game kept in another way. Discs share an ID, so they only go by their path.
 		const auto title = std::lower_bound(shelf.titles.begin(), shelf.titles.end(), std::pair(game.title_id, 0u));
 		if (game.title_id && title != shelf.titles.end() && title->first == game.title_id && (title + 1 == shelf.titles.end() || title[1].first != game.title_id))

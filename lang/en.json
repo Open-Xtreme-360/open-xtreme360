@@ -392,6 +392,7 @@
 	"download_storage": "The drive couldn't be written",
 	"download_server": "Not on the server anymore",
 	"download_short": "Downloading",
+	"games_keyboard": "Keyboard",
 	"games_search": "Search your games",
 	"games_count": "{0} games",
 	"games_count_one": "{0} game",

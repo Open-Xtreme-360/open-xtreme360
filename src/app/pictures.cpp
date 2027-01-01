@@ -82,8 +82,10 @@ void Launcher::take_cover(const Cover &loaded)
 			if (one->second.ready && one->second.used + IDLE_FRAMES < frame_ && (oldest == pictures.end() || one->second.used < oldest->second.used))
 				oldest = one;
 		}
-		if (oldest == pictures.end())
+		if (oldest == pictures.end()) {
+			pictures.erase(at); // to ask for it again
 			return;
+		}
 		xsdk_texture_free(&oldest->second.texture);
 		pictures.erase(oldest);
 	}

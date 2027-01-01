@@ -396,7 +396,8 @@ private:
 	void draw_offer(Canvas &canvas, const Box &box, const Game &game, bool to_the_end) const;
 	void ask_search();
 	void look_for(const std::string &text);
-	void draw_search_bar(Canvas &canvas, const Box &box) const;
+	void draw_search_bar(Canvas &canvas, const Box &box, float end) const;
+	void load_ahead(size_t from, size_t to);
 	static int rank(GameServer::State state);
 	static CoversState state_of(GameServer::State state);
 	const GameServer *server_at(const std::string &url) const;
@@ -486,6 +487,7 @@ private:
 	std::shared_ptr<const Shelf> shelf_ = make_shelf({});
 	std::vector<Game> coming_; // what's being brought
 	std::map<std::string, float, std::less<>> filled_; // how much of each one's cover has its colors, by ID
+	size_t ahead_ = 0; // the next cover to ask for before it's in sight
 	float sheen_ = 0; // where the light that goes down them is, from 0 to 1
 	std::string looking_for_;
 	bool in_bar_ = false; // the focus is on the search bar over the games

@@ -173,7 +173,7 @@ void Launcher::scan()
 void Launcher::start_covers()
 {
 	if (!cover_loader_)
-		cover_loader_.emplace(COVERS_FOLDER, [] { (void)xsdk_thread_move(DISK_THREAD); }, web_get, interface_.settings().covers);
+		cover_loader_.emplace(COVERS_FOLDER, [] { (void)xsdk_thread_move(DISK_THREAD); }, web_get, interface_.settings().covers, [] { (void)xsdk_thread_move(SPARE_THREAD); });
 }
 
 void Launcher::start_threads()

@@ -87,6 +87,7 @@ std::optional<ServerIndex> parse_server(std::string_view text)
 		if (index.games.size() == GAMES_MAX)
 			break;
 	}
+	index.games.shrink_to_fit();
 	return index;
 }
 

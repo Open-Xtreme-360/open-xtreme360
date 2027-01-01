@@ -173,9 +173,12 @@ bool set_cover(const std::string &covers_folder, const Game &game, const std::st
 	return image.empty() || save_file(own + ".png", file).saved;
 }
 
-CoverLoader::CoverLoader(std::string covers_folder, void (*on_start)(), Fetch fetch, std::vector<std::string> addresses)
+CoverLoader::CoverLoader(std::string covers_folder, void (*on_start)(), Fetch fetch, std::vector<std::string> addresses,
+	void (*on_start_online)())
 	: folder_(std::move(covers_folder)), fetch_(std::move(fetch)), addresses_(std::move(addresses)), thread_([this, on_start] { run(on_start); })
 {
+	if (fetch_)
+		online_thread_ = std::thread([this, on_start_online] { run_online(on_start_online); });
 }
 
 CoverLoader::~CoverLoader()
@@ -185,7 +188,10 @@ CoverLoader::~CoverLoader()
 		stop_ = true;
 	}
 	wake_.notify_one();
+	wake_online_.notify_one();
 	thread_.join();
+	if (online_thread_.joinable())
+		online_thread_.join();
 	if (ahead_thread_.joinable())
 		ahead_thread_.join();
 }
@@ -246,6 +252,7 @@ void CoverLoader::look_in(std::vector<std::string> addresses)
 		const std::lock_guard lock(mutex_);
 		addresses_ = std::move(addresses);
 		forget_ = true;
+		lists_++;
 	}
 	wake_.notify_one();
 }
@@ -264,7 +271,7 @@ void CoverLoader::try_addresses(const std::vector<Game> &games)
 		to_try_ = addresses_;
 		try_with_ = std::move(some);
 	}
-	wake_.notify_one();
+	wake_online_.notify_one();
 }
 
 std::optional<std::pair<std::string, CoversState>> CoverLoader::take_tried()
@@ -292,7 +299,7 @@ void CoverLoader::go_online()
 			return;
 		online_from_ = std::chrono::steady_clock::now();
 	}
-	wake_.notify_one();
+	wake_online_.notify_one();
 }
 
 void CoverLoader::want(const Game &game, Art art)
@@ -433,23 +440,36 @@ void CoverLoader::keep(const Made &made, Art art)
 
 void CoverLoader::look_later(const Wanted &wanted)
 {
-	if (wanted_online_.size() >= WAITING_MAX) {
+	{
 		const std::lock_guard lock(mutex_);
-		ready_.push_back({ .path = std::move(wanted_online_.front().game.path), .art = wanted_online_.front().art, .levels = {}, .dropped = true });
-		any_ready_.store(true, std::memory_order_release);
-		wanted_online_.erase(wanted_online_.begin());
+		if (wanted_online_.size() >= WAITING_MAX) {
+			ready_.push_back({ .path = std::move(wanted_online_.front().game.path), .art = wanted_online_.front().art, .levels = {}, .dropped = true });
+			any_ready_.store(true, std::memory_order_release);
+			wanted_online_.erase(wanted_online_.begin());
+		}
+		wanted_online_.push_back(wanted);
 	}
-	wanted_online_.push_back(wanted);
+	wake_online_.notify_one();
+}
+
+// Once more, after the others and a while from now.
+void CoverLoader::look_again(Wanted wanted)
+{
+	wanted.tries++;
+	const std::lock_guard lock(mutex_);
+	wanted_online_.insert(wanted_online_.begin(), std::move(wanted));
+	online_from_ = std::chrono::steady_clock::now() + RETRY;
 }
 
 // Only what the console draws is kept, and for as many as the limit says.
 void CoverLoader::keep_offered(const Wanted &wanted, const Levels &levels)
 {
 	const std::string folder = offered_folder(folder_);
-	(void)mkdir(folder_.c_str(), 0777);
-	(void)mkdir(folder.c_str(), 0777);
-	if (offered_kept_ == SIZE_MAX)
+	if (offered_kept_ == SIZE_MAX) {
+		(void)mkdir(folder_.c_str(), 0777);
+		(void)mkdir(folder.c_str(), 0777);
 		offered_kept_ = list_entries(folder).size();
+	}
 	if (offered_kept_ >= OFFERED_MAX) {
 		std::vector<std::pair<time_t, std::string>> by_age;
 		for (const FileEntry &entry : list_entries(folder)) {
@@ -475,13 +495,19 @@ std::optional<CoverLoader::Made> CoverLoader::prepare_offered(const Wanted &want
 		auto made = from_disk(game, art, false, 0);
 		if (made)
 			made->ready.clear();
-		if (made && made->levels.empty() && fetch_ && !nowhere_.contains(key))
+		const auto may_be = [&] {
+			const std::lock_guard lock(mutex_);
+			return !nowhere_.contains(key);
+		};
+		if (made && made->levels.empty() && fetch_ && may_be())
 			look_later(wanted);
 		return made;
 	}
 	std::vector<std::string> all;
+	uint32_t list;
 	{
 		const std::lock_guard lock(mutex_);
+		list = lists_;
 		if (game.server <= servers_.size())
 			all.push_back(servers_[game.server - 1u] + "Covers/");
 	}
@@ -495,13 +521,11 @@ std::optional<CoverLoader::Made> CoverLoader::prepare_offered(const Wanted &want
 		made.levels = compress(*image, size_of(art).levels);
 		keep_offered(wanted, made.levels);
 	} else if (found == Found::NoAnswer && tries + 1 < TRIES) {
-		Wanted again = wanted;
-		again.tries++;
-		wanted_online_.insert(wanted_online_.begin(), std::move(again));
-		const std::lock_guard lock(mutex_);
-		online_from_ = std::chrono::steady_clock::now() + RETRY;
+		look_again(wanted);
 	} else {
-		nowhere_.insert(key);
+		const std::lock_guard lock(mutex_);
+		if (list == lists_)
+			nowhere_.insert(key);
 	}
 	return made;
 }
@@ -520,17 +544,20 @@ std::optional<CoverLoader::Made> CoverLoader::prepare(const Wanted &wanted, cons
 			look_later(wanted);
 		return made;
 	}
+	const auto list = [this] {
+		const std::lock_guard lock(mutex_);
+		return lists_;
+	};
+	const uint32_t before = list();
 	std::string image;
 	const Found found = look_online(addresses, game, art, image);
 	if (stop_)
 		return Made();
-	if (found == Found::Image || found == Found::Nowhere) {
+	if (found == Found::Image || (found == Found::Nowhere && before == list())) {
 		(void)mkdir(folder_.c_str(), 0777);
 		(void)save_file(kept, image);
 	} else if (found == Found::NoAnswer && tries + 1 < TRIES) {
-		wanted_online_.insert(wanted_online_.begin(), { game, art, tries + 1 });
-		const std::lock_guard lock(mutex_);
-		online_from_ = std::chrono::steady_clock::now() + RETRY;
+		look_again(wanted);
 	}
 	return from_disk(game, art, art == Art::Cover, 0);
 }
@@ -549,19 +576,13 @@ void CoverLoader::run(void (*on_start)())
 		on_start();
 	std::unique_lock lock(mutex_);
 	while (true) {
-		const auto may_go = [this] { return !wanted_online_.empty() && std::chrono::steady_clock::now() >= online_from_; };
-		while (!stop_ && !forget_ && wanted_.empty() && to_check_.empty() && to_try_.empty() && !may_go()) {
-			if (wanted_online_.empty() || online_from_ == std::chrono::steady_clock::time_point::max())
-				wake_.wait(lock);
-			else
-				wake_.wait_until(lock, online_from_);
-		}
+		wake_.wait(lock, [this] { return stop_ || forget_ || !wanted_.empty() || !to_check_.empty(); });
 		if (stop_)
 			return;
 		if (std::exchange(forget_, false)) {
+			nowhere_.clear();
 			lock.unlock();
 			forget_missing();
-			nowhere_.clear();
 			lock.lock();
 			continue;
 		}
@@ -574,7 +595,47 @@ void CoverLoader::run(void (*on_start)())
 			lock.lock();
 			continue;
 		}
-		if (wanted_.empty() && !to_try_.empty()) {
+		const Wanted wanted = std::move(wanted_.back());
+		wanted_.pop_back();
+		lock.unlock();
+		const auto began = std::chrono::steady_clock::now();
+		const std::string ready = ready_name(folder_, wanted.game, wanted.art);
+		uint64_t shown = 0;
+		if (Levels levels = load_ready(ready, wanted.art, shown); !levels.empty())
+			hand_over(wanted, std::move(levels), began);
+		else
+			shown = 0;
+		// Those wanted may be ready too, and come before seeing if this one's still good.
+		if (shown && wanted.game.server) {
+			lock.lock();
+			continue;
+		}
+		if (shown) {
+			lock.lock();
+			to_check_.push_back({ wanted, shown });
+			continue;
+		}
+		finish(wanted, addresses, false, 0, began);
+		lock.lock();
+	}
+}
+
+void CoverLoader::run_online(void (*on_start)())
+{
+	if (on_start)
+		on_start();
+	std::unique_lock lock(mutex_);
+	while (true) {
+		const auto may_go = [this] { return !wanted_online_.empty() && std::chrono::steady_clock::now() >= online_from_; };
+		while (!stop_ && to_try_.empty() && !may_go()) {
+			if (wanted_online_.empty() || online_from_ == std::chrono::steady_clock::time_point::max())
+				wake_online_.wait(lock);
+			else
+				wake_online_.wait_until(lock, online_from_);
+		}
+		if (stop_)
+			return;
+		if (!to_try_.empty()) {
 			const std::string address = to_try_.front();
 			to_try_.erase(to_try_.begin());
 			const std::vector<Game> games = try_with_;
@@ -587,32 +648,11 @@ void CoverLoader::run(void (*on_start)())
 			}
 			continue;
 		}
-		// Only this thread touches the ones for the network.
-		const bool online = wanted_.empty();
-		std::vector<Wanted> &from = online ? wanted_online_ : wanted_;
-		const Wanted wanted = std::move(from.back());
-		from.pop_back();
+		const std::vector<std::string> addresses = addresses_;
+		const Wanted wanted = std::move(wanted_online_.back());
+		wanted_online_.pop_back();
 		lock.unlock();
-		const auto began = std::chrono::steady_clock::now();
-		const std::string ready = ready_name(folder_, wanted.game, wanted.art);
-		uint64_t shown = 0;
-		if (!online) {
-			if (Levels levels = load_ready(ready, wanted.art, shown); !levels.empty())
-				hand_over(wanted, std::move(levels), began);
-			else
-				shown = 0;
-		}
-		// Those wanted may be ready too, and come before seeing if this one's still good.
-		if (shown && wanted.game.server) {
-			lock.lock();
-			continue;
-		}
-		if (shown) {
-			lock.lock();
-			to_check_.push_back({ wanted, shown });
-			continue;
-		}
-		finish(wanted, addresses, online, 0, began);
+		finish(wanted, addresses, true, 0, std::chrono::steady_clock::now());
 		lock.lock();
 	}
 }

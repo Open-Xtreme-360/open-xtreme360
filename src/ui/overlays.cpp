@@ -359,9 +359,15 @@ void Interface::draw_dialog(Canvas &canvas) const
 
 void Interface::draw_name(Canvas &canvas) const
 {
-	if (!name_->live)
-		canvas.fill({ 0, 0, 1280, 640 }, 0x000000, 0.62f);
-	const Box BOX = { name_->live ? 1280 - 456.0f - 24 : 412.0f, 40, 456, 596 };
+	// What's looked for is written in the bar, so only the keys are needed.
+	if (name_->live) {
+		constexpr Box KEYS = { RIGHT - 456 + 32, 104, 456, 482 };
+		canvas.shadow(KEYS, radius(), 100);
+		canvas.fill(KEYS, theme_.background_bottom, 1, radius());
+		return draw_keys(canvas, KEYS.x + 32, KEYS.y + 32, name_->keyboard, true, {});
+	}
+	canvas.fill({ 0, 0, 1280, 640 }, 0x000000, 0.62f);
+	constexpr Box BOX = { 412, 40, 456, 596 };
 	canvas.shadow(BOX, radius(), 100);
 	canvas.fill(BOX, theme_.background_bottom, 1, radius());
 	const bool example = !name_->example.empty();

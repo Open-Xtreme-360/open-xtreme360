@@ -207,7 +207,7 @@ Box Interface::zoomed(const Box &box, size_t at) const
 void Interface::halo(Canvas &canvas, const Box &box, uint32_t color) const
 {
 	constexpr int LAYERS = 6;
-	constexpr float EACH = 3, MOST = 0.3f;
+	constexpr float EACH = 1.5f, MOST = 0.2f;
 	for (int i = 1; i <= LAYERS; i++) {
 		const float left = 1 - static_cast<float>(i - 1) / LAYERS, by = EACH * static_cast<float>(i);
 		canvas.outline(box.grown(by), color, outer(radius(), by), EACH, MOST * left * left);

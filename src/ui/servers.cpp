@@ -269,27 +269,30 @@ void Interface::look_for(const std::string &text)
 }
 
 // Over the games, and it goes away with them as they go up.
-void Interface::draw_search_bar(Canvas &canvas, const Box &box) const
+void Interface::draw_search_bar(Canvas &canvas, const Box &box, float end) const
 {
+	const bool typing = name_ && name_->live;
 	canvas.fill(box, theme_.surface, 1, radius());
 	const float middle = box.y + box.h / 2;
 	canvas.ring(box.x + 26, middle - 2, 7, DIM, 2.2f);
 	canvas.line({ { box.x + 31, middle + 3 }, { box.x + 37, middle + 9 } }, DIM, 2.4f);
-	const float end = canvas.text(Font::Text, 20, box.x + 50, middle, looking_for_.empty() ? TAB_DIM : INK,
-		looking_for_.empty() ? texts_.get("games_search") : looking_for_, Align::Left, box.w * 0.45f);
-	if (name_ && name_->live)
-		canvas.fill({ box.x + 53 + (looking_for_.empty() ? 0 : end), middle - 13, 2, 26 }, theme_.accent);
-	constexpr const char *STICK = "LS";
-	const Box key = { box.x + box.w - 50, middle - 13, 38, 26 };
+	const std::string count = texts_.get(games_.shown.size() == 1 ? "games_count_one" : "games_count", { std::to_string(games_.shown.size()) });
+	const float counted = canvas.text(Font::Text, 17, box.x + box.w - 18, middle, DIM, count, Align::Right);
+	const float typed = canvas.text(Font::Text, 20, box.x + 50, middle, looking_for_.empty() ? TAB_DIM : INK, looking_for_.empty() && !typing ? texts_.get("games_search") : looking_for_,
+		Align::Left, box.w - 84 - counted);
+	if (typing) {
+		canvas.fill({ box.x + 53 + (looking_for_.empty() ? 0 : typed), middle - 13, 2, 26 }, theme_.accent);
+		return;
+	}
+	// What opens the keyboard, and what's wrong with a server.
+	const float label = canvas.text(Font::Text, 18, end, middle, DIM, texts_.get("games_keyboard"), Align::Right);
+	const Box key = { end - label - 48, middle - 13, 38, 26 };
 	canvas.outline(key, EDGE, 8, 2);
-	canvas.text(Font::TextSemiBold, 14, key.x + key.w / 2, middle, INK, STICK, Align::Center);
-
+	canvas.text(Font::TextSemiBold, 14, key.x + key.w / 2, middle, INK, "LS", Align::Center);
 	static constexpr const char *STATES[] = { "server_looking", "server_games", "server_unreachable", "server_refused", "server_wrong" };
 	const auto worst = std::max_element(servers_.begin(), servers_.end(), [](const GameServer &a, const GameServer &b) { return rank(a.state) < rank(b.state); });
-	const std::string count = std::to_string(games_.shown.size());
-	const bool trouble = worst != servers_.end() && worst->state != GameServer::Ready;
-	canvas.text(Font::Text, 17, key.x - 16, middle, trouble && looking_for_.empty() && worst->state != GameServer::Looking ? STAR : DIM,
-		trouble && looking_for_.empty() ? texts_.get(STATES[worst->state]) : texts_.get(games_.shown.size() == 1 ? "games_count_one" : "games_count", { count }), Align::Right, box.w * 0.45f);
+	if (worst != servers_.end() && worst->state != GameServer::Ready)
+		canvas.text(Font::Text, 17, key.x - 20, middle, worst->state == GameServer::Looking ? DIM : STAR, texts_.get(STATES[worst->state]), Align::Right, key.x - box.x - box.w - 40);
 }
 
 int Interface::rank(GameServer::State state) { return state == GameServer::Ready ? 0 : state == GameServer::Looking ? 1 : 2; }

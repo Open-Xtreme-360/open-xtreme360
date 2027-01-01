@@ -16,7 +16,7 @@ namespace x360 {
 namespace {
 
 constexpr size_t RECENT = 3;
-constexpr float SEARCH_BAR = 46, TOP_BAR = 104;
+constexpr float SEARCH_BAR = 46, SEARCH_WIDTH = 440, TOP_BAR = 104, UNDER_BAR = 28;
 constexpr size_t BAR = SIZE_MAX; // instead of a game's place
 
 constexpr uint32_t NO_COVER = 0x3A3F40, NO_COVER_ICON = 0x868D8E;
@@ -91,7 +91,7 @@ void Interface::arrange(Grid &grid, const std::string &selected)
 		: games ? place_games(settings_.layout, settings_.size, count, settings_.show_names)
 						   : place_apps(settings_.apps_list, count);
 	if (games && settings_.layout != Layout::Showcase)
-		grid.placement.put_head(SEARCH_BAR + 14);
+		grid.placement.put_head(SEARCH_BAR + UNDER_BAR);
 }
 
 // After a change to the options: the games keep their selection.
@@ -342,6 +342,8 @@ void Interface::draw_home(Canvas &canvas, const Status &, float seconds)
 {
 	const std::vector<Tile> tiles = home_tiles();
 	const Drive *const drive = hard_drive();
+	// Where one often goes next.
+	load_ahead(0, std::min<size_t>(games_.shown.size(), 28));
 	ring(tiles[home_selected_].box, home_selected_, seconds);
 	draw_ring(canvas, 0, 0);
 	for (size_t i = 0; i < tiles.size(); i++) {
@@ -429,6 +431,19 @@ void Interface::draw_apps(Canvas &canvas, float seconds)
 	canvas.unclip();
 }
 
+// The covers a little before they're in sight, a few in each frame, so that they're already there. Fewer than the console keeps.
+void Interface::load_ahead(size_t from, size_t to)
+{
+	constexpr size_t EACH_FRAME = 4, AHEAD_MAX = 56;
+	const size_t count = std::min(to - from, AHEAD_MAX);
+	if (!count)
+		return;
+	const size_t middle = std::clamp(games_.selected, from, to - 1), half = count / 2;
+	const size_t first = std::clamp(middle - std::min(middle, half), from, to - count);
+	for (size_t i = 0; i < std::min(EACH_FRAME, count); i++)
+		(void)own_art(*games_.shown[first + ahead_++ % count], Art::Cover);
+}
+
 void Interface::draw_grid(Canvas &canvas, Grid &grid, const Status &status, float seconds)
 {
 	const bool none = grid.shown.empty();
@@ -442,12 +457,13 @@ void Interface::draw_grid(Canvas &canvas, Grid &grid, const Status &status, floa
 	const Layout layout = settings_.layout;
 	const Placement &placement = grid.placement;
 	// The bar is above the first row, but for the showcase, whose row goes sideways.
-	const Box bar = layout == Layout::Showcase && !none ? Box{ 360, TOP_BAR, RIGHT - 360, SEARCH_BAR } : Box{ 0, 0, none ? WIDTH : placement.view.w, SEARCH_BAR };
+	const Box bar = layout == Layout::Showcase && !none ? Box{ 360, TOP_BAR, SEARCH_WIDTH - 40, SEARCH_BAR } : Box{ 0, 0, SEARCH_WIDTH, SEARCH_BAR };
+	const float bar_end = layout == Layout::List && !none ? LEFT + placement.view.w : RIGHT;
 	const Box bar_there = layout == Layout::Showcase && !none ? bar : Box{ LEFT, TOP_BAR, bar.w, bar.h };
 	if (none) {
 		ring(bar_there, BAR, seconds);
 		draw_ring(canvas, 0, 0);
-		draw_search_bar(canvas, bar_there);
+		draw_search_bar(canvas, bar_there, bar_end);
 		const bool searching = !looking_for_.empty() || games_shown() != GamesShown::All;
 		canvas.text(Font::DisplayBold, 30, 640, 330, INK, texts_.get(searching ? "games_none_found" : "games_empty"), Align::Center);
 		canvas.text(Font::Text, 20, 640, 376, DIM, texts_.get(searching ? "games_none_found_note" : "games_empty_note"), Align::Center);
@@ -488,9 +504,9 @@ void Interface::draw_grid(Canvas &canvas, Grid &grid, const Status &status, floa
 	if (layout != Layout::List || in_bar_)
 		draw_ring(canvas, across, down);
 	if (layout == Layout::Showcase)
-		draw_search_bar(canvas, bar);
+		draw_search_bar(canvas, bar, bar_end);
 	else if (bar.h + down > shown.y)
-		draw_search_bar(canvas, { across, down, bar.w, bar.h });
+		draw_search_bar(canvas, { across, down, bar.w, bar.h }, bar_end);
 	for (const Placement::Heading &heading : placement.headings) {
 		const float x = heading.x + across, y = heading.y + down + 20;
 		const Game &first = *grid.shown[heading.first];
@@ -501,6 +517,7 @@ void Interface::draw_grid(Canvas &canvas, Grid &grid, const Status &status, floa
 	}
 	// Only what's in sight, however many games there are.
 	const auto [from, to] = placement.in_sight(grid.scroll);
+	load_ahead(from, to);
 	for (size_t i = from; i < to; i++) {
 		const Game &game = *grid.shown[i];
 		Box box = layout == Layout::List ? placement.boxes[i] : zoomed(placement.boxes[i], i);

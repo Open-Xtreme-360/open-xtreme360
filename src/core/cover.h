@@ -42,7 +42,8 @@ struct Cover {
 // image turns out to have changed.
 class CoverLoader {
 public:
-	explicit CoverLoader(std::string covers_folder, void (*on_start)() = nullptr, Fetch fetch = nullptr, std::vector<std::string> addresses = {});
+	explicit CoverLoader(std::string covers_folder, void (*on_start)() = nullptr, Fetch fetch = nullptr, std::vector<std::string> addresses = {},
+		void (*on_start_online)() = nullptr);
 	~CoverLoader();
 	CoverLoader(const CoverLoader &) = delete;
 	CoverLoader &operator=(const CoverLoader &) = delete;
@@ -71,6 +72,8 @@ private:
 		int tries = 0; // on the network
 	};
 	void run(void (*on_start)());
+	// What the network takes long to bring never holds what's on the drive.
+	void run_online(void (*on_start)());
 	// Levels that were just made also have where to be kept.
 	struct Made {
 		Levels levels;
@@ -84,6 +87,7 @@ private:
 	std::optional<Made> prepare_offered(const Wanted &wanted, const std::vector<std::string> &addresses, bool online);
 	void keep_offered(const Wanted &wanted, const Levels &levels);
 	void look_later(const Wanted &wanted);
+	void look_again(Wanted wanted);
 	void finish(const Wanted &wanted, const std::vector<std::string> &addresses, bool online, uint64_t shown, std::chrono::steady_clock::time_point began);
 	void keep(const Made &made, Art art);
 	void run_ahead();
@@ -96,12 +100,13 @@ private:
 	const std::string folder_;
 	const Fetch fetch_;
 	std::mutex mutex_;
-	std::condition_variable wake_;
+	std::condition_variable wake_, wake_online_;
 	std::vector<std::string> addresses_;
 	std::vector<std::string> servers_;
 	bool forget_ = false;
-	std::set<std::string> nowhere_; // what no address has, of games that aren't here; only for its thread
-	size_t offered_kept_ = SIZE_MAX; // how many of those have one ready, once it's known
+	uint32_t lists_ = 0; // how many lists of addresses there were: what an old one didn't have says nothing of the new
+	std::set<std::string> nowhere_; // what no address has, of games that aren't here
+	size_t offered_kept_ = SIZE_MAX; // how many of those have one ready, once it's known; only for the network's thread
 	std::vector<std::string> to_try_;
 	std::vector<Game> try_with_;
 	std::vector<std::pair<std::string, CoversState>> tried_;
@@ -115,7 +120,7 @@ private:
 	std::vector<std::pair<std::string, Game>> ahead_; // by their names in the covers folder
 	bool ahead_runs_ = false;
 	std::thread ahead_thread_;
-	std::thread thread_; // last, as it uses all of the above
+	std::thread thread_, online_thread_; // last, as they use all of the above
 };
 
 } // namespace x360
