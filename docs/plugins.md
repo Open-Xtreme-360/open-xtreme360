@@ -1,0 +1,61 @@
+# Making a plug-in
+
+[Português](criar-plugins.md)
+
+A plug-in is a folder with a `plugin.json` and one or more `.xex` files. It can be:
+
+- **a program**, opened from the Plug-ins tab, such as a browser;
+- **an emulator**, whose games show in the Games tab.
+
+Start from [xtreme360-emulators](https://github.com/msntsroot/xtreme360-emulators), a complete example.
+
+## 1. Describe it
+
+```json
+{
+	"id": "hello",
+	"version": "0.1.0",
+	"launcher": "0.0.3",
+	"author": "Your name",
+	"license": "MIT",
+	"name": { "en": "Hello", "pt-BR": "Olá" },
+	"note": { "en": "Says hello.", "pt-BR": "Diz olá." },
+	"program": "hello.xex",
+	"files": [{ "name": "hello.xex", "size": 1048576, "sha256": "…" }]
+}
+```
+
+- `id`: lower case letters, digits and `-`. It's also the folder's name.
+- `launcher`: the oldest Xtreme360 it works with.
+- `files`: every file but `plugin.json`, up to 32 MB each.
+- An emulator has `systems` in place of `program`:
+  `"systems": [{ "name": "NES", "program": "nes.xex", "extensions": ["nes"] }]`
+
+## 2. Read what the launcher sends
+
+Your program starts with these lines as its launch data (`xsdk_launch_data`, in [xsdk](https://github.com/xenosworks/xsdk)):
+
+```
+xtreme360=1
+back=\Device\Harddisk0\Partition1\Xtreme360\default.xex
+language=pt-BR
+accent=4CCB6C
+rom=hdd:/Roms/NES/Game.nes
+```
+
+When it ends, start the program in `back`, so the user returns to the launcher. `rom` is the chosen game, only for
+emulators. Ignore any name you don't know.
+
+Updating deletes the plug-in's folder. Keep saves elsewhere: emulators use a `saves` folder beside the game.
+
+## 3. Try it
+
+Send the folder by FTP to `Hdd1/Xtreme360/plugins/<id>/` and open the launcher again. If it isn't in the Plug-ins tab,
+something in `plugin.json` is wrong.
+
+## 4. Publish it
+
+Put each file, without a `.zip`, in a GitHub release and [open an issue](https://github.com/msntsroot/xtreme360/issues)
+with the link. We look at the source, try it and add it to the signed catalog, the only place the launcher installs from.
+
+It must be open source, with no games, BIOS files or material from Microsoft's development kit (XDK).

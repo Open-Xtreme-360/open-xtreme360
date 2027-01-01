@@ -93,13 +93,6 @@ kbd { padding: 3px 9px; border-radius: 99px; background: #c6ccc9; color: #0b0f0d
 kbd.Y { background: #f2cf4a; }
 figcaption { min-height: 3.1em; margin-top: 18px; color: var(--soft); max-width: 62ch; }
 
-.speed { display: grid; grid-template-columns: 1fr 1fr; gap: 32px 64px; align-items: center; }
-.speed dl { display: grid; gap: 22px; }
-.speed dl > div { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; }
-.speed dd { color: var(--soft); font-variant-numeric: tabular-nums; }
-.speed strong { color: var(--ink); font-weight: 600; }
-.bar { grid-column: 1 / -1; height: 14px; border-radius: 7px; background: var(--surface); overflow: hidden; }
-.bar i { display: block; height: 100%; background: var(--accent); }
 
 .install { display: grid; grid-template-columns: 1.3fr 1fr; gap: 40px 64px; align-items: start; margin: 36px 0 32px; }
 .install ol { display: grid; gap: 24px; margin: 0; padding-left: 1.4em; }
@@ -109,9 +102,6 @@ figcaption { min-height: 3.1em; margin-top: 18px; color: var(--soft); max-width:
 .tree dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 24px; margin-top: 8px; padding-left: 20px; }
 .tree dd { color: var(--soft); font-size: 15px; }
 
-.state { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px 48px; margin-top: 28px; }
-.state dt { margin-bottom: 6px; font-weight: 600; }
-.state dd { color: var(--soft); }
 
 footer { margin: 120px 0 48px; padding-top: 24px; border-top: 1px solid rgb(255 255 255 / .12); color: var(--soft); font-size: 14px; }
 footer p { max-width: none; }
@@ -120,7 +110,7 @@ footer p { max-width: none; }
   #app { padding: 0 20px; }
   section { margin-top: 88px; }
   .hero { margin-top: 24px; }
-  .pitch, .speed, .install, .state { grid-template-columns: 1fr; }
+  .pitch, .install { grid-template-columns: 1fr; }
   .pitch { margin-bottom: 32px; }
   .panel { grid-template-columns: minmax(0, 1fr); gap: 20px; min-height: 0; }
   .items { flex-direction: row; overflow-x: auto; padding: 2px; scrollbar-width: none; }

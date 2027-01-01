@@ -3,8 +3,7 @@
 # the site's color choices (site/public/looks). Needs what tools/test.sh needs (or its container) and ImageMagick.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-SCREENS=(home games mosaic showcase list panel details delete apps files files-hdd files-unreadable folders file-actions
-	rename pad-test look picker theme language network system system-bad update search-typed menu)
+SCREENS=(home games showcase panel details apps files folders pad-test look network system search-typed)
 LOOKS=()
 for accent in 0 1 2 3 4 5; do for ground in 0 1 2 3; do LOOKS+=("look-$accent-$ground"); done; done
 
