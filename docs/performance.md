@@ -4,14 +4,15 @@ Xtreme360 has to feel instant on a console from 2005. A change that breaks a lim
 
 | | Limit | How it was on 2026-12-31 |
 |---|---|---|
-| Launcher ready to draw | 300 ms | 92 ms |
-| CPU in each frame, on average | 2 ms | 0.6 ms |
-| GPU in each frame, on average, at 1920x1080 | 5 ms | 2.2 ms |
+| Launcher ready to draw | 300 ms | 81 ms |
+| CPU in each frame, on average | 2 ms | 0.5 ms |
+| GPU in each frame, on average, at 1920x1080 | 5 ms | 2.1 ms |
 | Late frames, going through every tab | 0 | 0 |
 | Late frames added by a download, a copy or a scan | 0 | 0 |
-| Memory in use, after 30 minutes too | 200 MB | 77 MB |
+| Memory in use, after 30 minutes too | 200 MB | 90 MB |
 | Emulators and other plug-ins that draw: each frame | 13 ms of 16.7 | 12 ms, SNES |
-| Their frames over 16 ms | 1% | |
+| Their late frames, opening a game, saving and loading in half a minute | 3% | 2%, PS1 |
+| Gaps in their sound in that time | 3 | 3 |
 
 ## Rules
 
