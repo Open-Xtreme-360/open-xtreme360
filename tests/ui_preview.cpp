@@ -255,6 +255,7 @@ int main(int argc, char **argv)
 		const auto index = std::make_shared<ServerIndex>(ServerIndex{ english ? "My shelf" : "Minha estante",
 						{ game("a", english ? "Valley of Winds" : "Vale dos Ventos", "Xbox 360", 6'812'000'000), game("b", "Neon Rali", "Xbox 360", 7'104'000'000),
 							game("c", "He Run", "PS1", 41'000'000), game("d", "Nova", "NES", 40'976), game("e", "Miniplanets", "Mega Drive", 524'288) } });
+		index->streaming = true;
 		servers = { { "http://192.168.0.5:8360/", GameServer::Ready, index }, { "http://me:secret@192.168.0.9/", GameServer::Unreachable } };
 		shelf = make_shelf({ { index, servers[0].url } });
 		downloads = { { servers[0].url, index->games[0], Download::Running, Download::None, 2'900'000'000, 6'812'000'000, 9'400'000, 0 },
@@ -697,13 +698,14 @@ int main(int argc, char **argv)
 
 	// A on a server's game: played from there, if it's the Xbox 360's and its address is plain, or once it came, if it's another console's.
 	{
-		const auto chosen = [&](const char *system, const char *path, const char *address, int downs) {
+		const auto chosen = [&](const char *system, const char *path, const char *address, int downs, bool streaming = true) {
 			ServerGame one{ .id = "z", .name = "Zebra", .system = system, .bytes = 1000, .files = "x.json" };
 			one.path = path;
 			ServerGame other = one;
 			other.id = "y";
 			other.name = "Yak";
 			const auto index = std::make_shared<ServerIndex>(ServerIndex{ "Shelf", { one } });
+			index->streaming = streaming;
 			Interface some({}, languages(), "en", { .servers = { address } });
 			some.set_library({});
 			some.set_servers({ { address, GameServer::Ready, index } }, make_shelf({ { index, address } }));
@@ -733,6 +735,7 @@ int main(int argc, char **argv)
 		CHECK(chosen("Xbox 360", "Games/Zebra/default.xex", "http://192.168.0.5:8360/", 0) == "there");
 		CHECK(chosen("Xbox 360", "Games/Zebra/default.xex", "http://192.168.0.5:8360/", 1) == "download");
 		CHECK(chosen("Xbox 360", "Games/Zebra/default.xex", "https://example.com/", 0) == "download");
+		CHECK(chosen("Xbox 360", "Games/Zebra/default.xex", "http://192.168.0.5:8360/", 0, false) == "download");
 		CHECK(chosen("NES", "Roms/nes/zebra.nes", "http://192.168.0.5:8360/", 0) == "download and play");
 		CHECK(chosen("NES", "Roms/nes/zebra.nes", "http://192.168.0.5:8360/", 1) == "download");
 	}
