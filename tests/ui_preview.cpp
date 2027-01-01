@@ -17,6 +17,7 @@
 #include "pad/models.h"
 #include "screen_cost.h"
 #include "ui/interface.h"
+#include "ui/keyboard.h"
 
 using namespace x360;
 
@@ -431,6 +432,20 @@ int main(int argc, char **argv)
 					}
 				}
 				CHECK(reached.size() == count);
+				// Going on to the right never stops, and where all are alike it passes by each one and is back at the first.
+				if (size_t at = 0; count) {
+					std::vector<size_t> passed(count);
+					for (size_t i = 0; i < count; i++) {
+						const size_t next = placement.step(at, BUTTON_RIGHT);
+						CHECK(count == 1 || next != at);
+						CHECK(layout == static_cast<int>(Layout::Mosaic) || placement.step(next, BUTTON_LEFT) == at);
+						passed[at = next]++;
+					}
+					CHECK(layout == static_cast<int>(Layout::Mosaic) || (at == 0 && std::count(passed.begin(), passed.end(), 1u) == static_cast<std::ptrdiff_t>(count)));
+				}
+				if (layout == static_cast<int>(Layout::List) && count) {
+					CHECK(placement.step(0, BUTTON_UP) == count - 1 && placement.step(count - 1, BUTTON_DOWN) == 0);
+				}
 				for (size_t i = 0; i < count; i++) {
 					for (size_t j = 0; j < i; j++) {
 						const Box &a = placement.boxes[i], &b = placement.boxes[j];
@@ -440,6 +455,22 @@ int main(int argc, char **argv)
 			}
 		}
 	}
+
+	// Over the keys too, each way.
+	for (const uint16_t direction : { BUTTON_LEFT, BUTTON_RIGHT }) {
+		Keyboard keyboard;
+		std::vector<size_t> passed(Keyboard::COUNT);
+		for (size_t i = 0; i < Keyboard::COUNT; i++) {
+			keyboard.step(direction);
+			passed[keyboard.at]++;
+		}
+		CHECK(!keyboard.at && std::count(passed.begin(), passed.end(), 1u) == static_cast<std::ptrdiff_t>(Keyboard::COUNT));
+	}
+	Keyboard keyboard;
+	keyboard.step(BUTTON_UP);
+	CHECK(keyboard.at == Keyboard::SPACE);
+	keyboard.step(BUTTON_DOWN);
+	CHECK(keyboard.at < Keyboard::COLUMNS && move_along(0, 3, BUTTON_UP) == 2 && move_along(2, 3, BUTTON_DOWN) == 0 && move_along(5, 0, BUTTON_DOWN) == 0);
 
 	std::mt19937 random(360);
 	Picture picture{ 1280, 720 };

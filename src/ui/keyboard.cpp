@@ -18,34 +18,18 @@ char Keyboard::symbol(size_t key)
 	return SYMBOLS[key];
 }
 
-bool Keyboard::step(uint16_t direction)
+bool Keyboard::at_right_edge() const { return at == CLEAR || (at < SPACE && at % COLUMNS == COLUMNS - 1); }
+
+void Keyboard::step(uint16_t direction)
 {
-	constexpr size_t COLUMNS = 6;
+	constexpr size_t BOTTOM = SPACE / COLUMNS; // the row of the wide keys
 	const size_t column = at < SPACE ? at % COLUMNS : at == SPACE ? 1 : at == ERASE ? 3 : 5;
-	const size_t row = at < SPACE ? at / COLUMNS : 6;
-	switch (direction) {
-	case BUTTON_UP:
-		if (!row)
-			return false;
-		at = (row - 1) * COLUMNS + column;
-		return true;
-	case BUTTON_DOWN:
-		if (row == 6)
-			return false;
-		at = row < 5 ? at + COLUMNS : column < 3 ? SPACE : column < 5 ? ERASE : CLEAR;
-		return true;
-	case BUTTON_LEFT:
-		if (at == SPACE || column == 0)
-			return false;
-		at--;
-		return true;
-	case BUTTON_RIGHT:
-		if (at == CLEAR || column == 5)
-			return false;
-		at++;
-		return true;
-	default: return false;
+	if (direction & (BUTTON_LEFT | BUTTON_RIGHT)) {
+		at = move_along(at, CLEAR + 1, direction, BUTTON_LEFT, BUTTON_RIGHT);
+		return;
 	}
+	const size_t row = move_along(at < SPACE ? at / COLUMNS : BOTTOM, BOTTOM + 1, direction);
+	at = row < BOTTOM ? row * COLUMNS + column : column < 3 ? SPACE : column < 5 ? ERASE : CLEAR;
 }
 
 void Keyboard::erase(std::string &text)

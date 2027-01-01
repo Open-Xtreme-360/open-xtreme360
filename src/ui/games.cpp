@@ -27,6 +27,14 @@ uint32_t art_seed(const Game &game)
 	return seed;
 }
 
+void move(size_t &selected, const Placement &placement, uint16_t pressed)
+{
+	for (const uint16_t direction : { BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT }) {
+		if (pressed & direction)
+			selected = placement.step(selected, direction);
+	}
+}
+
 } // namespace
 
 const Game *Interface::selected_game() const
@@ -101,24 +109,15 @@ void Interface::update_games(uint16_t pressed, Request &request)
 		return go_to(Home);
 	if (tab_ == Home) {
 		const std::vector<Tile> tiles = home_tiles();
-		const size_t below = tiles.size() - 2;
-		size_t &at = home_selected_;
-		if (pressed & BUTTON_LEFT && at != 0 && at != below)
-			at--;
-		if (pressed & BUTTON_RIGHT && at + 1 != below && at + 1 < tiles.size())
-			at++;
-		if (pressed & BUTTON_DOWN && at < below)
-			at = below + (at > 0);
-		else if (pressed & BUTTON_UP && at >= below && below > 0)
-			at = std::min(at - below, below - 1);
-		if (pressed & BUTTON_A && !tiles[at].game)
-			return go_to(tiles[at].goes_to);
+		Placement placement;
+		for (const Tile &tile : tiles)
+			placement.boxes.push_back(tile.box);
+		move(home_selected_, placement, pressed);
+		if (const Tile &tile = tiles[home_selected_]; pressed & BUTTON_A && !tile.game)
+			return go_to(tile.goes_to);
 	} else {
 		Grid &grid = this->grid();
-		for (const uint16_t direction : { BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT }) {
-			if (pressed & direction)
-				grid.selected = grid.placement.step(grid.selected, direction);
-		}
+		move(grid.selected, grid.placement, pressed);
 	}
 	if (const Game *const game = selected_game()) {
 		if (pressed & BUTTON_A) {
@@ -157,10 +156,7 @@ void Interface::ask_delete(const Game &game)
 void Interface::update_details(uint16_t pressed, Request &request)
 {
 	constexpr size_t LINES = 3;
-	if (pressed & BUTTON_UP && details_line_ > 0)
-		details_line_--;
-	if (pressed & BUTTON_DOWN && details_line_ + 1 < LINES)
-		details_line_++;
+	details_line_ = move_along(details_line_, LINES, pressed, BACKWARD, FORWARD);
 	ring_placed_ = false;
 	const Game *const game = find(details_);
 	if (pressed & BUTTON_B || !game)

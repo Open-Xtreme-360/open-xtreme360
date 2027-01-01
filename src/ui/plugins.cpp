@@ -178,10 +178,7 @@ void Interface::update_plugins(uint16_t pressed, Request &request)
 {
 	if (pressed & BUTTON_B)
 		return go_to(Home);
-	if (pressed & BUTTON_UP && plugin_ > 0)
-		plugin_--;
-	if (pressed & BUTTON_DOWN && plugin_ + 1 < plugins_.size())
-		plugin_++;
+	plugin_ = move_along(plugin_, plugins_.size(), pressed, BACKWARD, FORWARD);
 	const bool idle = plugin_status_.state == PluginStatus::Idle;
 	if (pressed & BUTTON_Y && idle && !plugins_.empty())
 		return open_plugin_sheet(plugins_[plugin_], true);

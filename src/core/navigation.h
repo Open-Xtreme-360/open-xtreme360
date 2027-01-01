@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <cstddef>
 #include <cstdint>
 
 namespace x360 {
@@ -21,6 +22,12 @@ enum : uint16_t {
 	BUTTON_X = 0x4000,
 	BUTTON_Y = 0x8000,
 };
+
+// Where a list isn't beside anything, its sides move along it too.
+constexpr uint16_t BACKWARD = BUTTON_UP | BUTTON_LEFT, FORWARD = BUTTON_DOWN | BUTTON_RIGHT;
+
+// Where the presses lead in a list of so many, its end being followed by its start.
+size_t move_along(size_t at, size_t count, uint16_t pressed, uint16_t backward = BUTTON_UP, uint16_t forward = BUTTON_DOWN);
 
 struct PadState {
 	uint16_t buttons = 0;

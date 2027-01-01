@@ -52,10 +52,7 @@ std::vector<Interface::Option> Interface::options(Tab tab)
 void Interface::update_panel(uint16_t pressed, Request &request)
 {
 	std::vector<Option> lines = options(tab_);
-	if (pressed & BUTTON_UP && panel_line_ > 0)
-		panel_line_--;
-	if (pressed & BUTTON_DOWN && panel_line_ + 1 < lines.size())
-		panel_line_++;
+	panel_line_ = move_along(panel_line_, lines.size(), pressed);
 	const Settings before = settings_;
 	const Option &line = lines[panel_line_];
 	const int count = static_cast<int>(line.values.size());
@@ -117,7 +114,7 @@ void Interface::update_name(uint16_t pressed, Request &request)
 	const size_t BYTES_MAX = address ? 200 : 42;
 	for (const uint16_t direction : { BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT }) {
 		if (pressed & direction)
-			(void)name_->keyboard.step(direction);
+			name_->keyboard.step(direction);
 	}
 	std::string &text = name_->text;
 	if (pressed & BUTTON_A) {
@@ -156,10 +153,7 @@ void Interface::open_sheet(Sheet sheet)
 
 void Interface::update_sheet(uint16_t pressed, Request &request)
 {
-	if (pressed & BUTTON_UP && sheet_.selected > 0)
-		sheet_.selected--;
-	if (pressed & BUTTON_DOWN && sheet_.selected + 1 < sheet_.items.size())
-		sheet_.selected++;
+	sheet_.selected = move_along(sheet_.selected, sheet_.items.size(), pressed, BACKWARD, FORWARD);
 	if (pressed & (BUTTON_B | BUTTON_BACK)) {
 		sheet_.open = false;
 	} else if (pressed & BUTTON_A && !sheet_.items.empty()) {

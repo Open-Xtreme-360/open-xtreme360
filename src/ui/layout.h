@@ -28,7 +28,8 @@ struct Placement {
 
 	// How far to scroll to keep this one in sight, with what's around it.
 	float scroll(size_t selected) const;
-	// The next one in a direction, a BUTTON_ of navigation.h, or the same if there's none.
+	// The next one in a direction, a BUTTON_ of navigation.h. Past the end of a row comes the next row, and past the last of
+	// all, the first.
 	size_t step(size_t from, uint16_t direction) const;
 };
 

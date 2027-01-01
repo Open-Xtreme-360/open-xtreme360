@@ -44,4 +44,16 @@ uint16_t Navigation::update(const PadState &pad, uint32_t time_ms)
 	return pressed;
 }
 
+size_t move_along(size_t at, size_t count, uint16_t pressed, uint16_t backward, uint16_t forward)
+{
+	if (!count)
+		return 0;
+	at = at < count ? at : count - 1;
+	if (pressed & backward)
+		at = (at + count - 1) % count;
+	if (pressed & forward)
+		at = (at + 1) % count;
+	return at;
+}
+
 } // namespace x360

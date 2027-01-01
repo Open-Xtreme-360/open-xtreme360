@@ -82,10 +82,7 @@ void Interface::update_downloads(uint16_t pressed, Request &request)
 		return add_server();
 	if (download_rows_.empty())
 		return;
-	if (pressed & BUTTON_UP && download_ > 0)
-		download_--;
-	if (pressed & BUTTON_DOWN && download_ + 1 < download_rows_.size())
-		download_++;
+	download_ = move_along(download_, download_rows_.size(), pressed, BACKWARD, FORWARD);
 	const DownloadRow row = download_rows_[download_];
 	download_key_ = row.game ? row.game->id : servers_[row.server].url;
 	if (!(pressed & BUTTON_A))

@@ -90,18 +90,15 @@ void Interface::update_look(uint16_t pressed, Request &request)
 {
 	const Theme before = theme_;
 	if (pressed & (BUTTON_UP | BUTTON_DOWN)) {
-		if (pressed & BUTTON_UP && look_line_ > 0)
-			look_line_--;
-		else if (pressed & BUTTON_DOWN && look_line_ + 1 < LOOK_LINES)
-			look_line_++;
+		look_line_ = move_along(look_line_, LOOK_LINES, pressed);
 		look_at_ = chosen(theme_, look_line_);
 	} else if (pressed & BUTTON_LEFT) {
 		if (look_at_ == 0)
 			inside_ = false;
 		else
 			choose(theme_, look_line_, --look_at_);
-	} else if (pressed & BUTTON_RIGHT && look_at_ + 1 < LOOK_COUNTS[look_line_]) {
-		look_at_++;
+	} else if (pressed & BUTTON_RIGHT) {
+		look_at_ = (look_at_ + 1) % LOOK_COUNTS[look_line_];
 		if (!is_own(look_line_, look_at_))
 			choose(theme_, look_line_, look_at_);
 	} else if (pressed & BUTTON_A) {

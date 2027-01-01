@@ -99,10 +99,7 @@ void Interface::update_search(uint16_t pressed, Request &request)
 {
 	constexpr size_t BYTES_MAX = 18;
 	if (in_results_) {
-		if (pressed & BUTTON_UP && result_ > 0)
-			result_--;
-		if (pressed & BUTTON_DOWN && result_ + 1 < std::min(results_.size(), SHOWN))
-			result_++;
+		result_ = move_along(result_, std::min(results_.size(), SHOWN), pressed);
 		if (pressed & (BUTTON_LEFT | BUTTON_B)) {
 			in_results_ = false;
 		} else if (pressed & BUTTON_A) {
@@ -119,10 +116,14 @@ void Interface::update_search(uint16_t pressed, Request &request)
 	if (pressed & BUTTON_B)
 		return go_to(Home);
 	for (const uint16_t direction : { BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT }) {
-		if (pressed & direction && !keyboard_.step(direction) && direction == BUTTON_RIGHT && !results_.empty()) {
+		if (!(pressed & direction))
+			continue;
+		// The results are beside the keys.
+		if (direction == BUTTON_RIGHT && keyboard_.at_right_edge() && !results_.empty()) {
 			in_results_ = true;
 			return;
 		}
+		keyboard_.step(direction);
 	}
 	const std::string before = query_;
 	if (pressed & BUTTON_A)

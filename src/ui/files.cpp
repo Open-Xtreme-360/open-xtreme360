@@ -25,15 +25,6 @@ std::string parent_of(const std::string &folder)
 
 std::string last_name(const std::string &path) { return path.substr(path.rfind('/') + 1); }
 
-void step(size_t &at, size_t count, uint16_t pressed)
-{
-	if (pressed & BUTTON_UP && at > 0)
-		at--;
-	if (pressed & BUTTON_DOWN && at + 1 < count)
-		at++;
-	at = std::min(at, count ? count - 1 : 0);
-}
-
 bool is_usb(const Drive &drive) { return drive.kind == Drive::Usb || drive.kind == Drive::External; }
 
 } // namespace
@@ -204,7 +195,7 @@ void Interface::update_places(uint16_t pressed, Request &request)
 		return copy_marked(request);
 	if (!in_place_) {
 		const size_t before = place_;
-		step(place_, drives_.size(), pressed);
+		place_ = move_along(place_, drives_.size(), pressed);
 		if (place_ != before) {
 			place_line_ = 0;
 			place_scroll_ = 0;
@@ -214,7 +205,7 @@ void Interface::update_places(uint16_t pressed, Request &request)
 		}
 		return;
 	}
-	step(place_line_, place_rows_.size(), pressed);
+	place_line_ = move_along(place_line_, place_rows_.size(), pressed);
 	if (pressed & (BUTTON_B | BUTTON_LEFT) || place_rows_.empty()) {
 		in_place_ = false;
 	} else if (pressed & BUTTON_A && is_usb(*drive)) {
@@ -268,7 +259,7 @@ void Interface::update_folders(uint16_t pressed, Request &request)
 	if (pressed & (BUTTON_LEFT | BUTTON_RIGHT))
 		return;
 	const size_t count = pane.folder.empty() ? drives_.size() : pane.entries.size();
-	step(pane.selected, count, pressed);
+	pane.selected = move_along(pane.selected, count, pressed);
 	const auto open = [&](const std::string &folder, const std::string &select) {
 		pane = {};
 		pane.folder = folder;

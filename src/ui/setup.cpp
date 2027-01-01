@@ -14,10 +14,7 @@ void Interface::update_setup(uint16_t pressed, Request &request)
 	if (!inside_) {
 		if (pressed & BUTTON_B)
 			return go_to(Home);
-		if (pressed & BUTTON_UP && section_ > 0)
-			section_ = static_cast<Section>(section_ - 1);
-		if (pressed & BUTTON_DOWN && section_ + 1 < SECTION_COUNT)
-			section_ = static_cast<Section>(section_ + 1);
+		section_ = static_cast<Section>(move_along(section_, SECTION_COUNT, pressed));
 		if (pressed & (BUTTON_A | BUTTON_RIGHT) && section_ != System) {
 			inside_ = true;
 			enter_look();
@@ -53,10 +50,7 @@ void Interface::update_setup(uint16_t pressed, Request &request)
 	switch (section_) {
 	case Look: return update_look(pressed, request);
 	case Tongue:
-		if (pressed & BUTTON_UP && language_line_ > 0)
-			language_line_--;
-		if (pressed & BUTTON_DOWN && language_line_ + 1 < languages_.size())
-			language_line_++;
+		language_line_ = move_along(language_line_, languages_.size(), pressed);
 		if (pressed & BUTTON_LEFT)
 			inside_ = false;
 		if (pressed & BUTTON_A) {
@@ -66,10 +60,7 @@ void Interface::update_setup(uint16_t pressed, Request &request)
 		break;
 	case General: return update_general(pressed, request);
 	case Network:
-		if (pressed & BUTTON_UP && network_line_)
-			network_line_--;
-		if (pressed & BUTTON_DOWN && settings_.ftp && network_line_ < 2)
-			network_line_++;
+		network_line_ = move_along(network_line_, settings_.ftp ? 3 : 1, pressed);
 		if (pressed & BUTTON_LEFT)
 			inside_ = false;
 		if (pressed & BUTTON_A && network_line_ == 0) {
@@ -162,10 +153,7 @@ constexpr size_t COVERS_LINE = std::size(GENERAL) - 1;
 
 void Interface::update_general(uint16_t pressed, Request &request)
 {
-	if (pressed & BUTTON_UP && general_line_ > 0)
-		general_line_--;
-	if (pressed & BUTTON_DOWN && general_line_ + 1 < std::size(GENERAL))
-		general_line_++;
+	general_line_ = move_along(general_line_, std::size(GENERAL), pressed);
 	if (pressed & BUTTON_LEFT)
 		inside_ = false;
 	if (!(pressed & BUTTON_A))
