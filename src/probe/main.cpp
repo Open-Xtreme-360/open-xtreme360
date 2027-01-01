@@ -160,7 +160,7 @@ void start_ftp(State &state)
 	if (state.internal_memory)
 		settings.drives.push_back({ "OnBoardMU", "xtmu:/" });
 	settings.on_thread = [] { (void)xsdk_thread_move(FTP_THREAD); };
-	settings.site = [](std::string_view command) {
+	settings.site = [](std::string_view command) -> std::optional<std::string> {
 		if (command == "RESTART")
 			restart = true;
 		else if (struct stat info; command == "HDD" && stat(HARD_DRIVE_INSTALL, &info) == 0)
@@ -172,8 +172,8 @@ void start_ftp(State &state)
 		else if (command == "720" || command == "1080")
 			want_full_hd = command == "1080";
 		else
-			return false;
-		return true;
+			return std::nullopt;
+		return "OK";
 	};
 	settings.on_transfer = [](const x360::FtpTransfer &transfer) {
 		uint32_t link = 0;

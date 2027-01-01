@@ -47,6 +47,7 @@ void Interface::build_index()
 		{ "option_covers", "capa imagem servidor endereco cover art image server address", General },
 		{ "ftp_server", "rede wifi network computador computer pc", Network },
 		{ "ftp_password", "ftp", Network },
+		{ "assistants", "mcp ia ai claude assistente assistant", Network },
 		{ "system_heat", "cpu gpu", System },
 		{ "system_check", "defeito saves interna internal", System },
 		{ "system_storage", "hd disco disk memoria memory", System },

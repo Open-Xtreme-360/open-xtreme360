@@ -192,14 +192,17 @@ void Interface::update_setup(uint16_t pressed, Request &request)
 		break;
 	case General: return update_general(pressed, request);
 	case Network:
-		if (pressed & BUTTON_UP)
-			network_line_ = 0;
-		if (pressed & BUTTON_DOWN && settings_.ftp)
-			network_line_ = 1;
+		if (pressed & BUTTON_UP && network_line_)
+			network_line_--;
+		if (pressed & BUTTON_DOWN && settings_.ftp && network_line_ < 2)
+			network_line_++;
 		if (pressed & BUTTON_LEFT)
 			inside_ = false;
 		if (pressed & BUTTON_A && network_line_ == 0) {
 			settings_.ftp = !settings_.ftp;
+			request.save_settings = true;
+		} else if (pressed & BUTTON_A && network_line_ == 2) {
+			settings_.assistants = !settings_.assistants;
 			request.save_settings = true;
 		} else if (pressed & BUTTON_A) {
 			ask(texts_.get("ftp_change"), texts_.get("ftp_change_note"), texts_.get("ftp_change"),
@@ -826,6 +829,7 @@ void Interface::draw_network(Canvas &canvas, const Status &status) const
 	};
 	row(454, "ftp_user", status.ftp_user, false);
 	row(511, "ftp_password", status.ftp_password, inside_ && network_line_ == 1);
+	row(568, "assistants", texts_.get(settings_.assistants ? "assistants_on" : "assistants_off"), inside_ && network_line_ == 2);
 }
 
 std::string Interface::version_text(const std::string &running) const

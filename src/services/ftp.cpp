@@ -676,8 +676,9 @@ private:
 		} else if (command == "ABOR") {
 			listener_.reset();
 			reply(226, "Nothing under way");
-		} else if (command == "SITE" && server_.settings_.site && server_.settings_.site(argument)) {
-			reply(200, "OK");
+		} else if (command == "SITE" && server_.settings_.site) {
+			const std::optional<std::string> answer = server_.settings_.site(argument);
+			answer ? reply(200, *answer) : reply(502, "Not supported");
 		} else {
 			reply(502, "Not supported");
 		}

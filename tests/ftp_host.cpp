@@ -14,7 +14,7 @@ int main(int argc, char **argv)
 		.account = { "xtreme", "secret-1" },
 		.drives = { { "Hdd1", std::string(argv[2]) + "/" }, { "OnBoardMU", std::string(argv[3]) + "/" }, { "Usb0", "/nowhere/" } },
 		.port = static_cast<uint16_t>(atoi(argv[1])),
-		.site = [](std::string_view command) { return command == "RESTART"; },
+		.site = [](std::string_view command) { return command == "RESTART" ? std::optional<std::string>("OK") : std::nullopt; },
 	});
 	while (getchar() != EOF)
 		;

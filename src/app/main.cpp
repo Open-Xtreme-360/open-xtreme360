@@ -97,6 +97,12 @@ constexpr int64_t QUIET_SECONDS = 5;
 // Set by the FTP server's SITE, which lets a new version be tried with no one at the console.
 std::atomic<bool> restart = false;
 std::atomic<bool> want_shot = false;
+// An assistant's, by the MCP server on a computer, while Settings allow them.
+std::atomic<bool> assistants_allowed = false;
+std::atomic<bool> want_photo = false;
+x360::Mailbox<std::string> remote_open; // a game's path
+std::mutex condition_mutex;
+std::string condition; // the console's, in JSON
 std::atomic<int64_t> last_upload = 0; // seconds since 1970, 0 once its games were looked for
 #ifdef XTREME360_DEV
 x360::Mailbox<std::vector<uint16_t>> remote_presses;
@@ -236,6 +242,7 @@ private:
 	void take_avatar();
 	void draw_avatar();
 	void save_shot(uint32_t address) const;
+	void save_photo(uint32_t address);
 
 	x360::SavedLibrary library_;
 	x360::Interface interface_;
@@ -436,9 +443,17 @@ void Launcher::start_ftp()
 		if (transfer.upload)
 			last_upload = time(nullptr);
 	};
-	settings.site = [](std::string_view command) {
-		if (command == "RESTART")
+	settings.site = [](std::string_view command) -> std::optional<std::string> {
+		if (command == "RESTART") {
 			restart = true;
+		} else if (command == "STATUS" && assistants_allowed) {
+			const std::lock_guard lock(condition_mutex);
+			return condition;
+		} else if (command == "PHOTO" && assistants_allowed) {
+			want_photo = true;
+		} else if (command.starts_with("OPEN ") && assistants_allowed) {
+			remote_open.put(std::string(command.substr(5)));
+		}
 #ifdef XTREME360_DEV
 		else if (command == "SHOT")
 			want_shot = true;
@@ -459,9 +474,10 @@ void Launcher::start_ftp()
 		else if (command == "CHECK" || command == "CHECK HDD")
 			want_check = command == "CHECK" ? 1 : 2;
 #endif
-		else
-			return false;
-		return true;
+		else {
+			return std::nullopt;
+		}
+		return "OK";
 	};
 	ftp_ = std::make_shared<x360::FtpServer>(std::move(settings));
 }
@@ -680,6 +696,16 @@ void Launcher::refresh_status()
 	status_.ftp_user = account_.user;
 	status_.ftp_password = account_.password;
 	status_.bad_memory = bad_memory_;
+	assistants_allowed = interface_.settings().ftp && interface_.settings().assistants;
+	if (assistants_allowed) {
+		const x360::Heat heat = status_.heat.value_or(x360::Heat{});
+		char text[256];
+		snprintf(text, sizeof text, R"({"version":"%s","clock":"%s","degrees":{"processor":%d,"graphics":%d,"memory":%d},"memory_mb":{"used":%u,"total":%u},"controllers":%u})",
+			XTREME360_VERSION, status_.clock.c_str(), static_cast<int>(heat.cpu), static_cast<int>(heat.gpu), static_cast<int>(heat.memory),
+			static_cast<unsigned>(status_.memory_used >> 20), static_cast<unsigned>(status_.memory_total >> 20), static_cast<unsigned>(status_.pads.size()));
+		const std::lock_guard lock(condition_mutex);
+		condition = text;
+	}
 	status_.checking_memory = checker_ && checking_internal_;
 	if (!reading_ && (scanned_.empty() || now % READINGS_SECONDS == 0)) {
 		reading_ = true;
@@ -1218,6 +1244,32 @@ void Launcher::save_shot(uint32_t address) const
 	fclose(file);
 }
 
+// The same for an assistant, at half the size, which is quick to send. Only reading it holds the screen up.
+void Launcher::save_photo(uint32_t address)
+{
+	XsdkTexture frame;
+	if (!NT_SUCCESS(xsdk_gpu_wait(xsdk_gpu_fence(), BEGIN_TIMEOUT_MS))
+		|| !NT_SUCCESS(xsdk_texture_init(&frame, XSDK_FORMAT_A8R8G8B8, width_, height_, 1, true)))
+		return;
+	xsdk_texture_attach(&frame, xsdk_present_pixels(address));
+	const uint32_t width = width_ / 2, height = height_ / 2, pitch = width_ * 4;
+	const char header[18] = { 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, static_cast<char>(width), static_cast<char>(width >> 8), static_cast<char>(height),
+		static_cast<char>(height >> 8), 24, 0x20 };
+	std::string photo(header, sizeof header);
+	photo.reserve(sizeof header + size_t{ width } * height * 3);
+	std::vector<uint8_t> rows(size_t{ pitch } * 2);
+	for (uint32_t y = 0; y < height; y++) {
+		xsdk_texture_download_rows(&frame, 0, y * 2, 2, rows.data(), pitch);
+		for (uint32_t x = 0; x < width; x++) {
+			for (uint32_t color = 0; color < 3; color++) {
+				const uint8_t *const at = rows.data() + size_t{ x } * 8 + color;
+				photo += static_cast<char>((at[0] + at[4] + at[pitch] + at[pitch + 4] + 2) / 4);
+			}
+		}
+	}
+	worker_->save_text(SHOT_FILE, std::move(photo));
+}
+
 // Ends the launcher for another title. Returns only if that one didn't start.
 void Launcher::leave_for(const std::function<std::string()> &launch)
 {
@@ -1298,6 +1350,15 @@ bool Launcher::run()
 			last = Clock::now();
 		}
 #endif
+		if (const auto wanted = remote_open.take()) {
+			const auto found = std::find_if(library_.games.begin(), library_.games.end(), [&](const x360::Game &game) { return game.path == *wanted; });
+			if (found != library_.games.end()) {
+				const x360::Game game = *found;
+				start(game);
+				last = Clock::now();
+				continue;
+			}
+		}
 		answer(request);
 		if (request.play) {
 			const x360::Game game = *request.play;
@@ -1346,6 +1407,8 @@ bool Launcher::run()
 		log(report);
 		if (want_shot.exchange(false))
 			save_shot(address);
+		if (want_photo.exchange(false))
+			save_photo(address);
 		frame++;
 	}
 	stop_threads();

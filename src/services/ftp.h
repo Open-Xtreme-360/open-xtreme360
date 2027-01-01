@@ -44,7 +44,7 @@ struct FtpSettings {
 	// can take longer to connect than the launcher to start. Without it, the server opens at once.
 	std::function<uint32_t()> address = {};
 	// Gets what follows SITE from someone logged in, on a server's thread. False if it isn't a command.
-	std::function<bool(std::string_view)> site = {};
+	std::function<std::optional<std::string>(std::string_view)> site = {};
 	// Told of each file that went through, on a server's thread.
 	void (*on_transfer)(const FtpTransfer &transfer) = nullptr;
 };

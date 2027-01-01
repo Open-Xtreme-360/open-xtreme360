@@ -559,6 +559,7 @@ static void test_settings()
 	settings.apps_sort = SortOrder::LastPlayed;
 	settings.files_by_folder = settings.files_by_name = settings.system_partitions = settings.ftp = true;
 	settings.check_updates = settings.set_clock = false;
+	settings.assistants = true;
 	settings.auto_update = settings.by_platform = true;
 	settings.time_zone = -180;
 	settings.plugins_on = { "browser", "emulators" };

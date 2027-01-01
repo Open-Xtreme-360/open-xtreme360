@@ -818,7 +818,7 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 		if (mapping_)
 			break;
 		if (section_ == Network && inside_)
-			hint("A", GREEN, network_line_ ? "ftp_change" : settings_.ftp ? "ftp_turn_off" : "ftp_turn_on");
+			hint("A", GREEN, network_line_ == 2 ? "assistants_change" : network_line_ ? "ftp_change" : settings_.ftp ? "ftp_turn_off" : "ftp_turn_on");
 		else if (section_ == Look || section_ == Tongue || section_ == General || section_ == Network)
 			hint("A", GREEN, "action_choose");
 		else if (section_ == Controllers && !status.pads.empty())
