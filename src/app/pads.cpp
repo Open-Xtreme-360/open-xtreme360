@@ -55,7 +55,10 @@ uint16_t Launcher::read_pads()
 	}
 	pads_were_ = here;
 	uint16_t pressed = navigation_.update(pad, static_cast<uint32_t>(
-		std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count()));
+		std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count()), interface_.b_closes());
+	status_.holding_b = navigation_.holding();
+	if (navigation_.let_go())
+		interface_.say("hold_b");
 #ifdef XTREME360_DEV
 	if (auto more = remote.presses.take())
 		presses_.insert(presses_.end(), more->begin(), more->end());

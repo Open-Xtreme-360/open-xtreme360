@@ -199,6 +199,13 @@ void Canvas::ring(float x, float y, float radius, uint32_t color, float thicknes
 	list_->AddCircle(at(x, y), radius * scale_, rgba(color, alpha), 0, thickness * scale_);
 }
 
+void Canvas::arc(float x, float y, float radius, uint32_t color, float thickness, float part)
+{
+	constexpr float TOP = -IM_PI / 2;
+	list_->PathArcTo(at(x, y), radius * scale_, TOP, TOP + 2 * IM_PI * part);
+	list_->PathStroke(rgba(color, 1), thickness * scale_);
+}
+
 void Canvas::line(std::initializer_list<ImVec2> points, uint32_t color, float thickness, float alpha)
 {
 	for (const ImVec2 &point : points)

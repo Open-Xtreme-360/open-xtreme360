@@ -319,6 +319,9 @@ int main(int argc, char **argv)
 	shot("mosaic", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT, BUTTON_DOWN }, 1280, {}, { .layout = Layout::Mosaic });
 	shot("showcase", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT }, 1280, {}, { .layout = Layout::Showcase });
 	shot("list", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_DOWN }, 1280, {}, { .layout = Layout::List, .sort = SortOrder::LastPlayed });
+	status.holding_b = 0.7f;
+	shot("closing", 14, 3, { BUTTON_BACK }, 1280);
+	status.holding_b = 0;
 	status.disc = DiscDrive::Empty;
 	shot("disc-empty", 14, 3, { BUTTON_BACK }, 1280);
 	status.disc = DiscDrive::Open;

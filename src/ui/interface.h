@@ -56,6 +56,7 @@ struct Status {
 	std::string clock;
 	int64_t now = 0; // seconds since 1970, to tell today from yesterday
 	std::string profile; // empty if no one is signed in
+	float holding_b = 0; // how far it's from closing, up to 1
 	std::optional<DiscDrive> disc; // nothing until it's known
 	std::vector<Pad> pads; // those that are connected
 	std::optional<Heat> heat;
@@ -139,6 +140,8 @@ public:
 	// After it stopped the console, or was removed.
 	// Those with a newer version in the catalog.
 	std::vector<std::string> plugins_to_update() const;
+	// Whether B would close or leave something now, which it has to be held for. Going up a folder is at once.
+	bool b_closes() const;
 	void turn_off_plugin(const std::string &id);
 	const Theme &theme() const { return theme_; }
 	void draw(const Status &status, float width, float seconds);

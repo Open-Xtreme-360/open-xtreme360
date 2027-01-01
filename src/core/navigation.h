@@ -35,17 +35,25 @@ struct PadState {
 };
 
 // Turns what a controller holds into presses. Either stick works as the directional pad, and a direction that's held
-// repeats, faster after a while, so that a long list goes by quickly.
+// repeats, faster after a while, so that a long list goes by quickly. B has to be held for a moment where it closes
+// something, so that it isn't closed by accident.
 class Navigation {
 public:
 	// The buttons pressed since the last call, repeats included. time_ms may wrap around.
-	uint16_t update(const PadState &pad, uint32_t time_ms);
+	uint16_t update(const PadState &pad, uint32_t time_ms, bool hold_b = false);
+	// How much of the time it takes B has been held for, from 0 to 1.
+	float holding() const { return holding_; }
+	// Whether B was let go too soon, in the last call.
+	bool let_go() const { return let_go_; }
 
 private:
 	uint16_t held_ = 0;
 	uint16_t stick_ = 0;
 	uint32_t next_ms_ = 0;
 	uint32_t repeats_ = 0;
+	uint32_t b_since_ms_ = 0;
+	float holding_ = 0;
+	bool waiting_ = false, let_go_ = false;
 };
 
 } // namespace x360

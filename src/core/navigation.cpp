@@ -13,6 +13,7 @@ constexpr uint32_t FIRST_REPEAT_MS = 380;
 constexpr uint32_t REPEAT_MS = 110;
 constexpr uint32_t FAST_REPEAT_MS = 45;
 constexpr uint32_t FAST_AFTER = 8;
+constexpr uint32_t HOLD_MS = 400;
 constexpr uint16_t DIRECTIONS = BUTTON_UP | BUTTON_DOWN | BUTTON_LEFT | BUTTON_RIGHT;
 
 // The one direction a stick points in, or 0. A diagonal goes the way it leans most.
@@ -26,7 +27,7 @@ uint16_t direction(int x, int y, uint16_t before)
 
 } // namespace
 
-uint16_t Navigation::update(const PadState &pad, uint32_t time_ms)
+uint16_t Navigation::update(const PadState &pad, uint32_t time_ms, bool hold_b)
 {
 	const uint16_t left = direction(pad.left_x, pad.left_y, stick_);
 	stick_ = left ? left : direction(pad.right_x, pad.right_y, stick_);
@@ -41,6 +42,22 @@ uint16_t Navigation::update(const PadState &pad, uint32_t time_ms)
 		next_ms_ = time_ms + (++repeats_ > FAST_AFTER ? FAST_REPEAT_MS : REPEAT_MS);
 	}
 	held_ = now;
+	let_go_ = false;
+	if (pressed & BUTTON_B && hold_b) {
+		pressed &= static_cast<uint16_t>(~BUTTON_B);
+		b_since_ms_ = time_ms;
+		waiting_ = true;
+	}
+	if (waiting_ && !(now & BUTTON_B)) {
+		waiting_ = false;
+		let_go_ = true;
+	}
+	const uint32_t held_ms = waiting_ ? time_ms - b_since_ms_ : 0;
+	if (held_ms >= HOLD_MS) {
+		waiting_ = false;
+		pressed |= BUTTON_B;
+	}
+	holding_ = waiting_ ? static_cast<float>(held_ms) / static_cast<float>(HOLD_MS) : 0;
 	return pressed;
 }
 

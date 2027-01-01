@@ -318,6 +318,13 @@ void Interface::draw_bar(Canvas &canvas, const Status &status) const
 	}
 }
 
+bool Interface::b_closes() const
+{
+	if (mapping_ || testing() || dialog_ || name_ || sheet_.open || picker_ || panel_open_ || !details_.empty())
+		return true;
+	return tab_ != Home && !(tab_ == Files && settings_.files_by_folder && !panes_[side_].folder.empty());
+}
+
 void Interface::draw_hints(Canvas &canvas, const Status &status) const
 {
 	constexpr float MIDDLE = 672;
@@ -331,13 +338,19 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 		x += width + 10;
 		x += canvas.text(Font::Text, 18, x, MIDDLE, HINT, texts_.get(text)) + 30;
 	};
+	// With the time it takes going round it.
+	const auto close = [&](const char *text) {
+		if (status.holding_b > 0)
+			canvas.arc(x + 14, MIDDLE, 18.5f, INK, 4, status.holding_b);
+		hint("B", RED, text);
+	};
 	if (testing()) {
-		hint("B", RED, "action_back");
+		close("hold_back");
 		return;
 	}
 	if (dialog_) {
 		hint("A", GREEN, "action_choose");
-		hint("B", RED, "action_cancel");
+		close("hold_cancel");
 		return;
 	}
 	if (name_) {
@@ -346,29 +359,29 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 		if (name_->address)
 			hint("Y", YELLOW, name_->keyboard.symbols ? "keys_letters" : "keys_symbols");
 		hint("START", GRAY, "action_done");
-		hint("B", RED, "action_cancel");
+		close("hold_cancel");
 		return;
 	}
 	if (sheet_.open) {
 		hint("A", GREEN, "action_choose");
-		hint("B", RED, "options_close");
+		close("hold_close");
 		return;
 	}
 	if (picker_) {
 		hint("LB RB", GRAY, "picker_hue");
 		hint("A", GREEN, "picker_use");
-		hint("B", RED, "action_cancel");
+		close("hold_cancel");
 		return;
 	}
 	if (panel_open_) {
 		hint("LB RB", GRAY, "options_change");
 		hint("Y", YELLOW, "options_reset");
-		hint("B", RED, "options_close");
+		close("hold_close");
 		return;
 	}
 	if (find(details_)) {
 		hint("A", GREEN, "action_choose");
-		hint("B", RED, "action_back");
+		close("hold_back");
 		return;
 	}
 	const Game *const game = tab_ <= Apps ? selected_game() : nullptr;
@@ -439,7 +452,7 @@ void Interface::draw_hints(Canvas &canvas, const Status &status) const
 		break;
 	}
 	if (tab_ != Home)
-		hint("B", RED, "action_back");
+		b_closes() ? close("hold_back") : hint("B", RED, "action_back");
 	if (tab_ <= Files)
 		hint("START", GRAY, "options");
 	if (!mapping_)

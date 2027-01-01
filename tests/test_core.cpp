@@ -540,6 +540,17 @@ static void test_navigation()
 	pad.buttons = 0x1000 | BUTTON_UP;
 	CHECK(navigation.update(pad, 0xFFFFFFF0u) == pad.buttons && navigation.update(pad, 0x20) == 0);
 	CHECK(navigation.update(pad, 0x200) == BUTTON_UP); // only directions repeat, and the clock may start over
+
+	// B at once, and where it closes something only after a while, once, and not if it's let go before.
+	const PadState b = { .buttons = BUTTON_B };
+	CHECK(navigation.update({}, 1000) == 0 && navigation.update(b, 1010) == BUTTON_B && navigation.update(b, 2000) == 0 && navigation.update({}, 2010) == 0);
+	CHECK(!navigation.let_go() && navigation.update(b, 3000, true) == 0 && navigation.holding() == 0);
+	CHECK(navigation.update(b, 3200, true) == 0 && navigation.holding() == 0.5f && navigation.update(b, 3400, true) == BUTTON_B && navigation.holding() == 0);
+	CHECK(navigation.update(b, 4000, true) == 0 && navigation.update({}, 4010, true) == 0 && !navigation.let_go());
+	CHECK(navigation.update(b, 5000, true) == 0 && navigation.update({}, 5100, true) == 0 && navigation.let_go() && navigation.holding() == 0);
+	CHECK(navigation.update({}, 5110, true) == 0 && !navigation.let_go());
+	// Held since something it didn't have to be held for, it does nothing more.
+	CHECK(navigation.update(b, 6000) == BUTTON_B && navigation.update(b, 6500, true) == 0 && navigation.update({}, 6600, true) == 0 && !navigation.let_go());
 }
 
 static void test_ftp_account()

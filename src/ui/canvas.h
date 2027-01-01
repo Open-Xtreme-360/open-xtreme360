@@ -34,6 +34,8 @@ public:
 		ImVec2 uv1 = { 1, 1 }, float alpha = 1);
 	void circle(float x, float y, float radius, uint32_t color, float alpha = 1);
 	void ring(float x, float y, float radius, uint32_t color, float thickness, float alpha = 1);
+	// A part of a ring, from the top and clockwise; 1 is all of it.
+	void arc(float x, float y, float radius, uint32_t color, float thickness, float part);
 	void line(std::initializer_list<ImVec2> points, uint32_t color, float thickness, float alpha = 1);
 	// An SVG path of M, L, H, V, C, Q and Z, the first four in small letters too. Point (x, y) of the path's units lands
 	// at left + x * across, top + y * down.
