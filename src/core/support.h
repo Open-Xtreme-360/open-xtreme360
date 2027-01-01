@@ -5,7 +5,7 @@
 
 namespace x360 {
 
-inline constexpr std::string_view AUTHOR = "msntsroot@gmail.com";
+inline constexpr std::string_view AUTHOR = "msntsroot";
 inline constexpr std::string_view BITCOIN = "bitcoin:BC1QP8ZTY39CFJZ2S42H2WKZ5LS2JX3ARF4KT4VUFN";
 // A Pix code, as the Central Bank of Brazil's manual has it: for any amount, and it ends in what it sums to. The bank shows
 // the key's owner, whatever its name here.

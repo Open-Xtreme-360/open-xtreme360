@@ -13,7 +13,7 @@ namespace x360 {
 void Interface::draw_credits(Canvas &canvas) const
 {
 	canvas.text(Font::DisplayExtraBold, 30, INSIDE, 161, INK, texts_.get("settings_credits"), Align::Left, INSIDE_WIDTH);
-	canvas.text(Font::TextSemiBold, 20, INSIDE, 200, INK, texts_.get("credits_made", { std::string(AUTHOR) }), Align::Left, INSIDE_WIDTH);
+	canvas.text(Font::TextSemiBold, 20, INSIDE, 200, INK, std::string(AUTHOR), Align::Left, INSIDE_WIDTH);
 	canvas.text(Font::Text, 18, INSIDE, 229, DIM, texts_.get("credits_note"), Align::Left, INSIDE_WIDTH);
 
 	struct Way {
