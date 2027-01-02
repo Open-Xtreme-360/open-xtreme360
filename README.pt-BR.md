@@ -12,10 +12,22 @@ O launcher de código aberto para Xbox 360 com RGH ou JTAG. Jogos, emuladores e 
 
 - **Jogos:** em pasta, GOD e XBLA, encontrados sozinhos, com tempo de jogo, favoritos e capas de [um endereço seu](https://open-xtreme-360.github.io/open-xtreme360/server/#covers)
 - **Seu próprio servidor:** os jogos do computador aparecem entre os outros, para [baixar ou jogar pela rede](https://open-xtreme-360.github.io/open-xtreme360/server/) (experimental, e desligado até você ligar no servidor). Só para preservar mídias suas: não é serviço online nem loja
-- **Arquivos:** copia, move e apaga entre HD e pendrives, e por FTP
+- **Saves protegidos:** uma cópia dos saves de cada jogo vai para o seu servidor, de todos os discos, e um botão traz de volta qualquer um dos três últimos
+- **Jogos livres:** feitos por fãs e compartilhados com licença aberta, cada um com autor, licença e página. Eles vêm do endereço do próprio autor
+- **Arquivos:** copia, move e apaga entre HD e pendrives, e por FTP. **Mover para…** leva um jogo para outro disco, sem perder nada se parar no meio
+- **Para todo mundo:** modo criança com PIN e só os jogos que você escolher, texto maior, alto contraste, menos movimento e cores para daltônicos
+- **Cuida do console:** controle da ventoinha, temperaturas e um aviso antes de o HD falhar
 - **Plugins**, todos desligados até você querer: [emuladores](https://open-xtreme-360.github.io/open-xtreme360/emulators/), [navegador](https://open-xtreme-360.github.io/open-xtreme360/browser/), [bloco de notas](https://open-xtreme-360.github.io/open-xtreme360/notepad/) para ler textos e logs e [mais controles](https://open-xtreme-360.github.io/open-xtreme360/controllers/)
 - **Assistentes de IA:** [um arquivo no computador](https://open-xtreme-360.github.io/open-xtreme360/assistants/) deixa que eles vejam seus jogos, abram um e mudem os ajustes e o tema, se você permitir
 - **Atualizações:** instala as próprias versões novas, só se forem assinadas pelo projeto, e nunca perde seus ajustes
+
+### Guardar seus saves
+
+1. Ponha o [servidor](https://github.com/Open-Xtreme-360/open-xtreme360-server) mais novo no computador, com `saves = on`.
+2. No console, ligue **Ajustes > Rede e FTP > Backup de saves**.
+
+Eles são copiados cada vez que o launcher abre, antes de qualquer download. Para trazer um de volta: **Y** no jogo e **Restaurar
+save**. Eles só voltam para o mesmo console e perfil, então guarde também uma cópia do seu perfil.
 
 ## Instalar
 
@@ -58,6 +70,7 @@ Fotos de um console de verdade, com jogos livres. O que é de terceiros, ou priv
 | ![Capas](docs/screens/pt-BR/games.png)<br>**Capas**: em três tamanhos | ![Lista](docs/screens/pt-BR/list.png)<br>**Lista** | ![Mosaico](docs/screens/pt-BR/mosaic.png)<br>**Mosaico** |
 | ![Vitrine](docs/screens/pt-BR/showcase.png)<br>**Vitrine** | ![Por plataforma](docs/screens/pt-BR/games-platforms.png)<br>**Por plataforma** | ![Detalhes](docs/screens/pt-BR/details.png)<br>**Detalhes**: Y em qualquer jogo |
 | ![Jogar ou baixar](docs/screens/pt-BR/games-offer-there.png)<br>**Jogar ou baixar** | ![Busca](docs/screens/pt-BR/games-search.png)<br>**Busca**: LS | ![Tudo](docs/screens/pt-BR/search-typed.png)<br>**Tudo**: jogos, apps, ajustes |
+| ![Restaurar um save](docs/screens/pt-BR/saves.png)<br>**Restaurar um save** | ![Jogos livres](docs/screens/pt-BR/free-games.png)<br>**Jogos livres**: em Plug-ins | ![Mover para outro disco](docs/screens/pt-BR/move.png)<br>**Mover para…** |
 
 ### Arquivos e plugins
 
@@ -73,6 +86,7 @@ Fotos de um console de verdade, com jogos livres. O que é de terceiros, ou priv
 | ![Aparência](docs/screens/pt-BR/look.png)<br>**Aparência** | ![Sua cor](docs/screens/pt-BR/picker.png)<br>**Sua cor** | ![Teste do controle](docs/screens/pt-BR/pad-test.png)<br>**Teste do controle** |
 | ![Geral](docs/screens/pt-BR/general.png)<br>**Geral** | ![Endereços das capas](docs/screens/pt-BR/covers-list.png)<br>**Endereços das capas**: em verde quando funcionam | ![Rede e FTP](docs/screens/pt-BR/network.png)<br>**Rede e FTP** |
 | ![Sistema](docs/screens/pt-BR/system.png)<br>**Sistema** | ![Idioma](docs/screens/pt-BR/languages.png)<br>**Idioma** | ![Opções](docs/screens/pt-BR/panel.png)<br>**Opções**: START, em toda aba |
+| ![Modo criança](docs/screens/pt-BR/kids.png)<br>**Modo criança** | ![Acessibilidade](docs/screens/pt-BR/access.png)<br>**Acessibilidade** | |
 
 ## Todos os ajustes
 
@@ -84,10 +98,12 @@ Fotos de um console de verdade, com jogos livres. O que é de terceiros, ou priv
 | **Arquivos**, START | Por unidade ou por pasta, ordem, partições do sistema |
 | **Controles** | Testar cada botão; trocar os botões dos que o plugin comanda |
 | **Aparência** | Destaque, cantos, sombra, transição e velocidade, fundo, ou qualquer cor sua |
-| **Idioma** | English, Português (Brasil) |
-| **Geral** | Procurar atualizações, atualizar sozinho, data e hora pela internet, ocultar dados pessoais para gravar a tela, fuso horário, endereços das capas, servidores de jogos |
-| **Rede e FTP** | FTP e a senha dele, assistentes de IA. Os dois vêm desligados |
-| **Sistema** | Temperaturas, memória e espaço; atualizações; verificação da memória interna |
+| **Acessibilidade** | Texto maior, alto contraste, menos movimento, cores para daltônicos |
+| **Idioma** | English, Português (Brasil), Español |
+| **Geral** | Procurar atualizações, atualizar sozinho, data e hora pela internet, ocultar dados pessoais para gravar a tela, fuso horário, sons de navegação, ventoinha, endereços das capas, servidores de jogos |
+| **Modo criança** | Ligar, o PIN e quais jogos ele mostra |
+| **Rede e FTP** | FTP e a senha dele, assistentes de IA, backup de saves. Tudo vem desligado |
+| **Sistema** | Temperaturas, memória e espaço; saúde do HD; atualizações; verificação da memória interna |
 
 ## Testado em
 
@@ -117,8 +133,10 @@ launcher fez nos últimos dois dias, com os nomes dos jogos, mas sem endereços,
 
 ## Participar
 
-- **Traduzir:** copie `lang/en.json` para o código do seu idioma, como `lang/es.json`, traduza os textos e abra um pull
+- **Traduzir:** copie `lang/en.json` para o código do seu idioma, como `lang/fr.json`, traduza os textos e abra um pull
   request.
+- **Sugerir um jogo livre:** um que o autor deixe todos compartilharem. Ponha em `plugins/games.json`, com a licença e a página do
+  autor.
 - **Criar um plugin:** [docs/criar-plugins.md](docs/criar-plugins.md).
 - **Criar um tema:** [docs/temas.md](docs/temas.md).
 - **Compilar:** no Linux, com Git e Podman. A primeira vez demora, porque compila o compilador, e usa cerca de 7 GB.

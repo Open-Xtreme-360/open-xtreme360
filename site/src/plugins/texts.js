@@ -27,7 +27,7 @@ export const PLUGINS = {
       headline: 'Your older games, in the same place',
       intro: 'Six systems in one plug-in. Your games show in the Games tab with all the others, and open in Full HD.',
       screenAlt: 'A Mega Drive game chosen in the Games tab, beside those of other consoles',
-      credit: 'Free games: Miniplanets, by Sik, uCity, Nova the Squirrel, He Run and others.',
+      credit: "Free games: Miniplanets and Dragon's Castle, by Sik, uCity, Libbet, Thwaite, He Run and others.",
       steps: [
         { name: 'Turn it on', text: 'In the Plug-ins tab, install Emulators and turn it on.' },
         { name: 'Copy your games', text: 'Put copies of your own games in Roms, in a folder for each system, such as Roms/SNES.' },
@@ -43,7 +43,7 @@ export const PLUGINS = {
       headline: 'Seus jogos antigos, no mesmo lugar',
       intro: 'Seis sistemas em um plug-in. Seus jogos aparecem na aba Jogos com todos os outros, e abrem em Full HD.',
       screenAlt: 'Um jogo de Mega Drive escolhido na aba Jogos, ao lado dos de outros consoles',
-      credit: 'Jogos livres: Miniplanets, de Sik, uCity, Nova the Squirrel, He Run e outros.',
+      credit: "Jogos livres: Miniplanets e Dragon's Castle, de Sik, uCity, Libbet, Thwaite, He Run e outros.",
       steps: [
         { name: 'Ligue', text: 'Na aba Plug-ins, instale Emuladores e ligue.' },
         { name: 'Copie seus jogos', text: 'Ponha cópias dos seus próprios jogos em Roms, uma pasta por sistema, como Roms/SNES.' },

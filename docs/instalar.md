@@ -50,6 +50,11 @@ usar os jogos do computador, veja [seu próprio servidor](https://github.com/Ope
 
 Sem outro launcher, e depois da primeira atualização, o `BUT_Y` pode ser `Hdd:\Xtreme360\previous.xex`: a versão anterior.
 
+## Seus saves, no computador
+
+Com [seu próprio servidor](https://github.com/Open-Xtreme-360/open-xtreme360-server/blob/main/docs/instalar.md) e `saves = on` nele, ligue **Ajustes > Rede e FTP > Backup de
+saves**. Ele guarda os três últimos de cada jogo, e **Restaurar save**, nos detalhes do jogo, traz um de volta para o mesmo console e perfil.
+
 ## Atualizar e remover
 
 - **Atualizar:** o launcher avisa quando há versão nova. Aperte A em **Ajustes > Sistema**.
@@ -66,6 +71,7 @@ Sem outro launcher, e depois da primeira atualização, o `BUT_Y` pode ser `Hdd:
 | Atualizações não baixam | Em Ajustes, Geral, ligue a data e hora pela internet |
 | Os jogos estão sem capa | Ponha um endereço em Ajustes, Geral, ou aperte Y no jogo para escolher uma imagem |
 | Um jogo não aparece | Ele precisa estar em uma pasta própria dentro de `Games` |
+| O HD ficou sem espaço | Aperte Y no jogo e escolha **Mover para…**, com um pendrive conectado |
 | Imagem pequena ou borrada | Escolha 1080p ou 720p nas configurações do Xbox, e não 1080i |
 
 Outro problema: [abra uma issue](https://github.com/Open-Xtreme-360/open-xtreme360/issues) com o modelo do console.

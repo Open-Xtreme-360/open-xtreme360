@@ -22,12 +22,13 @@ export const TEXTS = {
     tour: [
       { tab: 'Home', items: [
         { screen: 'details', name: 'Details', button: 'Y', text: 'Time played, size and the cover you choose, without leaving the screen you were on.' },
+        { screen: 'saves', name: 'Saves', text: "Your server keeps the last three of each game's saves. Choose one, and it's back." },
         { screen: 'menu', name: 'Menu', button: 'BACK', text: 'Your profile, temperatures and the disc drive. Restart or turn off from here.' },
       ] },
       { tab: 'Games', items: [
         { screen: 'games', name: 'Games', text: 'Extracted, GOD and XBLA games together, found by themselves. Covers come from an address of your own, if you want.' },
         { screen: 'games-platforms', name: 'By system', text: 'Xbox 360, classic Xbox and each emulator in a group of its own, if you prefer.' },
-        { screen: 'showcase', name: 'Showcase', text: 'One game at a time, with its picture across the screen.' },
+        { screen: 'showcase', name: 'Showcase', text: 'One game at a time, with the colors of its cover behind it.' },
         { screen: 'mosaic', name: 'Mosaic', text: 'Wide and tall covers together, with no gaps.' },
         { screen: 'list', name: 'List', text: 'Play time, last time and size, one game to a line.' },
         { screen: 'panel', name: 'Options', button: 'START', text: "Every screen keeps its options in the same place, and they apply as you change them." },
@@ -39,18 +40,22 @@ export const TEXTS = {
       ] },
       { tab: 'Files', items: [
         { screen: 'files', name: 'Drives', text: 'The space left and what takes it. Plug in a USB drive and its games show here too.' },
+        { screen: 'move', name: 'Move to…', text: 'Out of space? Take a game to another drive, and see how much is left on each before you do.' },
         { screen: 'folders', name: 'Two panes', text: 'Prefer folders? Copy, move and rename from one side to the other. System folders are protected.' },
       ] },
       { tab: 'Plug-ins', items: [
         { screen: 'plugins', name: 'Plug-ins', text: 'Emulators, a browser, a notepad and more controllers. Install them here, and turn on only what you use.' },
+        { screen: 'free-games', name: 'Free games', text: 'Made by fans and shared with an open license. Each tells who made it, and a code opens its page on your phone.' },
       ] },
       { tab: 'Settings', items: [
         { screen: 'look', name: 'Look', text: 'Accent, corners, shadow and background, or any color you mix. It all fits in a theme file you can share.' },
         { screen: 'picker', name: 'Your color', text: 'Any color at all, and the launcher changes as you pick it.' },
         { screen: 'pad-test', name: 'Controller', text: 'A GameSir on a cable, known by its name. See each button and stick respond.' },
-        { screen: 'general', name: 'General', text: 'Updates, date and time, and the addresses of your covers and games.' },
-        { screen: 'network', name: 'Network and FTP', text: 'An FTP server to copy games from a computer. Off by default, with a password made for your console.' },
-        { screen: 'system', name: 'System', text: 'Temperatures, memory and free space, and a warning if the internal memory starts to fail.' },
+        { screen: 'general', name: 'General', text: 'Updates, sounds, the fan, and the addresses of your covers and games.' },
+        { screen: 'kids', name: 'Kids mode', text: 'A PIN, and only the games you choose.' },
+        { screen: 'access', name: 'Accessibility', text: 'Larger text, high contrast, less motion, and colors for color blindness.' },
+        { screen: 'network', name: 'Network and FTP', text: 'Copy games by FTP and keep your saves on your server. All off by default, with a password made for your console.' },
+        { screen: 'system', name: 'System', text: 'Temperatures, memory and free space, and a warning before the hard drive or the internal memory fails.' },
       ] },
       { tab: 'Search', items: [
         { screen: 'search-typed', name: 'Everything', text: 'Games, apps, settings and options, as you type. Letters that lead nowhere fade out.' },
@@ -103,12 +108,13 @@ export const TEXTS = {
     tour: [
       { tab: 'Início', items: [
         { screen: 'details', name: 'Detalhes', button: 'Y', text: 'Tempo de jogo, tamanho e a capa que você escolher, sem sair da tela em que estava.' },
+        { screen: 'saves', name: 'Saves', text: 'Seu servidor guarda os três últimos saves de cada jogo. Escolha um, e ele volta.' },
         { screen: 'menu', name: 'Menu', button: 'BACK', text: 'Seu perfil, as temperaturas e o leitor de disco. Reinicie ou desligue por aqui.' },
       ] },
       { tab: 'Jogos', items: [
         { screen: 'games', name: 'Jogos', text: 'Jogos em pasta, GOD e XBLA juntos, encontrados sozinhos. As capas vêm de um endereço seu, se você quiser.' },
         { screen: 'games-platforms', name: 'Por sistema', text: 'Xbox 360, Xbox clássico e cada emulador no próprio grupo, se você preferir.' },
-        { screen: 'showcase', name: 'Vitrine', text: 'Um jogo por vez, com a imagem na tela toda.' },
+        { screen: 'showcase', name: 'Vitrine', text: 'Um jogo por vez, com as cores da capa dele ao fundo.' },
         { screen: 'mosaic', name: 'Mosaico', text: 'Capas largas e altas juntas, sem espaços.' },
         { screen: 'list', name: 'Lista', text: 'Tempo de jogo, última vez e tamanho, um jogo por linha.' },
         { screen: 'panel', name: 'Opções', button: 'START', text: 'Toda tela guarda as opções no mesmo lugar, e elas valem na hora.' },
@@ -120,18 +126,22 @@ export const TEXTS = {
       ] },
       { tab: 'Arquivos', items: [
         { screen: 'files', name: 'Unidades', text: 'O espaço livre e o que ocupa. Conecte um pendrive e os jogos dele aparecem aqui também.' },
+        { screen: 'move', name: 'Mover para…', text: 'Faltou espaço? Leve um jogo para outro disco, vendo antes quanto sobra em cada um.' },
         { screen: 'folders', name: 'Dois painéis', text: 'Prefere pastas? Copie, mova e renomeie de um lado para o outro. As pastas do sistema ficam protegidas.' },
       ] },
       { tab: 'Plug-ins', items: [
         { screen: 'plugins', name: 'Plug-ins', text: 'Emuladores, navegador, bloco de notas e mais controles. Instale por aqui e ligue só o que usar.' },
+        { screen: 'free-games', name: 'Jogos livres', text: 'Feitos por fãs e compartilhados com licença aberta. Cada um diz quem fez, e um código abre a página no celular.' },
       ] },
       { tab: 'Ajustes', items: [
         { screen: 'look', name: 'Aparência', text: 'Destaque, cantos, sombra e fundo, ou qualquer cor que você misturar. Tudo cabe em um arquivo de tema que dá para compartilhar.' },
         { screen: 'picker', name: 'Sua cor', text: 'Qualquer cor, e o launcher muda enquanto você escolhe.' },
         { screen: 'pad-test', name: 'Controle', text: 'Um GameSir no cabo, reconhecido pelo nome. Veja cada botão e analógico responder.' },
-        { screen: 'general', name: 'Geral', text: 'Atualizações, data e hora, e os endereços das suas capas e dos seus jogos.' },
-        { screen: 'network', name: 'Rede e FTP', text: 'Um servidor FTP para copiar jogos do computador. Vem desligado, com uma senha criada para o seu console.' },
-        { screen: 'system', name: 'Sistema', text: 'Temperaturas, memória e espaço livre, com aviso se a memória interna começar a falhar.' },
+        { screen: 'general', name: 'Geral', text: 'Atualizações, sons, ventoinha, e os endereços das suas capas e dos seus jogos.' },
+        { screen: 'kids', name: 'Modo criança', text: 'Um PIN, e só os jogos que você escolher.' },
+        { screen: 'access', name: 'Acessibilidade', text: 'Texto maior, alto contraste, menos movimento e cores para daltônicos.' },
+        { screen: 'network', name: 'Rede e FTP', text: 'Copie jogos por FTP e guarde seus saves no seu servidor. Tudo vem desligado, com uma senha criada para o seu console.' },
+        { screen: 'system', name: 'Sistema', text: 'Temperaturas, memória e espaço livre, com aviso antes de o HD ou a memória interna falhar.' },
       ] },
       { tab: 'Pesquisa', items: [
         { screen: 'search-typed', name: 'Tudo', text: 'Jogos, apps, ajustes e opções, enquanto você digita. As letras que não levam a nada ficam apagadas.' },
