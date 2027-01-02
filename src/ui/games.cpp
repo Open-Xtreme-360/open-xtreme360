@@ -790,12 +790,12 @@ void Interface::draw_row(Canvas &canvas, const Box &box, const Game &game, bool 
 		canvas.fill(box, covered() ? raised() : theme_.accent, 1, small_radius());
 	cover(canvas, { box.x + 8, box.y + 5, art * 0.75f, art }, game, 6, 0, false);
 	const float name = box.x + 22 + art * 0.75f;
-	canvas.text(Font::TextSemiBold, BODY, name, middle, ink, game.name, Align::Left, box.x + 340 - name);
+	canvas.text(Font::TextSemiBold, BODY, name, middle, ink, game.name, Align::Left, box.x + 334 - name);
 	if (game.favorite) {
-		canvas.circle(box.x + 358, middle, 12, 0x161B19);
-		canvas.star(box.x + 358, middle, 8, STAR);
+		canvas.circle(box.x + 352, middle, 12, 0x161B19);
+		canvas.star(box.x + 352, middle, 8, STAR);
 	}
-	canvas.text(Font::Text, NOTE, box.x + 384, middle, ink, kind_text(game), Align::Left, game.server ? 150 : 92);
+	canvas.text(Font::Text, NOTE, box.x + 376, middle, ink, kind_text(game), Align::Left, game.server ? 150 : 108);
 	if (game.server) {
 		const Download *const download = coming(game);
 		canvas.text(Font::TextSemiBold, NOTE, box.x + 758, middle, ink, download ? download_text(*download) : texts_.get("download_get"), Align::Right, 220);
