@@ -7,9 +7,26 @@ CACHE="${XTREME360_CACHE:-$HOME/.cache/xtreme360}"
 VERSION=$(sed -n 's/^project(xtreme360 VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)-beta
 # What's published can be made again from a commit, by anyone. Nothing else can.
 unchanged() {
-	local changes
-	changes=$(git status --porcelain --ignore-submodules=none)
+	local changes library
+	changes=$(git status --porcelain
+		for library in third_party/*/; do
+			[ ! -e "$library/.git" ] || changed_in "${library%/}"
+		done)
 	[ -z "$changes" ] || { printf '%s\n%s\n' "$1" "$changes" >&2; exit 1; }
+}
+# What a library has that's neither its own nor of our patches, which tools/build.sh puts in it.
+changed_in() {
+	local index patch
+	index=$(mktemp -u)
+	GIT_INDEX_FILE=$index git -C "$1" read-tree HEAD
+	if ! git -C "$1" diff --quiet HEAD; then
+		for patch in third_party/patches/*.patch; do
+			case "$patch" in */imgui-*) [ "$1" = third_party/imgui-xenon ] ;; *) [ "$1" = third_party/xsdk ] ;; esac || continue
+			GIT_INDEX_FILE=$index git -C "$1" apply --cached "$PWD/$patch"
+		done
+	fi
+	GIT_INDEX_FILE=$index git -C "$1" status --porcelain --untracked-files=all | grep -v '^[^? ] ' | sed "s|^|$1: |" || true
+	rm -f "$index"
 }
 unchanged "There are changes that aren't committed, so nobody could make this release again. Commit them first:"
 # What this version keeps of the user's. Every later one is tested to read it whole.
