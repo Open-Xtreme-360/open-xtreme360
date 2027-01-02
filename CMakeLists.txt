@@ -1,7 +1,7 @@
 # On a PC this builds the core and its tests; with xsdk's toolchain file, as tools/build.sh does, the console's .xex files.
 cmake_minimum_required(VERSION 3.25)
 # With a new version, docs/releases has its notes, a line each, and news_version_text in lang/ the same in three.
-project(xtreme360 VERSION 0.0.6 LANGUAGES C CXX ASM)
+project(xtreme360 VERSION 0.0.7 LANGUAGES C CXX ASM)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -30,11 +30,11 @@ set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
 add_subdirectory(third_party/mbedtls-xenon mbedtls EXCLUDE_FROM_ALL)
 target_compile_options(mbedcrypto PRIVATE ${fast})
 
-add_library(core STATIC src/core/aurora_art.cpp src/core/clock.cpp src/core/cover.cpp src/core/cover_address.cpp src/core/event_log.cpp src/core/file.cpp src/core/files.cpp src/core/game_server.cpp src/core/kept_file.cpp src/core/language.cpp src/core/library.cpp src/core/library_worker.cpp
-	src/core/navigation.cpp src/core/network_kept.cpp src/core/network_list.cpp src/core/package.cpp src/core/picture.cpp src/core/playtime.cpp src/core/plugin.cpp src/core/qr_code.cpp src/core/ready_picture.cpp src/core/release_notes.cpp src/core/saved_library.cpp src/core/search.cpp src/core/settings.cpp src/core/shelf.cpp src/core/storage_check.cpp
+add_library(core STATIC src/core/aurora_art.cpp src/core/clock.cpp src/core/cover.cpp src/core/cover_address.cpp src/core/drive_health.cpp src/core/event_log.cpp src/core/file.cpp src/core/files.cpp src/core/game_server.cpp src/core/kept_file.cpp src/core/language.cpp src/core/library.cpp src/core/library_worker.cpp
+	src/core/navigation.cpp src/core/network_kept.cpp src/core/network_list.cpp src/core/package.cpp src/core/picture.cpp src/core/pin.cpp src/core/playtime.cpp src/core/plugin.cpp src/core/qr_code.cpp src/core/ready_picture.cpp src/core/release_notes.cpp src/core/saved_library.cpp src/core/search.cpp src/core/settings.cpp src/core/shelf.cpp src/core/sounds.cpp src/core/storage_check.cpp
 	src/core/text.cpp src/core/theme.cpp src/pad/mapping.cpp src/pad/models.cpp
 	src/core/speed_history.cpp src/core/xbe.cpp src/core/xex.cpp src/services/assistants.cpp src/services/downloads.cpp src/services/ftp.cpp src/services/ftp_session.cpp src/services/game_servers.cpp src/services/internet_clock.cpp src/services/updater.cpp
-	src/services/plugin_store.cpp)
+	src/services/plugin_store.cpp src/services/save_backup.cpp)
 target_include_directories(core PUBLIC src)
 find_package(Threads REQUIRED)
 target_link_libraries(core PRIVATE cjson stb mbedcrypto PUBLIC Threads::Threads)
@@ -52,7 +52,7 @@ file(GLOB assets CONFIGURE_DEPENDS assets/fonts/*.ttf lang/*.json keys/*.pem)
 set_source_files_properties(src/ui/assets.S PROPERTIES OBJECT_DEPENDS "${assets}"
 	COMPILE_OPTIONS "-Wa,-I,${CMAKE_CURRENT_SOURCE_DIR}")
 add_library(ui STATIC src/ui/assets.S src/ui/assistant.cpp src/ui/themes.cpp src/ui/canvas.cpp src/ui/controllers.cpp src/ui/credits.cpp src/ui/servers.cpp src/ui/transfers.cpp src/ui/files.cpp src/ui/finder.cpp src/ui/games.cpp
-	src/ui/interface.cpp src/ui/keyboard.cpp src/ui/layout.cpp src/ui/look.cpp src/ui/news.cpp src/ui/overlays.cpp src/ui/plugins.cpp src/ui/setup.cpp)
+	src/ui/interface.cpp src/ui/keyboard.cpp src/ui/kids.cpp src/ui/layout.cpp src/ui/look.cpp src/ui/news.cpp src/ui/overlays.cpp src/ui/free_games.cpp src/ui/moving.cpp src/ui/plugins.cpp src/ui/setup.cpp)
 target_link_libraries(ui PUBLIC core imgui PRIVATE cjson)
 target_compile_options(ui PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${warnings}>)
 
@@ -72,8 +72,8 @@ if(XSDK)
 	target_compile_options(xsdk_avatar PRIVATE $<$<COMPILE_LANGUAGE:C>:-include${CMAKE_CURRENT_SOURCE_DIR}/src/platform/xbox/avatar_shim.h> -DXTREME360_AVATAR_LIBRARY)
 
 	add_executable(xtreme360 src/app/avatar.cpp src/app/events.cpp src/app/frame_times.cpp src/app/launcher.cpp src/app/main.cpp src/app/online.cpp src/app/pads.cpp
-		src/app/pictures.cpp src/app/plugins.cpp src/app/readings.cpp src/app/remote.cpp src/app/requests.cpp
-		src/platform/xbox/avatar_shim.c src/platform/xbox/console.cpp src/platform/xbox/https.cpp src/platform/xbox/resident.cpp)
+		src/app/pictures.cpp src/app/plugins.cpp src/app/readings.cpp src/app/remote.cpp src/app/requests.cpp src/app/sound_player.cpp
+		src/platform/xbox/avatar_shim.c src/platform/xbox/console.cpp src/platform/xbox/hard_drive.cpp src/platform/xbox/https.cpp src/platform/xbox/resident.cpp)
 	target_link_libraries(xtreme360 PRIVATE ui xsdk_avatar CURL::libcurl mbedtls m)
 	target_compile_options(xtreme360 PRIVATE ${warnings})
 	target_link_options(xtreme360 PRIVATE -Wl,--gc-sections)
@@ -114,6 +114,7 @@ if(XSDK)
 else()
 	enable_testing()
 	add_executable(test_core tests/test_core.cpp)
+	target_compile_definitions(test_core PRIVATE TESTS_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}/tests")
 	target_link_libraries(test_core PRIVATE core cjson mbedcrypto)
 	target_compile_options(test_core PRIVATE ${warnings} -fsanitize=address,undefined)
 	target_compile_options(core PRIVATE -fsanitize=address,undefined)
@@ -122,6 +123,7 @@ else()
 		"${CMAKE_CURRENT_SOURCE_DIR}/tests/kept")
 	target_compile_options(ui PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fsanitize=address,undefined>)
 	add_executable(ui_preview tests/ui_preview.cpp tests/demo_art.cpp tests/screen_cost.cpp)
+	target_compile_definitions(ui_preview PRIVATE TESTS_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}/tests")
 	target_link_libraries(ui_preview PRIVATE ui)
 	target_compile_options(ui_preview PRIVATE ${warnings} -O2 -fsanitize=address,undefined)
 	target_link_options(ui_preview PRIVATE -fsanitize=address,undefined)

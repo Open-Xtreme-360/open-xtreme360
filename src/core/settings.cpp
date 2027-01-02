@@ -10,6 +10,7 @@
 #include "core/cover_address.h"
 #include "core/game_server.h"
 #include "core/kept_file.h"
+#include "core/pin.h"
 
 namespace x360 {
 namespace {
@@ -26,6 +27,7 @@ constexpr const char *LAYOUTS[] = { "covers", "mosaic", "showcase", "list" };
 constexpr const char *SIZES[] = { "small", "medium", "large" };
 constexpr const char *SORTS[] = { "name", "last_played", "play_time", "size" };
 constexpr const char *SHOWN[] = { "all", "here", "servers", "coming" };
+constexpr const char *STYLES[] = { "off", "soft", "tactile", "deep" };
 constexpr const char *SIDES[] = { "recent", "favorites", "most_played" };
 
 template <typename Value, size_t N> void read(const cJSON *json, const char *key, const char *const (&names)[N], Value &value)
@@ -45,6 +47,13 @@ void read(const cJSON *json, const char *key, bool &value)
 }
 
 } // namespace
+
+int fan_for(int wanted, float hottest, bool &resting)
+{
+	constexpr float TOO_HOT = 80, COOL = 70;
+	resting = wanted && hottest > (resting ? COOL : TOO_HOT);
+	return resting ? 0 : wanted;
+}
 
 Settings parse_settings(std::string_view text)
 {
@@ -76,6 +85,24 @@ Settings parse_settings(std::string_view text)
 	read(json.get(), "hide_private", settings.hide_private);
 	read(json.get(), "set_clock", settings.set_clock);
 	read(json.get(), "assistants", settings.assistants);
+	read(json.get(), "save_backup", settings.save_backup);
+	read(json.get(), "sounds", STYLES, settings.sounds);
+	read(json.get(), "large_text", settings.large_text);
+	read(json.get(), "high_contrast", settings.high_contrast);
+	read(json.get(), "less_motion", settings.less_motion);
+	read(json.get(), "safe_colors", settings.safe_colors);
+	const cJSON *const pin = cJSON_GetObjectItemCaseSensitive(json.get(), "kids_pin");
+	if (cJSON_IsString(pin) && is_locked_pin(pin->valuestring))
+		settings.kids_pin = pin->valuestring;
+	// Without one there would be no way out.
+	read(json.get(), "kids", settings.kids);
+	settings.kids = settings.kids && !settings.kids_pin.empty();
+	const cJSON *const fan = cJSON_GetObjectItemCaseSensitive(json.get(), "fan");
+	if (cJSON_IsNumber(fan) && fan->valueint >= FAN_LEAST && fan->valueint <= FAN_MOST && fan->valueint % FAN_STEP == 0)
+		settings.fan = fan->valueint;
+	const cJSON *const sectors = cJSON_GetObjectItemCaseSensitive(json.get(), "bad_sectors");
+	if (cJSON_IsNumber(sectors) && sectors->valueint > 0)
+		settings.bad_sectors = sectors->valueint;
 	const cJSON *const zone = cJSON_GetObjectItemCaseSensitive(json.get(), "time_zone");
 	if (cJSON_IsNumber(zone) && is_time_zone(zone->valueint))
 		settings.time_zone = zone->valueint;
@@ -111,6 +138,8 @@ std::string write_settings(const Settings &settings)
 	const Json json(cJSON_CreateObject());
 	cJSON_AddNumberToObject(json.get(), "version", KEPT_VERSION);
 	cJSON_AddStringToObject(json.get(), "news_seen", settings.news_seen.c_str());
+	cJSON_AddBoolToObject(json.get(), "save_backup", settings.save_backup);
+	cJSON_AddNumberToObject(json.get(), "bad_sectors", settings.bad_sectors);
 	cJSON *const games = cJSON_AddObjectToObject(json.get(), "games");
 	cJSON_AddStringToObject(games, "layout", LAYOUTS[static_cast<int>(settings.layout)]);
 	cJSON_AddStringToObject(games, "size", SIZES[static_cast<int>(settings.size)]);
@@ -146,6 +175,15 @@ std::string write_settings(const Settings &settings)
 	cJSON_AddBoolToObject(json.get(), "hide_private", settings.hide_private);
 	cJSON_AddBoolToObject(json.get(), "set_clock", settings.set_clock);
 	cJSON_AddBoolToObject(json.get(), "assistants", settings.assistants);
+	cJSON_AddStringToObject(json.get(), "sounds", STYLES[static_cast<int>(settings.sounds)]);
+	cJSON_AddNumberToObject(json.get(), "fan", settings.fan);
+	cJSON_AddBoolToObject(json.get(), "large_text", settings.large_text);
+	cJSON_AddBoolToObject(json.get(), "high_contrast", settings.high_contrast);
+	cJSON_AddBoolToObject(json.get(), "less_motion", settings.less_motion);
+	cJSON_AddBoolToObject(json.get(), "safe_colors", settings.safe_colors);
+	cJSON_AddBoolToObject(json.get(), "kids", settings.kids);
+	if (!settings.kids_pin.empty())
+		cJSON_AddStringToObject(json.get(), "kids_pin", settings.kids_pin.c_str());
 	if (settings.time_zone != Settings::CONSOLES_ZONE)
 		cJSON_AddNumberToObject(json.get(), "time_zone", settings.time_zone);
 	const std::unique_ptr<char, decltype(&cJSON_free)> text(cJSON_Print(json.get()), cJSON_free);

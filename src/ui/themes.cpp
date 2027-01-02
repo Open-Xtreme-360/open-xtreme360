@@ -129,7 +129,7 @@ float Interface::draw_themes(Canvas &canvas, float top) const
 		if (i == themes_.size()) {
 			canvas.fill(box, raised(), 1, small_radius());
 			canvas.path_outline(ICON_PEN, { box.x + box.w / 2 - 12, box.y + box.h / 2 - 12, 1, 1 }, INK, 2);
-			canvas.text(Font::Text, 18, box.x, name_y, INK, texts_.get("themes_save"), Align::Left, box.w);
+			canvas.text(Font::Text, NOTE, box.x, name_y, INK, texts_.get("themes_save"), Align::Left, box.w);
 			continue;
 		}
 		const Theme &one = themes_[i].theme;
@@ -141,8 +141,8 @@ float Interface::draw_themes(Canvas &canvas, float top) const
 		canvas.fill({ box.x + 22, box.y + 36, 50, 11 }, one.accent, 1, std::min(corner, 5.5f));
 		canvas.fill({ box.x + 120, box.y + 16, 88, 8 }, INK, 0.85f, std::min(corner, 4.0f));
 		canvas.fill({ box.x + 120, box.y + 33, 60, 8 }, INK, 0.4f, std::min(corner, 4.0f));
-		canvas.text(Font::Text, 18, box.x, name_y, INK, one.name, Align::Left, box.w);
-		if (one == (look_before_ ? *look_before_ : theme_))
+		canvas.text(Font::Text, NOTE, box.x, name_y, INK, one.name, Align::Left, box.w);
+		if (one == kept_look())
 			outline_look(canvas, box, small_radius(), EDGE);
 	}
 	return top + static_cast<float>((count - 1) / COLUMNS + 1) * STEP;

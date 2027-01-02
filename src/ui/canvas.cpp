@@ -27,6 +27,13 @@ constexpr char ELLIPSIS[] = "\xC2\x85";
 constexpr float MEASURED = 32;
 
 ImFont *fonts[5];
+bool large_text = false;
+
+float grown(float size)
+{
+	constexpr float MORE = 1.2f, MOST = 26;
+	return large_text ? std::max(size, std::min(size * MORE, MOST)) : size;
+}
 
 ImFont *font_of(Font font) { return fonts[static_cast<int>(font)]; }
 
@@ -62,6 +69,9 @@ ImU32 rgba(uint32_t color, float alpha)
 
 } // namespace
 
+void Canvas::set_large_text(bool on) { large_text = on; }
+float Canvas::line_growth(float size) { return grown(size) / size; }
+
 void Canvas::load_fonts()
 {
 	ImGui::GetIO().Fonts->TexMinWidth = 2048;
@@ -81,7 +91,7 @@ void Canvas::load_fonts()
 				fonts[i]->AddRemapCodepoint(static_cast<ImWchar>(FIRST_MARK + mark), MARKS[mark]);
 		}
 	}
-	// Room for all that warm_up() draws, 565 lines, and a third more: growing later takes longer than a frame.
+	// Room for all that warm_up() draws, and more: growing later takes longer than a frame.
 	ImFontAtlasTextureRepack(ImGui::GetIO().Fonts, 2048, 768);
 }
 
@@ -92,16 +102,14 @@ bool Canvas::warm_up(float width)
 	constexpr struct {
 		Font font;
 		float size;
-	} USED[] = { { Font::Text, 20 }, { Font::Text, 18 }, { Font::TextSemiBold, 20 }, { Font::DisplayExtraBold, 30 }, { Font::Text, 19 }, { Font::Text, 17 },
-		{ Font::TextSemiBold, 18 }, { Font::DisplayBold, 24 }, { Font::Text, 16 }, { Font::DisplayBold, 22 }, { Font::TextSemiBold, 21 },
-		{ Font::DisplayBold, 26 }, { Font::DisplayBold, 25 }, { Font::DisplayBold, 20 }, { Font::TextSemiBold, 19 }, { Font::TextSemiBold, 16 },
-		{ Font::Text, 25 }, { Font::DisplayExtraBold, 28 } };
-	constexpr char16_t LETTERS[] = u"eaoirsntdlucmpgvhfbzqjxkwyãáçéêíóõúâàôEAOIRSNTDLUCMPGVHFBZQJXKWY0123456789.,:;!?/-()%&+'\"\u0085ÁÇÉÊÍÓÕÚÂÀÔ";
+	} USED[] = { { Font::Text, 20 }, { Font::Text, 18 }, { Font::TextSemiBold, 20 }, { Font::DisplayExtraBold, 30 }, { Font::DisplayBold, 24 },
+		{ Font::TextSemiBold, 18 }, { Font::DisplayExtraBold, 24 }, { Font::DisplayBold, 20 }, { Font::DisplayBold, 30 } };
+	constexpr char16_t LETTERS[] = u"eaoirsntdlucmpgvhfbzqjxkwyãáçéêíóõúâàôñü¿¡EAOIRSNTDLUCMPGVHFBZQJXKWY0123456789.,:;!?/-()%&+'\"\u0085ÁÇÉÊÍÓÕÚÂÀÔÑ";
 	constexpr size_t COUNT = std::size(LETTERS) - 1;
 	static size_t done = 0;
 	for (const auto until = Clock::now() + A_FRAME; done < std::size(USED) * COUNT && Clock::now() < until; done++) {
 		const auto &[font, size] = USED[done / COUNT];
-		(void)font_of(font)->GetFontBaked(size * LINE_OF_EM * width / 1280.0f)->FindGlyph(LETTERS[done % COUNT]);
+		(void)font_of(font)->GetFontBaked(grown(size) * LINE_OF_EM * width / 1280.0f)->FindGlyph(LETTERS[done % COUNT]);
 	}
 	return done == std::size(USED) * COUNT;
 }
@@ -136,6 +144,12 @@ void Canvas::gradient(const Box &box, uint32_t top, uint32_t bottom, float radiu
 		};
 		return IM_COL32(mixed(16), mixed(8), mixed(0), 255);
 	});
+}
+
+void Canvas::across(const Box &box, uint32_t left, uint32_t right)
+{
+	const ImU32 a = rgba(left, 1), b = rgba(right, 1);
+	list_->AddRectFilledMultiColor(at(box.x, box.y), at(box.x + box.w, box.y + box.h), a, b, b, a);
 }
 
 void Canvas::tones(const Box &box, uint32_t color, float radius)
@@ -189,9 +203,9 @@ void Canvas::image(const Box &box, ImTextureRef texture, float radius, ImDrawFla
 		radius * scale_, corners);
 }
 
-void Canvas::area(std::span<const ImVec2> points, float bottom, uint32_t color, float thickness)
+void Canvas::area(std::span<const ImVec2> points, float bottom, uint32_t color, float thickness, float over)
 {
-	constexpr float OVER = 0.5f, UNDER = 0.04f;
+	constexpr float UNDER = 0.04f;
 	if (points.size() < 2)
 		return;
 	const auto count = static_cast<int>(points.size());
@@ -203,7 +217,7 @@ void Canvas::area(std::span<const ImVec2> points, float bottom, uint32_t color, 
 			list_->PrimWriteIdx(static_cast<ImDrawIdx>(first + 2 * i + corner));
 	}
 	for (const ImVec2 &point : points) {
-		list_->PrimWriteVtx(at(point.x, point.y), white, rgba(color, OVER));
+		list_->PrimWriteVtx(at(point.x, point.y), white, rgba(color, over));
 		list_->PrimWriteVtx(at(point.x, bottom), white, rgba(color, UNDER));
 	}
 	for (const ImVec2 &point : points)
@@ -336,7 +350,10 @@ void Canvas::star(float x, float y, float radius, uint32_t color)
 	list_->AddConcavePolyFilled(points, 10, rgba(color, 1));
 }
 
-float Canvas::text_width(Font font, float size, std::string_view text)
+namespace {
+
+// At the size it's drawn.
+float width_at(Font font, float size, std::string_view text)
 {
 	std::string room;
 	text = with_low_marks(text, room);
@@ -346,20 +363,26 @@ float Canvas::text_width(Font font, float size, std::string_view text)
 	return measured->CalcTextSizeA(MEASURED, FLT_MAX, 0, text.data(), text.data() + text.size()).x * size * LINE_OF_EM / MEASURED;
 }
 
+} // namespace
+
+float Canvas::text_width(Font font, float size, std::string_view text) { return width_at(font, font == Font::Logos ? size : grown(size), text); }
+
 float Canvas::text(Font font, float size, float x, float y, uint32_t color, std::string_view text, Align align, float max_width)
 {
 	std::string room, shortened;
+	if (font != Font::Logos)
+		size = grown(size);
 	text = with_low_marks(text, room);
-	float width = text_width(font, size, text);
+	float width = width_at(font, size, text);
 	if (max_width > 0 && width > max_width) {
 		const char *end = text.data();
-		const float left_over = std::max(1.0f, max_width - text_width(font, size, ELLIPSIS));
+		const float left_over = std::max(1.0f, max_width - width_at(font, size, ELLIPSIS));
 		(void)font_of(font)->CalcTextSizeA(MEASURED, left_over * MEASURED / (size * LINE_OF_EM), 0, text.data(), text.data() + text.size(), &end);
 		shortened.assign(text.data(), end);
 		while (shortened.ends_with(' '))
 			shortened.pop_back();
 		text = shortened += ELLIPSIS;
-		width = text_width(font, size, text);
+		width = width_at(font, size, text);
 	}
 	const float left = align == Align::Left ? x : align == Align::Center ? x - width / 2 : x - width;
 	// Whole pixels keep the letters sharp.
@@ -372,7 +395,7 @@ float Canvas::text(Font font, float size, float x, float y, uint32_t color, std:
 int Canvas::paragraph(Font font, float size, float x, float y, uint32_t color, std::string_view text, float width, int lines)
 {
 	int line = 0;
-	for (; line < lines && !text.empty(); line++, y += size * 1.35f) {
+	for (; line < lines && !text.empty(); line++, y += grown(size) * 1.35f) {
 		size_t end = text.size();
 		if (line + 1 < lines && text_width(font, size, text) > width) {
 			for (size_t space = text.find(' '), last = space;; last = space, space = text.find(' ', space + 1)) {
@@ -419,7 +442,29 @@ void Canvas::enter(int mark, float alpha, float across, float size)
 	}
 }
 
-void Canvas::clip(const Box &box) { list_->PushClipRect(at(box.x, box.y), at(box.x + box.w, box.y + box.h), true); }
+void Canvas::zoom(const Box &around, float size)
+{
+	zoomed_from_ = mark();
+	zoom_middle_ = at(around.x + around.w / 2, around.y + around.h / 2);
+	zoom_ = size;
+}
+
+void Canvas::unzoom()
+{
+	for (int i = zoomed_from_; zoom_ != 1 && i < list_->VtxBuffer.Size; i++) {
+		ImVec2 &place = list_->VtxBuffer[i].pos;
+		place = { zoom_middle_.x + (place.x - zoom_middle_.x) * zoom_, zoom_middle_.y + (place.y - zoom_middle_.y) * zoom_ };
+	}
+	zoom_ = 1;
+}
+
+void Canvas::clip(const Box &box)
+{
+	const auto closer = [this](ImVec2 place) {
+		return zoom_ == 1 ? place : ImVec2(zoom_middle_.x + (place.x - zoom_middle_.x) * zoom_, zoom_middle_.y + (place.y - zoom_middle_.y) * zoom_);
+	};
+	list_->PushClipRect(closer(at(box.x, box.y)), closer(at(box.x + box.w, box.y + box.h)), true);
+}
 
 void Canvas::unclip() { list_->PopClipRect(); }
 

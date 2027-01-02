@@ -7,16 +7,20 @@
 #include <cstdlib>
 #include <ctime>
 #include <netinet/in.h>
+#include <sys/stat.h>
 #include <thread>
 
 #include "app/launcher.h"
 #include "core/file.h"
+#include "core/files.h"
 #include "platform/xbox/console.h"
 #include "services/assistants.h"
 #include "xsdk/gpu.h"
 #include "xsdk/net.h"
 #include "xsdk/present.h"
 #ifdef XTREME360_DEV
+#include "platform/xbox/hard_drive.h"
+#include "platform/xbox/https.h"
 #include "platform/xbox/memory_map.h"
 #endif
 #include "xsdk/thread.h"
@@ -89,6 +93,65 @@ void Launcher::start_ftp()
 #ifdef XTREME360_DEV
 		else if (command == "SHOT")
 			remote.shot = true;
+		else if (command.starts_with("LISTING ")) {
+			// Whether a folder read at once says the same as its files asked one by one, and how long each takes.
+			const std::string folder(command.substr(8));
+			const auto began = std::chrono::steady_clock::now();
+			const auto quick = list_hard_drive(folder);
+			const auto half = std::chrono::steady_clock::now();
+			size_t wrong = 0;
+			for (const FileEntry &entry : quick.value_or(std::vector<FileEntry>())) {
+				struct stat info;
+				wrong += stat(join_path(folder, entry.name).c_str(), &info) != 0 || S_ISDIR(info.st_mode) != entry.folder || (!entry.folder && file_bytes(info.st_size) != entry.bytes);
+			}
+			const auto ms = [](auto from, auto to) { return std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(to - from).count()) + " ms"; };
+			return std::to_string(quick ? quick->size() : 0) + " in " + ms(began, half) + ", one by one " + ms(half, std::chrono::steady_clock::now()) + ", " + std::to_string(wrong) + " differ";
+		}
+		else if (command == "STUCK")
+			remote.stuck = true;
+		else if (command == "HEALTH") {
+			std::string why;
+			const auto health = read_drive_health(&why);
+			if (!health)
+				return why;
+			return health->model + ": state " + std::to_string(health->state) + ", moved " + std::to_string(health->moved_sectors) + ", unreadable "
+				+ std::to_string(health->unreadable_sectors) + ", hours " + std::to_string(health->hours.value_or(0)) + ", degrees " + std::to_string(health->degrees.value_or(0));
+		}
+		else if (command.starts_with("GAMES ")) {
+			// Another catalog, whose key is beside it ending in .pem, and the free game to bring from it to a folder of its own.
+			const std::string rest(command.substr(6)), url = rest.substr(0, rest.find(' ')), id = rest.substr(std::min(rest.size(), url.size() + 1));
+			PluginStore store({ "hdd:/Xtreme360/games-test", XTREME360_VERSION, url, web_get({ url + ".pem", 4096, nullptr, nullptr }).body,
+				[](const Get &get) { return get.url.starts_with("https:") ? https_get(get) : web_get(get); }, nullptr, "hdd:/Xtreme360/games-test/Roms" });
+			store.look();
+			store.install(FREE_GAME + id);
+			for (int waited = 0; waited < 400 && store.status().state != PluginStatus::Idle; waited++)
+				std::this_thread::sleep_for(std::chrono::milliseconds(50));
+			const std::vector<FreeGame> games = store.games();
+			return std::to_string(games.size()) + " games, error " + std::to_string(store.status().error) + ", here "
+				+ std::to_string(std::count_if(games.begin(), games.end(), [](const FreeGame &game) { return game.here; }));
+		}
+		else if (command.starts_with("SAVES ")) {
+			// A server's address, a folder in the place of a drive's root and, to restore, a title ID and a version.
+			std::vector<std::string> words;
+			for (size_t at = 6; at < command.size();) {
+				const size_t end = std::min(command.find(' ', at), command.size());
+				words.emplace_back(command.substr(at, end - at));
+				at = end + 1;
+			}
+			const auto who = signed_in();
+			if (words.size() < 2 || !who)
+				return refusal("An address, a folder, and someone signed in.");
+			SaveBackup saves({ web_get, open_pull(), open_push(), nullptr });
+			const SaveOwner owner = { words[0], { { words[1], console_mark() } }, who->id };
+			if (words.size() == 4)
+				saves.restore(owner, static_cast<uint32_t>(strtoul(words[2].c_str(), nullptr, 16)), words[3], console_mark());
+			else
+				saves.back_up(owner);
+			for (int waited = 0; waited < 400 && saves.status().state <= SaveBackupStatus::Restoring; waited++)
+				std::this_thread::sleep_for(std::chrono::milliseconds(50));
+			const SaveBackupStatus status = saves.status();
+			return "state " + std::to_string(status.state) + ", problem " + std::to_string(status.problem) + ", sent " + std::to_string(status.sent) + ", games " + std::to_string(status.games->size());
+		}
 		else if (command == "MEMORY")
 			return list_memory();
 		else if (command.starts_with("POKE ")) {

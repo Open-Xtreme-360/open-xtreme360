@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
@@ -34,6 +35,9 @@
 #include "core/navigation.h"
 #include "core/package.h"
 #include "core/picture.h"
+#include "core/drive_health.h"
+#include "core/pin.h"
+#include "services/save_backup.h"
 #include "core/playtime.h"
 #include "core/plugin.h"
 #include "core/qr_code.h"
@@ -42,6 +46,7 @@
 #include "core/saved_library.h"
 #include "core/search.h"
 #include "core/settings.h"
+#include "core/sounds.h"
 #include "core/shelf.h"
 #include "core/speed_history.h"
 #include "core/storage_check.h"
@@ -332,7 +337,7 @@ static void test_saved_library()
 {
 	SavedLibrary known;
 	known.games = { make_game("a", 0xFFFFFFFE, 10), make_game("b", 2, 20), make_game("usb/c", 3, 30), make_game("d", 4, 0) };
-	known.games[0].favorite = true;
+	known.games[0].favorite = known.games[0].kids = true;
 	known.games[0].kind = GameKind::Arcade;
 	known.games[0].last_played = 1798743662;
 	known.games[0].size_bytes = 7838695424;
@@ -343,7 +348,7 @@ static void test_saved_library()
 	if (read.games.size() == 4) {
 		const Game &a = read.games[0];
 		CHECK(a.kind == GameKind::Arcade && a.name == known.games[0].name && a.path == "a" && a.title_id == 0xFFFFFFFE);
-		CHECK(a.favorite && a.last_played == 1798743662 && a.size_bytes == 7838695424 && a.play_minutes == 10);
+		CHECK(a.favorite && a.kids && a.last_played == 1798743662 && a.size_bytes == 7838695424 && a.play_minutes == 10);
 	}
 
 	// b moved, the USB drive is out, d is gone with nothing to remember, and another game took a's folder.
@@ -435,7 +440,7 @@ static void test_library_worker()
 		worker.save_text(file + ".settings", "old");
 		worker.save_text(file + ".settings", "new");
 		const std::string game = (root / "Games" / "Game 1" / "default.xex").string();
-		worker.measure(game);
+		worker.measure({ .title_id = 1, .name = "Game 1", .path = game }, true);
 		std::optional<std::pair<std::string, uint64_t>> measured;
 		for (int i = 0; i < 2000 && !(measured = worker.take_measure()); i++)
 			std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -484,6 +489,211 @@ static std::string read_failing(const std::string &path, size_t bytes_max)
 static size_t count_files(const fs::path &folder)
 {
 	return static_cast<size_t>(std::distance(fs::directory_iterator(folder), fs::directory_iterator()));
+}
+
+// A sector as a drive answers it, its sum included.
+static std::string smart_sector(std::initializer_list<std::array<uint8_t, 12>> entries)
+{
+	std::string sector(SMART_BYTES, '\0');
+	sector[0] = 10;
+	size_t at = 2;
+	for (const auto &entry : entries) {
+		std::copy(entry.begin(), entry.end(), sector.begin() + static_cast<std::ptrdiff_t>(at));
+		at += entry.size();
+	}
+	unsigned sum = 0;
+	for (const char c : sector)
+		sum += static_cast<uint8_t>(c);
+	sector.back() = static_cast<char>(-static_cast<int>(sum & 0xFF));
+	return sector;
+}
+
+static void test_drive_health()
+{
+	std::string identity(SMART_BYTES, '\0');
+	const std::string model = std::string("ST9320325AS") + std::string(29, ' ');
+	for (size_t i = 0; i < model.size(); i++)
+		identity[54 + (i ^ 1)] = model[i];
+	identity[164] = identity[170] = 1;
+	CHECK(parse_identity(identity) == "ST9320325AS");
+	identity[170] = 0;
+	CHECK(!parse_identity(identity) && !parse_identity("") && !parse_identity(std::string(SMART_BYTES, '\0')));
+
+	// An ID, its flags, its value, the worst, and the six bytes of its count.
+	const auto data = [](uint8_t moved, uint8_t pending, uint8_t value = 100) {
+		return smart_sector({ { 5, 0x33, 0, value, value, moved }, { 9, 0x32, 0, 73, 73, 0x4E, 0x5E }, { 194, 0x22, 0, 44, 52, 44, 0, 0, 0, 9 }, { 197, 0x12, 0, 100, 100, pending }, { 198, 0x10, 0, 100, 100, pending } });
+	};
+	const std::string limits = smart_sector({ { 5, 36 }, { 9, 0 }, { 194, 0 }, { 197, 0 }, { 198, 0 } });
+	const auto good = parse_health(data(0, 0), limits, false);
+	CHECK(good && good->state == DriveHealth::Good && good->hours == 24142 && good->degrees == 44);
+	const auto worn = parse_health(data(12, 3), limits, false);
+	CHECK(worn && worn->state == DriveHealth::Worn && worn->moved_sectors == 12 && worn->unreadable_sectors == 3);
+	// As the drive says, or as its count gets to the maker's limit.
+	CHECK(parse_health(data(0, 0), limits, true)->state == DriveHealth::Failing);
+	CHECK(parse_health(data(200, 0, 36), limits, false)->state == DriveHealth::Failing && parse_health(data(200, 0, 37), limits, false)->state == DriveHealth::Worn);
+	CHECK(parse_health(data(0, 0, 36), "", false)->state == DriveHealth::Good);
+	std::string damaged = data(0, 0);
+	damaged[7] ^= 1;
+	CHECK(!parse_health(damaged, limits, false) && !parse_health("", "", false) && !parse_health(std::string(SMART_BYTES, '\0'), "", false));
+}
+
+// A server in memory, as xtreme360_server.py is for the saves, which can go wrong in every way.
+struct SavesServer {
+	std::map<std::string, std::string> files;
+	std::vector<std::pair<std::string, std::string>> versions; // of one game, the newest first: when, and what it was told
+	int answers = 0, pushes = 0;
+	bool damages = false;
+	std::string cut; // a path that's only half sent
+
+	HttpAnswer fetch(const Get &) const
+	{
+		if (answers)
+			return { answers, "" };
+		std::string list = R"({"titles":[{"title":"545408A7","versions":[)";
+		for (const auto &[when, told] : versions)
+			list += (list.ends_with('[') ? "" : ",") + std::string(R"({"when":")") + when + "\"," + told.substr(1);
+		return { 200, versions.empty() ? R"({"titles":[]})" : list + "]}]}" };
+	}
+	HttpAnswer push(const Send &send)
+	{
+		std::string body(send.bytes, '\0');
+		size_t at = 0;
+		while (const size_t got = send.give(body.data() + at, std::min<size_t>(body.size() - at, 1000)))
+			at += got;
+		body.resize(at);
+		pushes++;
+		if (answers)
+			return { answers, "" };
+		if (!send.post) {
+			files[send.url.substr(send.url.rfind('/') + 1)] = body;
+			return { 201, R"({"sha256":")" + sha256(damages ? body + "x" : body) + "\"}" };
+		}
+		const std::string when = "20270102-01200" + std::to_string(versions.size());
+		for (const auto &[name, data] : std::map(files)) {
+			if (!name.contains('@'))
+				files[when + "@" + name] = data, files.erase(name);
+		}
+		versions.insert(versions.begin(), { when, body });
+		return { 201, "{}" };
+	}
+	StreamEnd pull(const Stream &stream) const
+	{
+		const size_t name = stream.url.rfind('/'), when = stream.url.rfind('/', name - 1);
+		const auto found = files.find(stream.url.substr(when + 1, name - when - 1) + "@" + stream.url.substr(name + 1));
+		if (answers || found == files.end())
+			return { answers ? answers : 404, false };
+		const bool half = cut == stream.url.substr(name + 1);
+		std::string data = half ? found->second.substr(0, found->second.size() / 2) : found->second;
+		if (damages && !data.empty())
+			data[0] ^= 1;
+		return { 200, stream.take(data) && !half };
+	}
+};
+
+static void test_save_backup()
+{
+	CHECK(time_of_version("20270102-012000") == 1798852800 && time_of_version("19700101-000000") == 0 && time_of_version("20240229-235959") == 1709251199);
+	for (const char *const wrong : { "", "20270102", "2027010a-012000", "20271302-012000", "20270102-250000", "20270102-0120000" })
+		CHECK(time_of_version(wrong) == 0);
+	// What could leave its folder, or isn't told whole, is left out.
+	const std::string sum(64, 'a');
+	const auto list = [&](const std::string &name, const std::string &bytes = "1") {
+		return parse_saves(R"({"titles":[{"title":"545408A7","versions":[{"when":"20270102-012000","mark":"","files":[{"name":")" + name + R"(","bytes":)" + bytes + R"(,"sha256":")" + sum + "\"}]}]}]}");
+	};
+	CHECK(list("SGTA50000")->size() == 1 && list("SGTA50000")->at(0x545408A7)[0].bytes() == 1);
+	for (const char *const wrong : { "../x", "a/b", "a\\\\b", "..", "" })
+		CHECK(list(wrong)->empty());
+	CHECK(list("a", "-1")->empty() && list("a", "1e15")->empty() && list("a", "\"1\"")->empty() && !parse_saves("[]") && !parse_saves("") && !parse_saves(R"({"titles":5})"));
+
+	const fs::path root = fs::temp_directory_path() / "xtreme360-saves", game = root / "Content/E000000000000001/545408A7/00000001";
+	fs::remove_all(root);
+	fs::create_directories(game);
+	fs::create_directories(root / "Content/E000000000000001/FFFE07D1/00010000");
+	const auto write = [&](const char *name, const std::string &text) { std::ofstream(game / name, std::ios::binary) << text; };
+	const auto read = [&](const fs::path &path) {
+		std::ifstream file(path, std::ios::binary);
+		return std::string(std::istreambuf_iterator(file), {});
+	};
+	const std::string first(200'000, '1'), second(150'000, '2');
+	write("SGTA50000", first);
+	write("PGTA50000", "small");
+	SavesServer server;
+	// What's on another drive has a history of its own.
+	SavesServer others;
+	const auto of = [&](const std::string &url) -> SavesServer & { return url.contains("/00000000000000BB/") ? others : server; };
+	SaveBackup saves({ [&](const Get &get) { return of(get.url).fetch(get); }, [&](const Stream &stream) { return of(stream.url).pull(stream); }, [&](const Send &send) { return of(send.url).push(send); } });
+	SaveOwner owner = { "http://here/", { { root.string() + "/", "00000000000000AA" } }, 0xE000000000000001 };
+	const auto wait = [&](uint32_t before) {
+		for (int i = 0; i < 2000 && (saves.changes() == before || saves.status().state == SaveBackupStatus::Copying || saves.status().state == SaveBackupStatus::Restoring); i++)
+			std::this_thread::sleep_for(std::chrono::milliseconds(2));
+		return saves.status();
+	};
+	const auto copy = [&] {
+		const uint32_t before = saves.changes();
+		saves.back_up(owner);
+		return wait(before);
+	};
+	const auto restore = [&](const std::string &when, const std::string &place = "00000000000000AA") {
+		const uint32_t before = saves.changes();
+		saves.restore(owner, 0x545408A7, when, place);
+		return wait(before);
+	};
+	SaveBackupStatus status = copy();
+	CHECK(status.state == SaveBackupStatus::Copied && status.sent == 1 && status.games->at(0x545408A7)[0].bytes() == first.size() + 5);
+	// What hasn't changed isn't sent again, and what has is.
+	const int pushes = server.pushes;
+	CHECK(copy().sent == 0 && server.pushes == pushes);
+	write("SGTA50000", second);
+	status = copy();
+	CHECK(status.sent == 1 && status.games->at(0x545408A7).size() == 2);
+	const std::string oldest = status.games->at(0x545408A7)[1].when;
+
+	// Whatever goes wrong, the console's own stay as they are.
+	const auto untouched = [&] { return read(game / "SGTA50000") == second && read(game / "PGTA50000") == "small"; };
+	server.damages = true;
+	CHECK(restore(oldest).problem == SaveBackupStatus::Damaged && untouched());
+	server.damages = false;
+	server.cut = "SGTA50000";
+	CHECK(restore(oldest).problem == SaveBackupStatus::Network && untouched());
+	server.cut.clear();
+	CHECK(restore("20200101-000000").state == SaveBackupStatus::Failed && untouched());
+	server.answers = 401;
+	CHECK(restore(oldest).problem == SaveBackupStatus::Refused && untouched() && copy().problem == SaveBackupStatus::Refused);
+	server.answers = 0;
+
+	status = restore(oldest);
+	CHECK(status.state == SaveBackupStatus::Restored && read(game / "SGTA50000") == first && read(game / "PGTA50000") == "small");
+	CHECK(read(root / "Xtreme360/saves/before-E000000000000001-545408A7/SGTA50000") == second && !fs::exists(root / "Xtreme360/saves/coming"));
+	// With nothing left on the console it comes back too.
+	fs::remove_all(root / "Content/E000000000000001/545408A7");
+	CHECK(restore(oldest).state == SaveBackupStatus::Restored && read(game / "SGTA50000") == first);
+	CHECK(!saves.busy());
+
+	// The same game on a USB drive: each goes back to where it was, and neither touches the other.
+	const fs::path usb = root / "usb", other = usb / "Content/E000000000000001/545408A7/00000001";
+	fs::create_directories(other);
+	std::ofstream(other / "SGTA50000") << "on the other";
+	owner.places.push_back({ usb.string() + "/", "00000000000000BB" });
+	status = copy();
+	CHECK(status.state == SaveBackupStatus::Copied && others.versions.size() == 1 && !others.versions.empty());
+	const auto &both = status.games->at(0x545408A7);
+	const auto there = std::find_if(both.begin(), both.end(), [](const SaveVersion &one) { return one.place == "00000000000000BB"; });
+	CHECK(there != both.end() && there->root == usb.string() + "/" && both.size() == server.versions.size() + 1);
+	CHECK(copy().sent == 0);
+	std::ofstream(other / "SGTA50000") << "changed";
+	CHECK(restore("20270102-012000", "00000000000000BB").state == SaveBackupStatus::Restored && read(other / "SGTA50000") == "on the other" && read(game / "SGTA50000") == first);
+	CHECK(read(usb / "Xtreme360/saves/before-E000000000000001-545408A7/SGTA50000") == "changed");
+	// Taken out, it has nowhere to go back to.
+	owner.places.pop_back();
+	CHECK(restore("20270102-012000", "00000000000000BB").problem == SaveBackupStatus::Disk && read(game / "SGTA50000") == first);
+
+	// What doesn't get there as it left is told.
+	write("SGTA50000", second + "3");
+	server.damages = true;
+	CHECK(copy().problem == SaveBackupStatus::Damaged);
+	server.damages = false;
+	server.answers = 507;
+	CHECK(copy().problem == SaveBackupStatus::NoSpace);
 }
 
 static void test_bad_memory()
@@ -618,10 +828,85 @@ static void test_settings()
 	settings.assistants = true;
 	settings.auto_update = settings.by_platform = settings.hide_private = true;
 	settings.time_zone = -180;
+	settings.sounds = SoundStyle::Tactile;
+	settings.fan = 70;
+	settings.bad_sectors = 12;
+	settings.save_backup = true;
+	settings.large_text = settings.high_contrast = settings.less_motion = settings.safe_colors = settings.kids = true;
+	settings.kids_pin = lock_pin("0361");
 	settings.plugins_on = { "browser", "emulators" };
 	settings.language = "pt-BR";
 	CHECK(parse_settings(write_settings(settings)) == settings && parse_settings(write_settings({})) == Settings());
 	CHECK(parse_settings("{") == Settings() && parse_settings(R"({"ftp":1,"language":5,"games":[],"apps":7})") == Settings());
+	// Without a PIN that can be typed there would be no way out.
+	CHECK(!parse_settings(R"({"kids":true})").kids && !parse_settings(R"({"kids":true,"kids_pin":"1234"})").kids);
+	CHECK(opens("0361", settings.kids_pin) && !opens("0362", settings.kids_pin) && !opens("", settings.kids_pin) && !opens("1234", "1234") && lock_pin("0361") != lock_pin("0361"));
+}
+
+static void test_fan()
+{
+	for (const char *const wrong : { "40", "55", "110", "-70", "\"70\"", "true" })
+		CHECK(parse_settings(std::string(R"({"fan":)") + wrong + "}").fan == 0);
+	bool resting = false;
+	CHECK(fan_for(0, 95, resting) == 0 && !resting);
+	CHECK(fan_for(50, 79, resting) == 50 && !resting && fan_for(50, 81, resting) == 0 && resting);
+	// Not back at once, or it would come and go.
+	CHECK(fan_for(50, 75, resting) == 0 && resting && fan_for(50, 69, resting) == 50 && !resting);
+}
+
+static void test_sounds()
+{
+	SoundMixer mixer;
+	std::array<float, 256> left, right;
+	const auto silence = [](const auto &samples) { return std::all_of(samples.begin(), samples.end(), [](float one) { return one == 0; }); };
+	mixer.start(Sound::Choose, SoundStyle::Off);
+	mixer.start(Sound::None, SoundStyle::Soft);
+	(void)mixer.fill(left, right);
+	CHECK(silence(left) && silence(right));
+	for (const SoundStyle style : { SoundStyle::Soft, SoundStyle::Tactile, SoundStyle::Deep }) {
+		for (const Sound sound : { Sound::Move, Sound::Tab, Sound::Choose, Sound::Back }) {
+			while (mixer.fill(left, right)) {
+			}
+			mixer.start(sound, style);
+			float most = 0, before = 0, jump = 0;
+			int frames = 0;
+			for (; mixer.fill(left, right) && frames < 1000; frames++) {
+				for (size_t i = 0; i < left.size(); i++) {
+					most = std::max({ most, std::fabs(left[i]), std::fabs(right[i]) });
+					jump = std::max(jump, std::fabs(left[i] - before));
+					before = left[i];
+				}
+			}
+			// It's heard, it's over soon, and it has no click.
+			CHECK(most > 0.015f && most < 0.15f && frames * 256 < 2 * SoundMixer::RATE && jump < 0.04f && std::fabs(before) < 0.001f);
+		}
+	}
+	// Holding a direction makes it fainter, and letting go brings it back.
+	const auto loudest = [&](int fills) {
+		float most = 0;
+		for (int i = 0; i < fills; i++) {
+			(void)mixer.fill(left, right);
+			most = std::max(most, std::fabs(*std::max_element(left.begin(), left.end())));
+		}
+		return most;
+	};
+	(void)loudest(400);
+	mixer.start(Sound::Move, SoundStyle::Deep);
+	const float first = loudest(20);
+	for (int i = 0; i < 10; i++) {
+		mixer.start(Sound::Move, SoundStyle::Deep);
+		(void)loudest(20);
+	}
+	mixer.start(Sound::Move, SoundStyle::Deep);
+	CHECK(loudest(20) < first * 0.6f);
+	(void)loudest(100);
+	mixer.start(Sound::Move, SoundStyle::Deep);
+	CHECK(loudest(20) > first * 0.75f);
+	for (int i = 0; i < 300; i++) {
+		mixer.start(Sound::Choose, SoundStyle::Deep);
+		(void)mixer.fill(left, right);
+		CHECK(std::all_of(left.begin(), left.end(), [](float one) { return std::fabs(one) < 1; }));
+	}
 }
 
 static void test_events()
@@ -727,6 +1012,22 @@ static void test_files()
 	const Game rally = named("Rally"), alpha = named("alpha"), arcade = named("EF01");
 	CHECK(rally.size_bytes > large.size() && rally.path == "usb0:/My things/Rally/default.xex");
 
+	// With what it installed, but not a game that's there itself; a package's size is added to, not its folder's.
+	write("usb0:/Content/0000000000000000/00000003/00000002/DISC", Buffer(50));
+	write("usb0:/Content/0000000000000000/00000003/00007000/GAME", Buffer(700));
+	write("usb0:/Content/0000000000000000/00000003/00000001/SAVE", Buffer(30));
+	write("usb0:/Content/0000000000000000/00000001/000B0000/UPDATE", Buffer(5));
+	CHECK(game_bytes(rally, false) == rally.size_bytes && game_bytes(rally, true) == rally.size_bytes + 50);
+	CHECK(game_bytes(alpha, false) == alpha.size_bytes && game_bytes(alpha, true) == alpha.size_bytes + 5);
+	CHECK(game_bytes({ .title_id = 3, .name = "Gone", .path = "usb0:/gone/default.xex" }, true) == 0);
+	CHECK(installed_folders(rally) == std::vector<std::string>{ "usb0:/Content/0000000000000000/00000003/00000002" });
+	CHECK(installed_folders({ .title_id = 3, .name = "App", .path = "usb0:/Apps/App/default.xex" }).empty());
+	CHECK(installed_folders({ .title_id = 0, .name = "None", .path = "usb0:/None/default.xex" }).empty());
+	CHECK(run_job({ FileAction::Delete, { { installed_folders(rally)[0], "" } } }).error == FileError::None && installed_folders(rally).empty()
+		&& fs::exists("usb0:/Content/0000000000000000/00000003/00000001/SAVE") && fs::exists("usb0:/Content/0000000000000000/00000003/00007000/GAME"));
+	fs::remove_all("usb0:/Content/0000000000000000/00000003");
+	fs::remove_all("usb0:/Content/0000000000000000/00000001/000B0000");
+
 	FileJob copy;
 	for (const Game &game : { rally, alpha, arcade }) {
 		for (const FileItem &item : game_items(game, "hdd:/", false))
@@ -745,6 +1046,28 @@ static void test_files()
 	CHECK(run_job({ FileAction::Rename, { { "hdd:/New", "hdd:/Old" } } }).error == FileError::None && fs::is_directory("hdd:/Old"));
 	CHECK(run_job({ FileAction::Move, { { "hdd:/Games/Rally", "usb0:/Rally" } } }).error == FileError::None);
 	CHECK(!fs::exists("hdd:/Games/Rally") && read_file("usb0:/Rally/data/tracks.bin") == large);
+	{
+		// Of a game in two parts, the second can't be read: the first stays too, and nothing of it is left on the other drive.
+		const std::vector<Game> here = scan_library({ {}, { "hdd:/Content/0000000000000000" } });
+		const auto packed = std::find_if(here.begin(), here.end(), [](const Game &game) { return game.path.ends_with("ABCD"); });
+		CHECK(packed != here.end());
+		const std::vector<FileItem> items = items_to_drive(*packed, "usb1:/");
+		CHECK(items.size() == 2 && items[1].from == packed->path && items[1].to == "usb1:/" + packed->path.substr(5) && items[0].to == items[1].to + ".data");
+		fs::create_directories("usb1:/");
+		fs::permissions(packed->path, fs::perms::none);
+		if (geteuid() != 0) {
+			CHECK(run_job({ FileAction::Move, items, true }).error == FileError::Read);
+			CHECK(fs::exists(packed->path) && read_file(packed->path + ".data/Data0000") == large && !fs::exists(items[0].to) && !fs::exists(items[1].to));
+		}
+		fs::permissions(packed->path, fs::perms::owner_all);
+		// And whole when all goes well.
+		CHECK(run_job({ FileAction::Move, items, true }).error == FileError::None && !fs::exists(packed->path) && !fs::exists(packed->path + ".data"));
+		CHECK(scan_library({ {}, { "usb1:/Content/0000000000000000" } }).size() == 1 && read_file(items[0].to + "/Data0000") == large);
+		for (FileItem back : items)
+			CHECK(run_job({ FileAction::Move, { { back.to, back.from } } }).error == FileError::None);
+		const Game inside = { .name = "City", .path = "hdd:/Games/Cities/City/default.xex" };
+		CHECK(items_to_drive(inside, "usb1:/")[0].to == "usb1:/Games/Cities/City");
+	}
 	CHECK(run_job({ FileAction::Copy, { { "usb0:/Rally", "usb0:/Rally/in/itself" } } }).error == FileError::Exists);
 	CHECK(run_job({ FileAction::Copy, { { "usb0:/none", "hdd:/none" } } }).error == FileError::Read);
 	CHECK(run_job({ FileAction::Delete, game_files(alpha) }).error == FileError::None && find_games("usb0:/").size() == 3);
@@ -801,6 +1124,18 @@ void test_cover(const std::string &png)
 	const auto levels = compress(shades, 3);
 	CHECK(levels.size() == 3 && levels[0].size() == 64 * 32 / 4 && levels[2].size() == 16 * 8 / 4);
 	CHECK(worst_color(shades, levels[0]) <= 12);
+
+	// Blurred, one color stays, and two halves meet in the middle with neither's edge left.
+	Image halves = { 384, 512, std::vector<uint32_t>(384 * 512, 0xFF204060) };
+	const Image even = blurred(compress(halves, 5), Art::Cover);
+	CHECK(even.width == 64 && even.height == 36 && std::all_of(even.pixels.begin(), even.pixels.end(), [&](uint32_t one) { return one == even.pixels[0]; }));
+	CHECK(std::abs(static_cast<int>(even.pixels[0] >> 8 & 255) - 0x40) < 8);
+	for (size_t i = 0; i < halves.pixels.size(); i++)
+		halves.pixels[i] = i % 384 < 192 ? 0xFF000000 : 0xFFFFFFFF;
+	const Image soft = blurred(compress(halves, 5), Art::Cover);
+	const auto green = [&](size_t x) { return static_cast<int>(soft.pixels[18 * 64 + x] >> 8 & 255); };
+	CHECK(green(0) < 4 && green(63) > 251 && green(31) > 80 && green(32) < 176 && green(34) - green(29) < 200);
+	CHECK(blurred({}, Art::Cover).pixels.empty() && blurred(compress(halves, 5), Art::Wide).pixels.empty());
 
 	const std::string file = load_file(png, 1 << 20);
 	const Bytes bytes(reinterpret_cast<const uint8_t *>(file.data()), file.size());
@@ -1585,6 +1920,37 @@ static void test_downloads()
 		site.erase("http://s/Roms/PS1/My%20Game/track.bin");
 		CHECK(fails(Download::Server));
 	}
+	{
+		// Held for something else, it stops, asks for nothing, and then goes on from the whole blocks it had.
+		fs::remove_all(root / "hdd");
+		fs::create_directories(root / "hdd" / "Xtreme360");
+		{
+			const std::lock_guard lock(network.mutex);
+			network.up = network.slow = true;
+			site["http://s/Roms/PS1/My%20Game/track.bin"] = big;
+			network.drops = network.wrongs = 0;
+			network.asked.clear();
+		}
+		const auto downloads = open();
+		downloads->add("http://s/", game);
+		for (int i = 0; i < 20000 && (downloads->list().empty() || downloads->list()[0].done < SERVER_BLOCK); i++)
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		downloads->hold(true);
+		CHECK(reaches(*downloads, Download::Waiting));
+		std::this_thread::sleep_for(std::chrono::milliseconds(60));
+		const auto asked = [&] {
+			const std::lock_guard lock(network.mutex);
+			return network.asked.size();
+		};
+		const size_t then = asked();
+		std::this_thread::sleep_for(std::chrono::milliseconds(60));
+		CHECK(asked() == then && downloads->list()[0].state == Download::Waiting);
+		downloads->hold(false);
+		CHECK(reaches(*downloads, Download::Done) && load_file("hdd/Roms/PS1/My Game/track.bin", big.size() + 1) == big);
+		const std::lock_guard lock(network.mutex);
+		CHECK(network.asked[then] >= SERVER_BLOCK);
+		network.slow = false;
+	}
 	fs::current_path(before);
 	fs::remove_all(root);
 }
@@ -1699,6 +2065,68 @@ static void test_plugin_store()
 		CHECK(!fs::exists("plugins/whole.new") && !fs::exists("plugins/half.new") && fs::exists("plugins/whole/app.xex"));
 	}
 	fs::current_path(before);
+	fs::remove_all(root);
+}
+
+static void test_free_games()
+{
+	const fs::path root = fs::temp_directory_path() / "xtreme360-free-games-test";
+	fs::remove_all(root);
+	fs::create_directories(root);
+	// The list that's to be published is good as it is.
+	const std::string listed = load_file(std::string(TESTS_FOLDER) + "/../plugins/games.json", 1 << 20);
+	const auto real = parse_catalog(R"({"app":"xtreme360-plugins","number":1,"games":)" + listed + "}");
+	CHECK(real && real->games.size() == 7);
+	for (const FreeGame &game : real ? real->games : std::vector<FreeGame>())
+		CHECK(game.notes.size() == 3 && make_qr_code(game.source).size > 0 && game.system.find('/') == std::string::npos);
+
+	const std::string rom = "a whole game";
+	std::map<std::string, std::string> with = { { "id", "city" }, { "name", "City" }, { "author", "Someone" }, { "license", "MIT" }, { "source", "https://site/city" }, { "system", "Game Boy" },
+		{ "file", "City.gbc" }, { "sha256", sha256(rom) }, { "url", "https://site/city.bin" } };
+	const auto text = [&](const std::string &name = "", const std::string &value = "") {
+		auto all = with;
+		if (!name.empty())
+			all[name] = value;
+		std::string json = R"({"note":{"en":"A game."},"size":)" + std::to_string(rom.size());
+		for (const auto &[key, one] : all)
+			json += ",\"" + key + "\":\"" + one + "\"";
+		return R"({"app":"xtreme360-plugins","number":3,"plugins":[],"games":[)" + json + "}]}";
+	};
+	CHECK(parse_catalog(text())->games.size() == 1 && parse_catalog(text())->games[0].path() == "Game Boy/City.gbc");
+	// With no credit, license or page, or going out of its folder, it isn't listed.
+	for (const auto &[name, value] : std::initializer_list<std::pair<const char *, const char *>>{ { "author", "" }, { "license", "" }, { "source", "http://site" }, { "url", "http://site/a" },
+			 { "system", ".." }, { "system", "a/b" }, { "file", "../a.gb" }, { "file", "" }, { "sha256", "12" }, { "id", "A/b" } })
+		CHECK(parse_catalog(text(name, value))->games.empty());
+
+	TestKey key;
+	std::map<std::string, std::string> site = { { "list", text() }, { "list.sig", key.sign(text()) }, { "https://site/city.bin", "another game" } };
+	PluginStore store({ (root / "plugins").string(), "0.0.3", "list", key.pem, [&](const Get &get) {
+		const auto file = site.find(get.url);
+		return file == site.end() ? HttpAnswer{} : HttpAnswer{ 200, file->second };
+	}, nullptr, (root / "Roms").string() });
+	const auto ends = [&](UpdateStatus::Error error) {
+		while (store.status().state != PluginStatus::Idle)
+			std::this_thread::yield();
+		return store.status().error == error;
+	};
+	const fs::path file = root / "Roms/Game Boy/City.gbc";
+	store.look();
+	CHECK(ends(UpdateStatus::None) && store.games().size() == 1 && !store.games()[0].here);
+	store.install("games/city");
+	CHECK(ends(UpdateStatus::Untrusted) && !fs::exists(file));
+	store.install("games/another");
+	CHECK(ends(UpdateStatus::Untrusted));
+	site["https://site/city.bin"] = rom;
+	store.install("games/city");
+	CHECK(ends(UpdateStatus::None) && load_file(file.string(), 100) == rom && store.games()[0].here && store.installed().empty());
+	// Deleted from Games, it can come again; and one of the user's own with its name stays.
+	fs::remove(file);
+	const uint32_t before = store.changes();
+	store.check_games();
+	CHECK(ends(UpdateStatus::None) && !store.games()[0].here && store.changes() != before);
+	std::ofstream(file) << "mine";
+	store.install("games/city");
+	CHECK(ends(UpdateStatus::None) && load_file(file.string(), 100) == "mine");
 	fs::remove_all(root);
 }
 
@@ -2055,6 +2483,12 @@ static std::map<std::string, std::string> kept_samples()
 	settings.reversed = settings.favorites_first = settings.by_platform = settings.apps_list = settings.files_by_folder = true;
 	settings.files_by_name = settings.system_partitions = settings.ftp = settings.auto_update = settings.assistants = settings.hide_private = true;
 	settings.show_names = settings.check_updates = settings.set_clock = false;
+	settings.sounds = SoundStyle::Off;
+	settings.fan = 70;
+	settings.large_text = settings.high_contrast = settings.less_motion = settings.safe_colors = settings.kids = true;
+	settings.bad_sectors = 12;
+	settings.save_backup = true;
+	settings.kids_pin = "0123abcd" + std::string(64, 'a');
 	settings.home_side = HomeSide::MostPlayed;
 	settings.language = "pt-BR";
 	settings.news_seen = "0.0.4";
@@ -2076,7 +2510,7 @@ static std::map<std::string, std::string> kept_samples()
 	library.games = { make_game("hdd:/Games/A/default.xex", 0xFFFFFFFE, 10), make_game("hdd:/Roms/NES/B.nes", 0, 20) };
 	library.away = { make_game("usb0:/Games/C/default.xex", 3, 30) };
 	library.games[0].kind = GameKind::Arcade;
-	library.games[0].favorite = true;
+	library.games[0].favorite = library.games[0].kids = true;
 	library.games[0].last_played = 1798743662;
 	library.games[0].size_bytes = 7838695424;
 	library.games[0].disc = 1;
@@ -2182,7 +2616,7 @@ static void test_kept_files()
 	// A later version's file, used by this one: what it doesn't know stays, and what the user changes changes.
 	std::ofstream(path) << R"({"version":9,"games":{"layout":"wall","size":"large","glow":5},"home":{"side":"recent"},"new":{"a":[1]},"ftp":true,"covers":"http://a/"})";
 	mine = settings();
-	CHECK(mine.layout == Layout::Covers && mine.size == CoverSize::Large && mine.covers == std::vector<std::string>{ "http://a/" });
+	CHECK(mine.layout == Layout::Showcase && mine.size == CoverSize::Large && mine.covers == std::vector<std::string>{ "http://a/" });
 	mine.size = CoverSize::Small;
 	mine.covers.clear();
 	CHECK(save_kept(path, write_settings(mine), 65536, rewrite));
@@ -2272,6 +2706,8 @@ int main(int argc, char **argv)
 	// So that what failed shows even if a later check stops the program.
 	(void)setvbuf(stdout, nullptr, _IOLBF, BUFSIZ);
 	test_settings();
+	test_fan();
+	test_sounds();
 	test_events();
 	test_search();
 	test_files();
@@ -2284,10 +2720,13 @@ int main(int argc, char **argv)
 	test_sort();
 	test_library_worker();
 	test_bad_memory();
+	test_drive_health();
+	test_save_backup();
 	test_navigation();
 	test_qr_code();
 	test_plugin_format();
 	test_plugin_store();
+	test_free_games();
 	test_game_server();
 	test_speed_history();
 	test_shelf();

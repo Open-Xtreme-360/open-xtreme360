@@ -16,18 +16,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 FONT = ROOT / "assets/fonts/RedHatText-SemiBold.ttf"
 
-# What's blurred, in 1280 x 720: covers and names of commercial games.
-BLURRED = {
-    "games": [(1062, 170, 1222, 386)], "games-offer-there": [(882, 0, 1280, 84)], "mosaic": [(840, 354, 1026, 526)],
-    "showcase": [(720, 492, 828, 630)], "list": [(66, 560, 114, 606), (118, 562, 480, 602)], "games-search": [(394, 174, 552, 382)],
-}
-# What's written over before, so nothing of it is left under the blur: the owner's name, addresses and passwords.
-REPLACED = {
-    "menu": [(64, 34, 150, 120, ""), (156, 40, 300, 84, "Player")],
-    "general": [(930, 484, 1130, 522, "192.168.0.10")],
-    "network": [(474, 362, 752, 418, "192.168.0.10"), (1050, 490, 1176, 532, "12345678")],
-    "covers-list": [(930, 118, 1190, 146, "example.com/covers"), (930, 186, 1190, 214, "example.com/covers"), (904, 402, 1256, 428, "example.com/covers"), (904, 428, 1256, 454, "covers/{id}/cover"), (904, 454, 1256, 482, ".png")],
-}
+# What's blurred, in 1280 x 720: covers and names of commercial games. None, as long as only free ones are on the screen: a test
+# build's own folder, with a dev-root, shows nothing else.
+BLURRED = {}
+# What's written over before, so nothing of it is left under the blur: the owner's picture and name. Addresses and passwords are
+# hidden by the launcher itself, with Hide private data.
+REPLACED = {"menu": [(66, 42, 146, 122, ""), (152, 62, 300, 102, "Player")]}
+# Those with wide gradients, which 256 colors would show in bands.
+FULL_COLOR = {"home", "menu", "showcase", "mosaic", "saves"}
 # The site's pages for what goes with the launcher, each with the screen that shows it.
 PAGES = {"controllers": "pad-test", "assistants": "network", "emulators": "showcase"}
 
@@ -52,7 +48,7 @@ def place(job):
     name = source.stem
     made = ["magick", str(source), "-alpha", "off", "-resize", "1280x720!", *hide(name), "-strip"]
     folder = ROOT / "docs/screens" / ("" if language == "en" else language)
-    outputs = [[*made, "-colors", "256", f"PNG8:{folder / name}.png"]]
+    outputs = [[*made, *([] if name in FULL_COLOR else ["-colors", "256"]), f"{'PNG24' if name in FULL_COLOR else 'PNG8'}:{folder / name}.png"]]
     outputs += [[*made, "-quality", "88", ROOT / f"site/public/plugins/{language}/{page}.webp"] for page, shown in PAGES.items() if shown == name]
     for output in outputs:
         subprocess.run(output, check=True)

@@ -14,7 +14,7 @@ podman run --rm -v "$PWD:/src:z" -v "$drawn:/drawn:z" -w /src -e ART=/drawn/art 
 	cmake --build build-host -j "$(nproc)" --target ui_preview >/dev/null
 	mkdir -p /drawn/en /drawn/pt-BR
 	for language in "en --en" pt-BR; do for accent in {0..5}; do for ground in {0..3}; do echo "/drawn/$language look-$accent-$ground"; done; done; done |
-		xargs -P "$(($(nproc) / 2 + 1))" -L1 build-host/ui_preview'
+		xargs -P "$(($(nproc) / 2 + 1))" -L1 sh -c '\''cd "$(mktemp -d)" && exec /src/build-host/ui_preview "$@"'\'' picture'
 for language in en pt-BR; do
 	mkdir -p "site/public/looks/$language"
 	for picture in "$drawn/$language"/*.tga; do echo "$picture" "site/public/looks/$language/$(basename "$picture" .tga).webp"; done

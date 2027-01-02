@@ -7,6 +7,8 @@
 
 #include "imgui_internal.h"
 
+#include "core/picture.h"
+
 namespace x360 {
 namespace {
 
@@ -110,6 +112,31 @@ ImTextureRef drawn_cover(uint32_t seed)
 	if (!textures[index])
 		textures[index] = draw(index);
 	return textures[index]->GetTexRef();
+}
+
+ImTextureRef blurred_cover(uint32_t seed)
+{
+	static ImTextureData *all[std::size(COVERS)];
+	const size_t index = (seed * 0x9E3779B1u >> 16) % std::size(COVERS);
+	if (!all[index]) {
+		(void)drawn_cover(seed);
+		const ArtSize size = size_of(Art::Cover);
+		Image cover = { size.width, size.height, {} };
+		for (int y = 0; y < size.height; y++) {
+			for (int x = 0; x < size.width; x++) {
+				const ImU32 from = *reinterpret_cast<const ImU32 *>(textures[index]->GetPixelsAt(x * WIDTH / size.width, y * HEIGHT / size.height));
+				cover.pixels.push_back(0xFF000000 | (from >> IM_COL32_R_SHIFT & 0xFF) << 16 | (from >> IM_COL32_G_SHIFT & 0xFF) << 8 | (from >> IM_COL32_B_SHIFT & 0xFF));
+			}
+		}
+		const Image blur = blurred(compress(cover, size.levels), Art::Cover);
+		ImTextureData *const texture = all[index] = IM_NEW(ImTextureData)();
+		texture->Create(ImTextureFormat_RGBA32, blur.width, blur.height);
+		for (size_t i = 0; i < blur.pixels.size(); i++)
+			reinterpret_cast<ImU32 *>(texture->Pixels)[i] = IM_COL32(blur.pixels[i] >> 16 & 0xFF, blur.pixels[i] >> 8 & 0xFF, blur.pixels[i] & 0xFF, 255);
+		texture->SetStatus(ImTextureStatus_WantCreate);
+		ImGui::RegisterUserTexture(texture);
+	}
+	return all[index]->GetTexRef();
 }
 
 } // namespace x360

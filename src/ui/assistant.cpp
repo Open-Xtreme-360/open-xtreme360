@@ -34,7 +34,7 @@ std::string Interface::told() const
 {
 	const Json json(cJSON_CreateObject(), cJSON_Delete);
 	cJSON *const settings = cJSON_Parse(write_settings(settings_).c_str());
-	for (const char *const name : { "version", "news_seen", "covers", "more_covers", "servers", "plugins_on" })
+	for (const char *const name : { "version", "news_seen", "covers", "more_covers", "servers", "plugins_on", "kids_pin", "bad_sectors" })
 		cJSON_DeleteItemFromObjectCaseSensitive(settings, name);
 	cJSON_AddItemToObject(json.get(), "settings", settings);
 	cJSON *const theme = cJSON_Parse(write_theme(theme_).c_str());
@@ -102,7 +102,7 @@ std::optional<Request> Interface::change(std::string_view name, const std::strin
 		return request;
 	}
 	// Without these two it would be left outside, and the addresses have their own ways in.
-	for (const char *const other : { "ftp", "assistants", "version", "news_seen", "covers" }) {
+	for (const char *const other : { "ftp", "assistants", "version", "news_seen", "covers", "kids", "kids_pin", "save_backup", "bad_sectors" }) {
 		if (name == other)
 			return std::nullopt;
 	}
@@ -132,7 +132,7 @@ std::optional<Request> Interface::change(std::string_view name, const std::strin
 	settings_ = settings;
 	arrange_all();
 	home_selected_ = std::min(home_selected_, home_tiles().size() - 1);
-	ring_placed_ = false;
+	cards_placed_ = false;
 	request.save_settings = true;
 	return request;
 }

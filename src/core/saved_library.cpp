@@ -57,6 +57,7 @@ bool read_game(const cJSON *json, Game &game)
 	game.last_played = static_cast<int64_t>(read_number(json, "last_played", INTEGER_MAX));
 	game.play_minutes = static_cast<uint32_t>(read_number(json, "play_minutes", UINT32_MAX));
 	game.favorite = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(json, "favorite"));
+	game.kids = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(json, "kids"));
 	return true;
 }
 
@@ -83,6 +84,8 @@ void add_games(cJSON *array, const std::vector<Game> &games, bool away)
 		add("play_minutes", game.play_minutes);
 		if (game.favorite)
 			cJSON_AddTrueToObject(json, "favorite");
+		if (game.kids)
+			cJSON_AddTrueToObject(json, "kids");
 		if (away)
 			cJSON_AddTrueToObject(json, "away");
 		cJSON_AddItemToArray(array, json);
@@ -94,6 +97,7 @@ void keep_what_was_known(Game &game, const Game &known)
 	game.last_played = known.last_played;
 	game.play_minutes = known.play_minutes;
 	game.favorite = known.favorite;
+	game.kids = known.kids;
 	if (game.size_bytes == 0)
 		game.size_bytes = known.size_bytes;
 }
@@ -173,7 +177,7 @@ SavedLibrary merge_library(std::vector<Game> scanned, const SavedLibrary &known)
 		if (game->title_id != 0 && missing_count[id] == 1 && fresh_count[id] == 1) {
 			Game &moved = **std::find_if(fresh.begin(), fresh.end(), [&](const Game *g) { return identity(*g) == id; });
 			keep_what_was_known(moved, *game);
-		} else if (game->favorite || game->last_played || game->play_minutes) {
+		} else if (game->favorite || game->kids || game->last_played || game->play_minutes) {
 			// With nothing to remember, a game that's gone is just gone.
 			library.away.push_back(*game);
 		}

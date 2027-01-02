@@ -2,13 +2,17 @@
 #include "app/launcher.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <sys/stat.h>
+#include <thread>
 #include <unistd.h>
 
 #include "app/remote.h"
@@ -31,11 +35,28 @@ constexpr int LEAVING_FRAMES = 30; // for the answer to get to who asked
 constexpr size_t LIST_BYTES_MAX = 16 * 1024 * 1024;
 constexpr char NETWORK_FOLDER[] = "game:/network", NETWORK_NAME[] = "\\network\\"; // what's kept of the games played over it
 
+// Leaves even if what's ending never does, unless it's told meanwhile that it ended.
+static std::shared_ptr<std::atomic<bool>> leave_anyway(Firmware way)
+{
+	const auto ended = std::make_shared<std::atomic<bool>>(false);
+	std::thread([way, ended] {
+		constexpr std::chrono::seconds LONGEST(10);
+		std::this_thread::sleep_for(LONGEST);
+		if (!*ended)
+			leave_to_firmware(way);
+	}).detach();
+	return ended;
+}
+
 // Does what the screens ask for, except starting a game.
 void Launcher::answer(const Request &request)
 {
+	start_sounds();
+	if (sounds_)
+		sounds_->play(request.sound, interface_.settings().sounds);
 	if (request.save_settings) {
 		save_settings();
+		watch_fan();
 		// Emulators come and go with their games.
 		if (const std::vector<std::string> &on = interface_.settings().plugins_on; on != plugins_were_on_) {
 			plugins_were_on_ = on;
@@ -64,6 +85,20 @@ void Launcher::answer(const Request &request)
 	}
 	if (!request.favorite.empty())
 		change_game(request.favorite, [](Game &game) { game.favorite = !game.favorite; });
+	if (!request.kids_game.empty())
+		change_game(request.kids_game, [](Game &game) { game.kids = !game.kids; });
+	if (request.kids_all) {
+		for (Game &game : library_.games)
+			game.kids = *request.kids_all && !is_app(game);
+		interface_.set_library(library_.games);
+		worker_->save(library_);
+	}
+	if (request.back_up_saves)
+		watch_saves(true);
+	if (const auto owner = request.restore_save ? save_owner() : std::nullopt)
+		saves_->restore(*owner, request.restore_save->title, request.restore_save->when, request.restore_save->place);
+	if (request.list_library)
+		interface_.set_library(library_.games);
 	if (request.new_password) {
 		new_password();
 		ftp_.reset();
@@ -75,6 +110,8 @@ void Launcher::answer(const Request &request)
 		updater_->install();
 	if (request.look_for_plugins)
 		store_->look();
+	if (request.check_free_games)
+		store_->check_games();
 	if (!request.install_plugin.empty())
 		store_->install(request.install_plugin);
 	if (!request.remove_plugin.empty()) {
@@ -166,7 +203,12 @@ void Launcher::answer(const Request &request)
 	if (request.cancel_job && runner_)
 		runner_->cancel();
 	if (request.power != Power::None) {
+		// Whatever doesn't end in time, such as a disk that no longer answers, doesn't keep the console on.
+		const Firmware way = request.power == Power::Restart ? Firmware::Restart : Firmware::PowerOff;
+		const auto ended = request.power == Power::OriginalMenu ? nullptr : leave_anyway(way);
 		stop_threads();
+		if (std::exchange(fan_now_, 0))
+			set_fan(0);
 		leave_residents();
 		events().end(request.power == Power::OriginalMenu ? "Opening the original menu" : request.power == Power::Restart ? "Restarting the console" : "Turning the console off");
 		if (request.power == Power::OriginalMenu)
@@ -174,6 +216,8 @@ void Launcher::answer(const Request &request)
 		else
 			leave_to_firmware(request.power == Power::Restart ? Firmware::Restart : Firmware::PowerOff);
 		// It didn't work.
+		if (ended)
+			*ended = true;
 		start_threads();
 	}
 }
@@ -189,6 +233,10 @@ std::string Launcher::answer_assistant(const std::string &command)
 	const auto [action, about] = cut(rest);
 	const bool copying = runner_.has_value();
 	std::optional<Request> request;
+	// What they change isn't kept from a child who can't.
+	constexpr std::string_view STILL_ALLOWED[] = { "SETTINGS", "DOWNLOADS", "FIND", "PRESS", "POWER" };
+	if (interface_.settings().kids && std::find(std::begin(STILL_ALLOWED), std::end(STILL_ALLOWED), what) == std::end(STILL_ALLOWED))
+		return refusal("Kids mode is on. An adult leaves it on the console, with the PIN.");
 	if (what == "SETTINGS")
 		return interface_.told();
 	if (what == "DOWNLOADS")

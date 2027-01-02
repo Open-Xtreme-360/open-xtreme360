@@ -582,8 +582,9 @@ std::optional<CoverLoader::Made> CoverLoader::prepare(const Wanted &wanted, cons
 void CoverLoader::hand_over(const Wanted &wanted, Levels levels, std::chrono::steady_clock::time_point began)
 {
 	const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began);
+	Image blur = blurred(levels, wanted.art);
 	const std::lock_guard lock(mutex_);
-	ready_.push_back({ .path = wanted.game.path, .art = wanted.art, .levels = std::move(levels), .milliseconds = static_cast<int>(took.count()) });
+	ready_.push_back({ .path = wanted.game.path, .art = wanted.art, .levels = std::move(levels), .blur = std::move(blur), .milliseconds = static_cast<int>(took.count()) });
 	any_ready_.store(true, std::memory_order_release);
 }
 

@@ -49,6 +49,7 @@ int main()
 		return 1;
 	x360::Canvas::load_fonts();
 	MEMORY("letters loaded");
+	x360::set_folder_lister(list_hard_drive);
 	x360::Launcher launcher;
 	MEMORY("launcher made");
 	xsdk_log_write("start: time zone %s", getenv("TZ") ? getenv("TZ") : "not set");

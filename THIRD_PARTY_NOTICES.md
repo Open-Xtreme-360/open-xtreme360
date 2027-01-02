@@ -12,6 +12,7 @@
 | [Open Avatar Lib](https://github.com/F4b1-/open-avatar-lib), which draws the profile's avatar from the console's own files | `third_party/open-avatar-lib` (submodule) | MIT |
 | [cJSON](https://github.com/DaveGamble/cJSON) 1.7.19 | `third_party/cjson` | MIT |
 | [stb_image](https://github.com/nothings/stb) 2.30 | `third_party/stb` | MIT or public domain |
+| Scenes of the free games, from their authors: [µCity](https://codeberg.org/SkyLyrac/ucity) (Antonio Niño Díaz), [Dragon's Castle](https://github.com/sikthehedgehog/dragon) and [Miniplanets](https://github.com/sikthehedgehog/miniplanets) (Javier Degirolmo), [Libbet](https://github.com/pinobatch/libbet) and [Thwaite](https://github.com/pinobatch/thwaite-nes) (Damian Yerrick, and Martin Korth in the first) | `assets/pictures/free-games.png` | In that order: GPL-3.0-or-later and CC-BY-SA-4.0; zlib; zlib; zlib; GPL-3.0-or-later |
 | Names of controllers, from Linux's [xpad.c](https://github.com/torvalds/linux/blob/master/drivers/input/joystick/xpad.c) | `src/pad/models.inc` | GPL-2.0-or-later |
 | [Vue](https://github.com/vuejs/core) 3 | the website only, installed from npm (`site/package.json`) | MIT |
 
@@ -21,5 +22,6 @@ Facts, without code, came from:
 
 - [freestyledash](https://github.com/XboxUnity/freestyledash) (GPL-3.0): the package header's layout, mounting a package
   with `XamContentOpenFile`, and the SMC's temperature request.
+- [LaunchCode](https://github.com/landaire/LaunchCode): the SMC's requests that set the fans' speed.
 - [Xenia](https://github.com/xenia-project/xenia) (BSD-3-Clause): export ordinals.
 - [xsdk](https://github.com/xenosworks/xsdk)'s `tests/exfat_load.c` (MIT): loading a resident plugin from a title.

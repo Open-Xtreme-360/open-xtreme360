@@ -10,8 +10,7 @@
 namespace x360 {
 namespace {
 
-constexpr uint32_t USB_TINT = 0x3D8BFF;
-constexpr float TOP = 108, HEIGHT = 512, PLACES = 300, LIST = 384, ROW = 56, FOLDER_ROW = 48;
+constexpr float TOP = 116, HEIGHT = 504, PLACES = 300, LIST = 384, ROW = 56, FOLDER_ROW = 48;
 constexpr size_t ROWS = 6, FOLDER_ROWS = 8;
 
 std::string parent_of(const std::string &folder)
@@ -175,6 +174,8 @@ void Interface::list_place()
 
 void Interface::update_files(uint16_t pressed, Request &request)
 {
+	if (!moving_.empty())
+		return update_moving(pressed, request);
 	if (progress_ && !progress_->finished && pressed & BUTTON_B && !in_place_ && !settings_.files_by_folder)
 		return ask(texts_.get("files_stop"), texts_.get("files_stop_note"), texts_.get("files_stop"), [](Request &r) { r.cancel_job = true; });
 	if (settings_.files_by_folder)
@@ -353,6 +354,8 @@ void Interface::draw_files(Canvas &canvas, float seconds)
 {
 	if (drives_.empty())
 		return;
+	if (!moving_.empty())
+		return draw_moving(canvas, seconds);
 	if (settings_.files_by_folder)
 		draw_folders(canvas, seconds);
 	else
@@ -364,40 +367,29 @@ void Interface::draw_progress(Canvas &canvas, const Box &box) const
 	const float middle = box.y + box.h / 2;
 	const float share = progress_->total ? static_cast<float>(progress_->done) / static_cast<float>(progress_->total) : 0;
 	const std::string name = texts_.get("files_copying_name", { progress_->name });
-	canvas.text(Font::Text, 20, box.x, middle, INK, name, Align::Left, box.w * 0.42f - 16);
+	canvas.text(Font::Text, BODY, box.x, middle, INK, name, Align::Left, box.w * 0.42f - 16);
 	meter(canvas, { box.x + box.w * 0.42f, middle - 5, box.w * 0.58f - 84, 10 }, share, theme_.accent);
-	canvas.text(Font::TextSemiBold, 20, box.x + box.w, middle, INK, std::to_string(static_cast<int>(share * 100)) + "%", Align::Right);
+	canvas.text(Font::TextSemiBold, BODY, box.x + box.w, middle, INK, std::to_string(static_cast<int>(share * 100)) + "%", Align::Right);
 }
 
 void Interface::draw_places(Canvas &canvas, float seconds)
 {
 	const auto count = static_cast<float>(drives_.size());
-	const float gap = 13, height = std::min(118.0f, (HEIGHT - gap * (count - 1)) / count);
-	for (size_t i = 0; i < drives_.size(); i++) {
+	const float gap = 18, height = std::min(118.0f, (HEIGHT - gap * (count - 1)) / count);
+	choose_card(cards_, place_);
+	cards_.each(0, drives_.size(), [&](size_t i) {
 		const Drive &drive = drives_[i];
 		const Box box = { LEFT, TOP + static_cast<float>(i) * (height + gap), PLACES, height };
-		canvas.shadow(box, radius(), theme_.shadow);
-		canvas.fill(box, theme_.surface, 1, radius());
-		// What can be unplugged stands apart from what's the console's.
-		if (is_usb(drive))
-			canvas.fill(box, USB_TINT, 0.3f, radius());
-		constexpr const char *ROLES[] = { "place_internal", "place_games", "place_copy", "place_copy", "place_system" };
-		canvas.text(Font::DisplayBold, 22, box.x + 18, box.y + height * 0.22f, INK, drive_name(drive));
-		canvas.text(Font::Text, 16, box.x + PLACES - 18, box.y + height * 0.23f, DIM, texts_.get(ROLES[drive.kind]), Align::Right);
+		begin_surface(canvas, box, cards_.of(i), 16);
+		canvas.text(Font::DisplayBold, HEAD, box.x + 18, box.y + height * 0.22f, INK, drive_name(drive), Align::Left, PLACES - 36);
 		const float used = drive.total_bytes ? 1 - static_cast<float>(drive.free_bytes) / static_cast<float>(drive.total_bytes) : 0;
-		meter(canvas, { box.x + 18, box.y + height * 0.52f, PLACES - 36, 6 }, used, used >= 0.9f ? STAR : theme_.accent);
-		canvas.text(Font::Text, 17, box.x + 18, box.y + height * 0.8f, INK, free_text(drive));
-	}
-	const Box now = { LEFT, TOP + static_cast<float>(place_) * (height + gap), PLACES, height };
-	if (in_place_) {
-		halo(canvas, now, EDGE);
-	} else {
-		focus(canvas, line_ring(now));
-	}
+		meter(canvas, { box.x + 18, box.y + height * 0.52f, PLACES - 36, 6 }, used, used >= 0.9f ? STAR : theme_.accent, cards_.of(i));
+		canvas.text(Font::Text, NOTE, box.x + 18, box.y + height * 0.8f, INK, free_text(drive));
+		canvas.unzoom();
+	});
 
 	const Drive &drive = *place();
 	const Box pane = { LIST, TOP, RIGHT - LIST, HEIGHT };
-	canvas.shadow(pane, radius(), theme_.shadow);
 	canvas.fill(pane, theme_.surface, 1, radius());
 	const std::vector<PlaceRow> &list = place_rows_;
 	const bool usb = is_usb(drive), looking = usb && !drive.unreadable && !found_.contains(drive.root);
@@ -420,31 +412,29 @@ void Interface::draw_places(Canvas &canvas, float seconds)
 		title = texts_.get("files_looking");
 	} else if (usb) {
 		title = texts_.get(ready ? "files_ready" : "files_none_new", { std::to_string(ready) });
-		note = texts_.get("files_found_note");
 		if (marked && target)
 			foot = bytes <= target->free_bytes ? texts_.get("files_left_after", { bytes_text(bytes), bytes_text(target->free_bytes - bytes) })
 											   : texts_.get("files_no_space");
 	} else if (drive.kind == Drive::HardDrive) {
 		title = texts_.get("files_hdd_title", { std::to_string(list.size()), bytes_text(all) });
-		note = texts_.get("files_hdd_note");
 	} else {
 		title = texts_.get(drive.kind == Drive::Internal ? "files_internal_title" : "files_system_title");
 		note = texts_.get(drive.kind == Drive::Internal ? "files_internal_note" : "files_system_note");
 	}
-	canvas.text(Font::DisplayExtraBold, 28, pane.x + 24, 146, INK, title, Align::Left, pane.w - 48);
-	canvas.text(Font::Text, 18, pane.x + 24, 180, DIM, note, Align::Left, pane.w - 48);
+	canvas.text(Font::DisplayExtraBold, TITLE, pane.x + 26, 152, INK, title, Align::Left, pane.w - 48);
+	canvas.text(Font::Text, NOTE, pane.x + 26, 186, DIM, note, Align::Left, pane.w - 48);
 
 	// Two before the one chosen stay in sight.
 	const float last = list.empty() ? 0 : std::max(0.0f, list.back().line + 1 - static_cast<float>(ROWS));
 	approach(place_scroll_, std::clamp(list.empty() ? 0 : list[place_line_].line - 2, 0.0f, last), seconds, 0.004f);
-	const Box rows = { pane.x + 12, 206, pane.w - 24, ROW * static_cast<float>(ROWS) };
+	const Box rows = { pane.x + 12, 208, pane.w - 24, ROW * static_cast<float>(ROWS) };
 	canvas.clip(rows);
 	for (size_t i = 0; i < list.size(); i++) {
 		const auto &[game, group, line, have] = list[i];
 		const Box row = { rows.x, rows.y + (line - place_scroll_) * ROW, rows.w, ROW - 4 };
 		if (i == 0 || list[i - 1].group != group) {
 			constexpr const char *TITLES[PlaceRow::GROUPS] = { "place_group_games", "place_group_apps", "place_group_emulators", "place_group_roms" };
-			canvas.text(Font::DisplayBold, 20, row.x + 14, row.y - ROW / 2 + 4, theme_.accent, texts_.get(TITLES[group]));
+			canvas.text(Font::DisplayBold, BODY, row.x + 14, row.y - ROW / 2 + 4, theme_.accent, texts_.get(TITLES[group]));
 		}
 		if (row.y > rows.y + rows.h || row.y + row.h < rows.y)
 			continue;
@@ -465,9 +455,9 @@ void Interface::draw_places(Canvas &canvas, float seconds)
 				canvas.path_outline(ICON_CHECK, { check.x + 1, middle - 12, 1, 1 }, text_color_on(theme_.accent), 3);
 			name += 44;
 		}
-		canvas.text(Font::Text, 20, name, middle, ink, game.name, Align::Left, row.x + 500 - name);
-		canvas.text(Font::Text, 18, row.x + 520, middle, ink, have ? texts_.get("files_already_there") : kind_text(game), Align::Left, 160);
-		canvas.text(Font::Text, 20, row.x + row.w - 16, middle, ink, size_text(game), Align::Right);
+		canvas.text(Font::Text, BODY, name, middle, ink, game.name, Align::Left, row.x + 500 - name);
+		canvas.text(Font::Text, NOTE, row.x + 520, middle, ink, have ? texts_.get("files_already_there") : kind_text(game), Align::Left, 160);
+		canvas.text(Font::Text, BODY, row.x + row.w - 16, middle, ink, size_text(game), Align::Right);
 	}
 	canvas.unclip();
 	const Box bottom = { pane.x + 24, 556, pane.w - 48, 52 };
@@ -475,11 +465,16 @@ void Interface::draw_places(Canvas &canvas, float seconds)
 		draw_progress(canvas, bottom);
 		return;
 	}
-	canvas.text(Font::Text, 20, bottom.x, bottom.y + 26, INK, foot, Align::Left, bottom.w - 280);
+	canvas.text(Font::Text, BODY, bottom.x, bottom.y + 26, INK, foot, Align::Left, bottom.w - 280);
 	if (marked) {
 		const std::string text = texts_.get("files_copy_to_hdd", { std::to_string(marked) });
-		const float width = Canvas::text_width(Font::TextSemiBold, 20, text) + 48;
-		button(canvas, { bottom.x + bottom.w - width, bottom.y, width, 52 }, text, !covered());
+		// X does it from anywhere in the list, so it shows its key rather than the focus.
+		const float width = Canvas::text_width(Font::TextSemiBold, BODY, text) + 82, middle = bottom.y + 26;
+		const Box box = { bottom.x + bottom.w - width, bottom.y, width, 52 };
+		canvas.fill(box, raised(), 1, small_radius());
+		canvas.circle(box.x + 32, middle, 14, X_BLUE);
+		canvas.text(Font::DisplayExtraBold, NOTE, box.x + 32, middle, 0x0D100F, "X", Align::Center);
+		canvas.text(Font::TextSemiBold, BODY, box.x + 58, middle, INK, text);
 	}
 }
 
@@ -487,20 +482,21 @@ void Interface::draw_folders(Canvas &canvas, float seconds)
 {
 	const bool busy = progress_ && !progress_->finished;
 	const auto rows = static_cast<float>(busy ? FOLDER_ROWS - 1 : FOLDER_ROWS + 1);
-	for (int side = 0; side < 2; side++) {
+	choose_card(cards_, static_cast<size_t>(side_));
+	cards_.each(0, 2, [&](size_t at) {
+		const int side = static_cast<int>(at);
 		Pane &pane = panes_[side];
-		const Box box = { LEFT + static_cast<float>(side) * 584, TOP + 4, 568, 62 + rows * FOLDER_ROW };
-		canvas.shadow(box, radius(), theme_.shadow);
-		canvas.fill(box, theme_.surface, 1, radius());
+		const Box box = { LEFT + static_cast<float>(side) * 588, TOP, 564, 62 + rows * FOLDER_ROW };
+		begin_surface(canvas, box, cards_.of(at), 16);
 		const auto drive = std::find_if(drives_.begin(), drives_.end(), [&](const Drive &one) { return pane.folder.starts_with(one.root); });
 		const bool inside = !pane.folder.empty() && drive != drives_.end();
-		canvas.text(Font::DisplayBold, 23, box.x + 26, box.y + 32, INK, drive_title(pane.folder), Align::Left, inside ? 350 : 500);
+		canvas.text(Font::DisplayBold, HEAD, box.x + 26, box.y + 32, INK, drive_title(pane.folder), Align::Left, inside ? 350 : 500);
 		if (inside)
-			canvas.text(Font::Text, 17, box.x + box.w - 26, box.y + 32, DIM, free_text(*drive), Align::Right);
+			canvas.text(Font::Text, NOTE, box.x + box.w - 26, box.y + 32, DIM, free_text(*drive), Align::Right);
 		const size_t count = inside ? pane.entries.size() : drives_.size();
 		const Box list = { box.x + 12, box.y + 56, box.w - 24, rows * FOLDER_ROW };
 		if (!count)
-			canvas.text(Font::Text, 19, box.x + 26, list.y + 24, DIM, texts_.get(pane.loading ? "files_loading" : "files_empty"));
+			canvas.text(Font::Text, BODY, box.x + 26, list.y + 24, DIM, texts_.get(pane.loading ? "files_loading" : "files_empty"));
 		approach(pane.scroll, std::clamp(static_cast<float>(pane.selected) - 3, 0.0f, std::max(0.0f, static_cast<float>(count) - rows)), seconds, 0.004f);
 		canvas.clip(list);
 		const auto first = static_cast<size_t>(pane.scroll);
@@ -515,17 +511,16 @@ void Interface::draw_folders(Canvas &canvas, float seconds)
 			const bool folder = !inside || pane.entries[i].folder;
 			if (folder)
 				canvas.path_outline(ICON_FILE, { row.x + 12, middle - 11, 0.95f, 0.95f }, ink, 1.8f);
-			canvas.text(Font::Text, 19, row.x + 46, middle, ink, name, Align::Left, 330);
+			canvas.text(Font::Text, BODY, row.x + 46, middle, ink, name, Align::Left, 330);
 			const std::string text = !inside ? free_text(drives_[i])
 				: is_protected(join_path(pane.folder, name)) ? texts_.get("files_locked")
 				: folder								  ? ""
 														  : bytes_text(pane.entries[i].bytes);
-			canvas.text(Font::Text, 17, row.x + row.w - 14, middle, lit ? ink : DIM, text, Align::Right);
+			canvas.text(Font::Text, NOTE, row.x + row.w - 14, middle, lit ? ink : DIM, text, Align::Right);
 		}
 		canvas.unclip();
-		if (side == side_)
-			focus(canvas, line_ring(box));
-	}
+		canvas.unzoom();
+	});
 	if (busy) {
 		const Box box = { LEFT, 552, WIDTH, 68 };
 		canvas.fill(box, theme_.surface, 1, radius());

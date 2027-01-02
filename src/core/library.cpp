@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "core/file.h"
+#include "core/files.h"
 #include "core/package.h"
 #include "core/text.h"
 #include "core/xbe.h"
@@ -368,18 +369,39 @@ void sort_games(std::vector<Game> &games, SortOrder order, bool reversed, bool f
 uint64_t folder_bytes(const std::string &folder, const std::atomic<bool> *stop)
 {
 	uint64_t bytes = 0;
-	for (const std::string &name : list(folder, false)) {
+	for (const FileEntry &entry : list_entries(folder)) {
+		if (stopped(stop))
+			return 0;
+		if (!entry.name.starts_with('.'))
+			bytes += entry.folder ? folder_bytes(folder + "/" + entry.name, stop) : entry.bytes;
+	}
+	return stopped(stop) ? 0 : bytes;
+}
+
+std::vector<std::string> installed_folders(const Game &game)
+{
+	const size_t drive = game.path.find(":/");
+	if (!game.title_id || is_app(game) || drive == std::string::npos)
+		return {};
+	char title[9];
+	snprintf(title, sizeof title, "%08X", static_cast<unsigned>(game.title_id));
+	std::vector<std::string> folders;
+	for (const char *const type : { "00000002", "00004000", "000B0000" }) {
+		const std::string folder = game.path.substr(0, drive + 2) + "Content/0000000000000000/" + title + "/" + type;
 		struct stat info;
-		if (stopped(stop))
-			return 0;
-		if (stat((folder + "/" + name).c_str(), &info) == 0)
-			bytes += file_bytes(info.st_size);
+		if (stat(folder.c_str(), &info) == 0 && S_ISDIR(info.st_mode))
+			folders.push_back(folder);
 	}
-	for (const std::string &name : list(folder, true)) {
-		if (stopped(stop))
-			return 0;
-		bytes += folder_bytes(folder + "/" + name, stop);
-	}
+	return folders;
+}
+
+uint64_t game_bytes(const Game &game, bool installed, const std::atomic<bool> *stop)
+{
+	uint64_t bytes = is_folder_game(game.kind) || !game.size_bytes ? folder_bytes(game.path.substr(0, game.path.rfind('/')), stop) : game.size_bytes;
+	if (!bytes || !installed)
+		return bytes;
+	for (const std::string &folder : installed_folders(game))
+		bytes += folder_bytes(folder, stop);
 	return stopped(stop) ? 0 : bytes;
 }
 

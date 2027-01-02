@@ -58,7 +58,7 @@ template <size_t COUNT> uint8_t after(const uint8_t (&values)[COUNT], uint8_t no
 }
 
 // The controller, on 440 by 300 units.
-constexpr std::string_view BODY =
+constexpr std::string_view OUTER =
 	"M220 54 H172 C130 54 98 62 80 88 C58 120 36 172 26 224 C19 262 32 286 54 286 C86 286 98 238 130 219 C142 212 156 211 172 211 "
 	"H268 C284 211 298 212 310 219 C342 238 354 286 386 286 C408 286 421 262 414 224 C404 172 382 120 360 88 C342 62 310 54 268 54Z",
 						   TRIGGER = "M88 58 C91 47 104 40 122 37 C137 34.5 149 35 151 38.5 L152 41 C129 42.5 106 48.5 91 59Z",
@@ -162,11 +162,11 @@ void Interface::follow_mapping(const Status &status, float seconds)
 
 void Interface::draw_mapping(Canvas &canvas) const
 {
-	canvas.text(Font::DisplayExtraBold, 32, INSIDE, 158, INK, texts_.get(mapping_->asked() >= PadLX ? "map_move" : "pad_press", { output_name(texts_, mapping_->asked()) }), Align::Left, 460);
-	canvas.text(Font::Text, 19, INSIDE, 194, mapping_->repeated() ? STAR : DIM, texts_.get(mapping_->repeated() ? "map_repeated" : mapping_->steps() > 1 ? "map_note" : "map_one_note"),
+	canvas.text(Font::DisplayExtraBold, TITLE, INSIDE, 158, INK, texts_.get(mapping_->asked() >= PadLX ? "map_move" : "pad_press", { output_name(texts_, mapping_->asked()) }), Align::Left, 460);
+	canvas.text(Font::Text, BODY, INSIDE, 194, mapping_->repeated() ? STAR : DIM, texts_.get(mapping_->repeated() ? "map_repeated" : mapping_->steps() > 1 ? "map_note" : "map_one_note"),
 		Align::Left, INSIDE_WIDTH);
 	if (mapping_->steps() > 1)
-		canvas.text(Font::TextSemiBold, 19, RIGHT - 32, 146, DIM, texts_.get("map_step", { std::to_string(mapping_->step() + 1), std::to_string(mapping_->steps()) }), Align::Right);
+		canvas.text(Font::TextSemiBold, BODY, RIGHT - 32, 146, DIM, texts_.get("map_step", { std::to_string(mapping_->step() + 1), std::to_string(mapping_->steps()) }), Align::Right);
 	meter(canvas, { RIGHT - 32 - 120, 166, 120, 6 }, mapping_->time_left(), theme_.accent);
 }
 
@@ -182,11 +182,11 @@ void Interface::draw_controllers(Canvas &canvas, const Status &status) const
 	if (mapping_)
 		draw_mapping(canvas);
 	else
-		canvas.text(Font::DisplayExtraBold, 32, INSIDE, 158, INK, status.pads.empty() ? texts_.get("pad_none") : pad.name, Align::Left, 420);
-	if (!mapping_)
-		canvas.text(Font::Text, 19, INSIDE, 194, DIM, texts_.get(status.pads.empty() ? "pad_none_note" : testing() ? "pad_note" : "pad_test_note"), Align::Left, INSIDE_WIDTH);
+		canvas.text(Font::DisplayExtraBold, TITLE, INSIDE, 158, INK, status.pads.empty() ? texts_.get("pad_none") : pad.name, Align::Left, INSIDE_WIDTH - 200);
+	if (!mapping_ && (status.pads.empty() || testing()))
+		canvas.text(Font::Text, BODY, INSIDE, 194, DIM, texts_.get(status.pads.empty() ? "pad_none_note" : "pad_note"), Align::Left, INSIDE_WIDTH);
 	if (!mapping_ && !status.pads.empty())
-		canvas.text(Font::TextSemiBold, 19, RIGHT - 32, 158, DIM, texts_.get("pad_connected", { std::to_string(status.pads.size()) }), Align::Right);
+		canvas.text(Font::TextSemiBold, BODY, RIGHT - 32, 158, DIM, texts_.get("pad_connected", { std::to_string(status.pads.size()) }), Align::Right);
 
 	// The drawing's own 860 by 352 units, with the controller in the middle at nine tenths.
 	constexpr float SCALE = 0.93f, X = 386, Y = 262;
@@ -239,9 +239,9 @@ void Interface::draw_controllers(Canvas &canvas, const Status &status) const
 	for (const bool on_right : { false, true }) {
 		for (const Label &label : on_right ? right : left) {
 			const float row = y(label.line_y), edge = on_right ? RIGHT - 24 : PANE + 24, way = on_right ? -1.0f : 1.0f;
-			const float width = label.key[1] ? std::max(30.0f, Canvas::text_width(Font::DisplayExtraBold, 14, label.key) + 18) : 30.0f;
+			const float width = label.key[1] ? std::max(30.0f, Canvas::text_width(Font::DisplayExtraBold, CAP, label.key) + 18) : 30.0f;
 			const std::string text = texts_.get(label.text);
-			const float words = Canvas::text_width(Font::TextSemiBold, 18, text);
+			const float words = Canvas::text_width(Font::TextSemiBold, NOTE, text);
 			if (label.on)
 				canvas.fill({ on_right ? edge - width - words - 24 : edge - 8, row - 19, width + words + 32, 38 }, raised(), 1, 12);
 			const Box key = { on_right ? edge - width : edge, row - 15, width, 30 };
@@ -254,9 +254,9 @@ void Interface::draw_controllers(Canvas &canvas, const Status &status) const
 			case 'v': canvas.path("M-5 -4L5 -4L0 4Z", { middle, row, 1, 1 }, ink, 1); break;
 			case '<': canvas.path("M4 -5L4 5L-4 0Z", { middle, row, 1, 1 }, ink, 1); break;
 			case '>': canvas.path("M-4 -5L4 0L-4 5Z", { middle, row, 1, 1 }, ink, 1); break;
-			default: canvas.text(Font::DisplayExtraBold, 14, middle, row, ink, label.key, Align::Center); break;
+			default: canvas.text(Font::DisplayExtraBold, CAP, middle, row, ink, label.key, Align::Center); break;
 			}
-			canvas.text(Font::TextSemiBold, 18, edge + way * (width + 11), row, INK, text, on_right ? Align::Right : Align::Left);
+			canvas.text(Font::TextSemiBold, NOTE, edge + way * (width + 11), row, INK, text, on_right ? Align::Right : Align::Left);
 			ImVec2 from = { edge + way * (width + words + 26), row };
 			for (const ImVec2 point : label.path) {
 				const ImVec2 to = { x(point.x), y(point.y) };
@@ -270,8 +270,8 @@ void Interface::draw_controllers(Canvas &canvas, const Status &status) const
 	canvas.path(TRIGGER, mirror, lit(right_trigger), 1);
 	canvas.path(BUMPER, place, lit(has(BUTTON_LEFT_SHOULDER)), 1);
 	canvas.path(BUMPER, mirror, lit(has(BUTTON_RIGHT_SHOULDER)), 1);
-	canvas.path(BODY, place, INK, 0.13f);
-	canvas.path_outline(BODY, place, INK, 2, 0.6f);
+	canvas.path(OUTER, place, INK, 0.13f);
+	canvas.path_outline(OUTER, place, INK, 2, 0.6f);
 	canvas.path_outline(GRIP, place, INK, 1.6f, 0.28f);
 	canvas.path_outline(GRIP, mirror, INK, 1.6f, 0.28f);
 	const float unit = place.across;
@@ -295,7 +295,7 @@ void Interface::draw_controllers(Canvas &canvas, const Status &status) const
 	arm(177, 162, 18, 16, BUTTON_RIGHT);
 	const auto face = [&](float cx, float cy, uint16_t button, const char *name) {
 		canvas.circle(px(cx), py(cy), 12.5f * unit, lit(has(button)));
-		canvas.text(Font::DisplayExtraBold, 13, px(cx), py(cy), has(button) ? text_color_on(theme_.accent) : 0x0D100F, name, Align::Center);
+		canvas.text(Font::DisplayExtraBold, CAP, px(cx), py(cy), has(button) ? text_color_on(theme_.accent) : 0x0D100F, name, Align::Center);
 	};
 	face(318, 88, BUTTON_Y, "Y");
 	face(344, 114, BUTTON_B, "B");

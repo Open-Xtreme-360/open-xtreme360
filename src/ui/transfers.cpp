@@ -59,7 +59,7 @@ void Interface::update_transfers(uint16_t pressed, Request &request)
 	if (pressed & BUTTON_A)
 		(chosen->state == Download::Paused || chosen->state == Download::Failed || chosen->state == Download::Retrying ? request.resume_download : request.pause_download) = id;
 	else if (pressed & BUTTON_X)
-		ask(chosen->game.name, texts_.get("download_cancel_note"), texts_.get("download_cancel_yes"), [id](Request &r) { r.remove_download = id; });
+		ask(chosen->game.name, texts_.get("download_cancel_note"), texts_.get("download_cancel_yes"), [id](Request &r) { r.remove_download = id; }, texts_.get("download_keep"));
 }
 
 std::string Interface::left_text(const Download &download) const
@@ -69,6 +69,7 @@ std::string Interface::left_text(const Download &download) const
 		return "–";
 	const uint64_t minutes = (download.total - download.done) / speed / 60;
 	return minutes < 1 ? texts_.get("time_under_minute")
+		: !(minutes % 60) ? texts_.get("time_hours_only", { std::to_string(minutes / 60) })
 		: minutes < 60 ? texts_.get("time_minutes", { std::to_string(minutes) })
 					   : texts_.get("time_hours", { std::to_string(minutes / 60), std::to_string(minutes % 60) });
 }
@@ -87,7 +88,7 @@ void Interface::draw_speeds(Canvas &canvas, const Box &box, float seconds)
 		const float part = static_cast<float>(i) / 2, y = graph.y + graph.h * part;
 		canvas.fill({ graph.x, y - 0.5f, graph.w, 1 }, EDGE, 0.25f);
 		if (i < 2)
-			canvas.text(Font::Text, 15, box.x + box.w - PAD, y, DIM, speed_text(static_cast<uint64_t>(speed_scale_ * (1 - part))), Align::Right, WORDS - 8);
+			canvas.text(Font::Text, NOTE, box.x + box.w - PAD, y, DIM, speed_text(static_cast<uint64_t>(speed_scale_ * (1 - part))), Align::Right, WORDS - 8);
 	}
 	// One line that slides as the seconds go by. The two newest are still past the edge, as each is drawn with a part of those
 	// beside it: so nothing in sight ever jumps.
@@ -114,7 +115,7 @@ void Interface::draw_transfers(Canvas &canvas, float seconds)
 	const Download *const main = main_download();
 	const auto game = std::find_if(coming_.begin(), coming_.end(), [&](const Game &one) { return main && server_id(one) == main->game.id; });
 	if (game == coming_.end()) {
-		canvas.text(Font::DisplayBold, 30, 640, top + 250, INK, texts_.get("downloads_over"), Align::Center);
+		canvas.text(Font::DisplayBold, TITLE, 640, top + 250, INK, texts_.get("downloads_over"), Align::Center);
 		canvas.unclip();
 		return;
 	}
@@ -123,13 +124,13 @@ void Interface::draw_transfers(Canvas &canvas, float seconds)
 	canvas.shadow(face, radius(), theme_.shadow);
 	cover(canvas, face, *game, radius(), 0, false);
 	const float share = filled(*game);
-	canvas.text(Font::DisplayExtraBold, 36, WORDS, top + 48, INK, main->game.name, Align::Left, RIGHT - WORDS - 130);
-	canvas.text(Font::DisplayExtraBold, 36, RIGHT, top + 48, INK, std::to_string(static_cast<int>(share * 100)) + "%", Align::Right);
+	canvas.text(Font::DisplayExtraBold, TITLE, WORDS, top + 48, INK, main->game.name, Align::Left, RIGHT - WORDS - 130);
+	canvas.text(Font::DisplayExtraBold, TITLE, RIGHT, top + 48, INK, std::to_string(static_cast<int>(share * 100)) + "%", Align::Right);
 	meter(canvas, { WORDS, top + 84, RIGHT - WORDS, 10 }, share, main->state == Download::Running ? theme_.accent : DIM);
 	const auto fact = [&](int column, const char *name, const std::string &value) {
 		const float x = WORDS + 244 * static_cast<float>(column);
-		canvas.text(Font::Text, 17, x, top + 132, DIM, texts_.get(name), Align::Left, 232);
-		canvas.text(Font::DisplayBold, 26, x, top + 164, INK, value, Align::Left, 232);
+		canvas.text(Font::Text, NOTE, x, top + 132, DIM, texts_.get(name), Align::Left, 232);
+		canvas.text(Font::DisplayBold, HEAD, x, top + 164, INK, value, Align::Left, 232);
 	};
 	fact(0, "download_now", main->state == Download::Running ? speed_text(speeds_.now()) : download_text(*main));
 	fact(1, "download_peak", speed_text(speeds_.peak()));
@@ -150,14 +151,14 @@ void Interface::draw_transfers(Canvas &canvas, float seconds)
 		const uint32_t ink = here && !dialog_ ? text_color_on(theme_.accent) : INK;
 		canvas.fill(row, here && !dialog_ ? theme_.accent : theme_.surface, 1, small_radius());
 		const float middle = row.y + ROW / 2;
-		canvas.text(Font::TextSemiBold, 19, row.x + 20, middle, ink, one->game.name, Align::Left, 560);
-		canvas.text(Font::Text, 17, row.x + row.w - 120, middle, ink, one == main && one->state == Download::Running ? texts_.get("download_short") : download_text(*one), Align::Right, 400);
-		canvas.text(Font::Text, 17, row.x + row.w - 20, middle, ink, bytes_text(one->total ? one->total : one->game.bytes), Align::Right, 90);
+		canvas.text(Font::TextSemiBold, BODY, row.x + 20, middle, ink, one->game.name, Align::Left, 560);
+		canvas.text(Font::Text, NOTE, row.x + row.w - 120, middle, ink, one == main && one->state == Download::Running ? texts_.get("download_short") : download_text(*one), Align::Right, 400);
+		canvas.text(Font::Text, NOTE, row.x + row.w - 20, middle, ink, bytes_text(one->total ? one->total : one->game.bytes), Align::Right, 90);
 	}
 	const Box off = { LEFT, top + 506, WIDTH, ROW };
 	const bool lit = transfer_ == coming_.size() && !dialog_;
 	canvas.fill(off, lit ? theme_.accent : theme_.surface, 1, small_radius());
-	canvas.text(Font::TextSemiBold, 19, off.x + 20, off.y + ROW / 2, lit ? text_color_on(theme_.accent) : INK, texts_.get("downloads_off"), Align::Left, 800);
+	canvas.text(Font::TextSemiBold, BODY, off.x + 20, off.y + ROW / 2, lit ? text_color_on(theme_.accent) : INK, texts_.get("downloads_off"), Align::Left, 800);
 	toggle(canvas, { off.x + off.w - 70, off.y + 7, 52, 30 }, off_when_done_, lit, off_knob_);
 	canvas.unclip();
 }

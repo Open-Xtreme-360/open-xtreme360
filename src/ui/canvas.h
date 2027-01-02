@@ -22,10 +22,16 @@ public:
 	// Draws some more of the letters that the other screens need, so that opening one isn't late. True once all are.
 	static bool warm_up(float width);
 
+	// Those that are read, not the titles, which are large already.
+	static void set_large_text(bool on);
+	// What lines of this size take more of than they usually do.
+	static float line_growth(float size);
+
 	explicit Canvas(float width);
 
 	void fill(const Box &box, uint32_t color, float alpha = 1, float radius = 0, ImDrawFlags corners = 0);
 	void gradient(const Box &box, uint32_t top, uint32_t bottom, float radius = 0);
+	void across(const Box &box, uint32_t left, uint32_t right);
 	// What a color picker shows: white to the color across, down to black.
 	void tones(const Box &box, uint32_t color, float radius);
 	void hues(const Box &box);
@@ -35,7 +41,7 @@ public:
 	void image(const Box &box, ImTextureRef texture, float radius, ImDrawFlags corners = 0, ImVec2 uv0 = { 0, 0 },
 		ImVec2 uv1 = { 1, 1 }, float alpha = 1);
 	// A line over what it fills, which fades down to y = bottom. The points go from one side to the other.
-	void area(std::span<const ImVec2> points, float bottom, uint32_t color, float thickness);
+	void area(std::span<const ImVec2> points, float bottom, uint32_t color, float thickness, float over = 0.5f);
 	// On white paper, with the light border phones want. square is the side of each, which should be whole pixels at 720p and
 	// 1080p: 2, 4 or 6.
 	void qr_code(const QrCode &code, float x, float y, float square, float radius);
@@ -65,6 +71,10 @@ public:
 	int mark() const;
 	void enter(int mark, float alpha, float across, float size);
 
+	// What's drawn from one to the other comes closer by this much, around the middle of the box: its texts too.
+	void zoom(const Box &around, float size);
+	void unzoom();
+
 	void clip(const Box &box);
 	void unclip();
 
@@ -75,6 +85,9 @@ private:
 
 	ImDrawList *list_;
 	float scale_;
+	int zoomed_from_ = 0;
+	ImVec2 zoom_middle_;
+	float zoom_ = 1;
 };
 
 } // namespace x360

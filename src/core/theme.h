@@ -8,6 +8,8 @@
 
 namespace x360 {
 
+constexpr uint32_t SAFE_BLUE = 0x3F9BFF;
+
 // A theme.json, the file people share. Colors are 0xRRGGBB.
 struct Theme {
 	std::string name = "Xtreme360";
@@ -39,6 +41,10 @@ constexpr size_t THEMES_MAX = 12; // with the user's
 const std::vector<ThemeFile> &own_themes();
 // With the background and the surface darkened if light text on them couldn't be read.
 Theme readable(Theme theme);
+// With a blue accent, which who doesn't see red or green tells from all else. One that's blue or has no color stays.
+Theme safe_colors(Theme theme);
+// Black behind, and an accent that stands out on it.
+Theme high_contrast(Theme theme);
 // The ones in a folder that are themes, by name.
 std::vector<ThemeFile> read_themes(const std::string &folder);
 

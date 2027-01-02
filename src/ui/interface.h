@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -13,20 +14,24 @@
 
 #include "core/cover_address.h"
 #include "core/cover.h"
+#include "core/drive_health.h"
 #include "core/files.h"
 #include "core/language.h"
 #include "core/library.h"
 #include "core/qr_code.h"
 #include "core/search.h"
 #include "core/settings.h"
+#include "core/sounds.h"
 #include "core/speed_history.h"
 #include "core/theme.h"
 #include "services/downloads.h"
 #include "pad/mapping.h"
 #include "services/game_servers.h"
 #include "services/plugin_store.h"
+#include "services/save_backup.h"
 #include "services/updater.h"
 #include "ui/elastic.h"
+#include "ui/lift.h"
 #include "ui/canvas.h"
 #include "ui/keyboard.h"
 #include "ui/layout.h"
@@ -40,6 +45,10 @@ struct Drive {
 	std::string root; // such as "usb0:/"
 	uint64_t total_bytes = 0, free_bytes = 0;
 	bool unreadable = false; // it's there, in a format the console doesn't read
+};
+
+struct Achievements {
+	uint32_t unlocked = 0, total = 0;
 };
 
 struct Pad {
@@ -64,6 +73,7 @@ struct Status {
 	std::string profile; // empty if no one is signed in
 	std::optional<ImTextureRef> avatar; // the profile's, square, on a transparent background
 	std::optional<ImTextureRef> author; // the picture of who makes it, square
+	std::optional<ImTextureRef> free_games; // scenes of them, with room for words on the left
 	float holding_b = 0; // how far it's from closing, up to 1
 	std::optional<DiscDrive> disc; // nothing until it's known
 	std::vector<Pad> pads; // those that are connected
@@ -76,14 +86,25 @@ struct Status {
 	std::string ftp_user, ftp_password;
 	// The game's own cover or wide picture; nothing if it has none or it isn't loaded yet.
 	std::function<std::optional<ImTextureRef>(const Game &, Art)> art;
+	std::function<std::optional<ImTextureRef>(const Game &)> blurred_art; // to go behind a whole screen
 };
 
 enum class Power { None, OriginalMenu, Restart, Off };
 
 // What a press asks of the launcher. Empty if nothing.
+// A copy of a game's saves: its title ID, when it was made, and the drive it's from.
+struct SavedOne {
+	uint32_t title = 0;
+	std::string when, place;
+};
+
 struct Request {
 	const Game *play = nullptr; // good until the next set_library
 	std::string favorite;       // the path of the game to turn it on or off for
+	std::string kids_game;      // the same, for those of kids mode
+	std::optional<bool> kids_all; // for all of them at once
+	bool list_library = false;  // it wants set_library again
+	Sound sound = Sound::None;
 	bool save_settings = false;
 	bool save_theme = false;
 	bool list_themes = false;
@@ -92,6 +113,8 @@ struct Request {
 	bool save_profiles = false; // the controllers', which the plug-in's driver has
 	bool new_password = false;
 	bool check_memory = false;
+	bool back_up_saves = false; // now
+	std::optional<SavedOne> restore_save;
 	std::string save_events; // the drive to copy the event log to
 	bool check_update = false;
 	bool install_update = false;
@@ -103,6 +126,7 @@ struct Request {
 	std::optional<FileJob> job;
 	bool cancel_job = false;
 	bool look_for_plugins = false;
+	bool check_free_games = false;
 	std::string install_plugin, remove_plugin, open_plugin; // by their ids
 	std::string open_file; // with open_plugin
 	bool look_at_servers = false; // those the settings have
@@ -133,6 +157,10 @@ public:
 	// Keeps what's selected on the same game, if it's still there.
 	void set_library(const std::vector<Game> &games);
 	void set_drives(const std::vector<Drive> &drives);
+	// Of the profile signed in, by title ID.
+	void set_achievements(std::map<uint32_t, Achievements> achievements) { achievements_ = std::move(achievements); }
+	// Of the hard drive. True if what was told of it before is to be saved.
+	bool set_drive_health(const DriveHealth &health);
 	// The answer to list_images.
 	void set_themes(std::vector<ThemeFile> users);
 	void set_images(const std::vector<std::string> &images);
@@ -151,6 +179,7 @@ public:
 	void show_news_of(std::string version) { news_waiting_ = std::move(version); }
 	void set_news_seen(std::string version) { settings_.news_seen = std::move(version); }
 	void set_plugins(const std::vector<Plugin> &installed, const std::vector<Plugin> &available);
+	void set_free_games(std::vector<FreeGame> games);
 	void set_plugin_status(const PluginStatus &status);
 	void set_servers(std::vector<GameServer> servers, std::shared_ptr<const Shelf> shelf);
 	CoversState covers_state(const std::string &address) const;
@@ -168,6 +197,7 @@ public:
 	std::optional<Request> change_plugin(std::string_view action, const std::string &id); // ON, OFF, INSTALL, REMOVE or OPEN
 	void set_covers_state(const std::string &address, CoversState state) { covers_states_[address] = state; }
 	// The controllers plug-in's driver, or null while it isn't loaded.
+	void set_saves(bool taken, SaveBackupStatus status); // taken is whether a server takes them
 	void set_controllers(ControllersLink *link);
 	void set_downloads(std::vector<Download> downloads);
 	// Shows a text, by its key, for a few seconds.
@@ -194,7 +224,7 @@ public:
 
 private:
 	static constexpr const char *TAB_NAMES[] = { "tab_home", "tab_games", "tab_apps", "tab_files", "tab_plugins", "tab_settings" };
-	enum Section { Controllers, Look, Tongue, General, Network, System, Credits, News, SECTION_COUNT };
+	enum Section { Controllers, Look, Access, Tongue, General, Kids, Network, System, Credits, News, SECTION_COUNT };
 	struct Grid {
 		std::vector<Game> games;         // on the drives
 		std::vector<const Game *> shown; // those and the servers', as the options and the search have them
@@ -234,7 +264,7 @@ private:
 		float shown = 0;
 	};
 	struct Dialog {
-		std::string title, text, yes;
+		std::string title, text, yes, no; // no is Cancel, if empty
 		std::function<void(Request &)> run;
 		bool on_yes = false;
 	};
@@ -244,6 +274,11 @@ private:
 		bool address = false; // rather than a file's name
 		std::function<void(Request &, const std::string &)> run;
 		bool live = false; // what's looked for in Games, found as it's typed
+	};
+	struct PinEntry {
+		std::string title, note, digits;
+		size_t at;
+		std::function<void(Request &, const std::string &)> run;
 	};
 	struct Picker {
 		bool background = false;
@@ -282,7 +317,8 @@ private:
 
 	// interface.cpp
 	uint32_t raised() const;
-	uint32_t track() const;
+	uint32_t track(float share = 0) const; // on a card that's this much closer
+	uint32_t lighter_surface(float share) const; // a card's, the closer it is
 	float radius() const { return static_cast<float>(theme_.corner_radius); }
 	float small_radius() const { return radius() * 0.6f; }
 	// Of something that's round as the theme comes, half its height being most.
@@ -291,6 +327,7 @@ private:
 	static float outer(float corner, float by) { return corner > 0 ? corner + by : 0; }
 	bool covered() const; // whether a panel, a sheet or a dialog has the buttons
 	void go_to(Tab tab);
+	void draw_screens(Canvas &canvas, const Status &status, float seconds);
 	std::vector<Option> options(Tab tab);
 	void arrange(Grid &grid, const std::string &selected);
 	void arrange_all();
@@ -298,7 +335,7 @@ private:
 	const Game *selected_game() const;
 	std::string selected_path() const; // in Games
 	const Game *shown_game(const std::string &path) const;
-	void ask(std::string title, std::string text, std::string yes, std::function<void(Request &)> run);
+	void ask(std::string title, std::string text, std::string yes, std::function<void(Request &)> run, std::string no = {});
 	void ask_name(std::string title, std::string text, std::function<void(Request &, const std::string &)> run);
 	void choose_covers(Request &request, size_t selected = 0);
 	static uint32_t state_color(CoversState state);
@@ -315,26 +352,32 @@ private:
 	void update_dialog(uint16_t pressed, Request &request);
 	void update_name(uint16_t pressed, Request &request);
 	void update_details(uint16_t pressed, Request &request);
+	enum DetailsAction { Play, Favorite, ChooseCover, RestoreSave, MoveGame, DeleteGame };
+	std::vector<DetailsAction> details_actions(const Game &game) const;
+	const std::vector<SaveVersion> *saves_of(const Game &game) const; // nullptr if there are none
+	void open_saves(const Game &game);
+	std::string saves_text() const;
 	void update_games(uint16_t pressed, Request &request);
 	bool move_to_bar(uint16_t pressed);
 	std::string bytes_text(uint64_t bytes) const;
 	std::string size_text(const Game &game) const;
 	std::string time_text(const Game &game) const;
 	std::string date_text(const Game &game, int64_t now) const;
+	std::string day_text(int64_t when, int64_t now) const;
 	std::string kind_text(const Game &game) const;
 	std::string drive_name(const Drive &drive) const;
 	std::string free_text(const Drive &drive) const;
-	// The focus goes to this tile, which comes a little closer as the one before goes back.
-	void ring(const Box &tile, size_t at, float seconds);
-	Box zoomed(const Box &box, size_t at) const;
-	void draw_ring(Canvas &canvas, float across, float down) const;
-	void focus(Canvas &canvas, const Box &box) const;
-	void halo(Canvas &canvas, const Box &box, uint32_t color) const;
+	// The focus goes to this card, which comes closer as the one before goes back, as fast as the theme's transitions.
+	void choose_card(Lift &cards, size_t at, bool at_once = false);
+	// What's drawn until canvas.unzoom() is a card, this much of the way closer. most is how far its longer side may grow.
+	void begin_card(Canvas &canvas, const Box &box, float share, float most = 30) const;
+	// The same, for one with a surface of its own, which gets lighter.
+	void begin_surface(Canvas &canvas, const Box &box, float share, float most = 30) const;
 	// Where the focus is on its way to a line, in whatever list the tab has.
-	const Box &line_ring(const Box &line) { return line_ring_.follow(line, 10 * static_cast<int>(tab_) + static_cast<int>(section_), frame_, seconds_); }
+	const Box &line_ring(const Box &line) { return line_ring_.follow(line, 16 * static_cast<int>(tab_) + static_cast<int>(section_), frame_, seconds_); }
 	// lit is on a line that has the focus.
 	void toggle(Canvas &canvas, const Box &track, bool on, bool lit, Elastic &knob) const;
-	void meter(Canvas &canvas, const Box &box, float share, uint32_t color) const;
+	void meter(Canvas &canvas, const Box &box, float share, uint32_t color, float closer = 0) const;
 	void button(Canvas &canvas, const Box &box, const std::string &text, bool on) const;
 	std::optional<ImTextureRef> own_art(const Game &game, Art art) const { return art_ ? art_(game, art) : std::nullopt; }
 	// Dimmed if the game isn't here yet.
@@ -342,7 +385,16 @@ private:
 	void enter_screen(Canvas &canvas, int mark, float seconds);
 	void draw_bar(Canvas &canvas, const Status &status) const;
 	void draw_hints(Canvas &canvas, const Status &status) const;
-	void draw_home(Canvas &canvas, const Status &status, float seconds);
+	std::map<uint32_t, Achievements> achievements_;
+	const Achievements *achievements_in(const Game &game) const; // nullptr if the profile has none of it
+	void draw_backdrop(Canvas &canvas, const Game &chosen, float seconds);
+	static constexpr float PLAY_REACH = 29; // half of the play button
+	void draw_home(Canvas &canvas, const Status &status);
+	void draw_play(Canvas &canvas, float x, float y, float share) const;
+	void draw_game_card(Canvas &canvas, const Box &box, const Game &game, const Status &status, float share, bool plays) const;
+	void draw_space(Canvas &canvas, const Box &bar, const Drive &drive, float closer, bool named = true) const;
+	void draw_app_icons(Canvas &canvas, const Box &box);
+	void draw_app_icon(Canvas &canvas, const Box &icon, const Game &app) const;
 	void draw_grid(Canvas &canvas, Grid &grid, const Status &status, float seconds);
 	void draw_apps(Canvas &canvas, float seconds);
 	void draw_row(Canvas &canvas, const Box &box, const Game &game, bool selected, const Status &status) const;
@@ -364,7 +416,7 @@ private:
 	void enter_look();
 	void enter_themes();
 	bool has_look(const Theme &theme) const;
-	bool can_save_look() const { return section_ == Look && inside_ && !has_look(look_before_ ? *look_before_ : theme_); }
+	bool can_save_look() const { return section_ == Look && inside_ && !has_look(kept_look()); }
 	void save_look();
 	void choose_theme(size_t at, Request &request);
 	bool update_themes(uint16_t pressed, Request &request);
@@ -388,8 +440,7 @@ private:
 	void outline_look(Canvas &canvas, const Box &box, float corner, uint32_t color) const;
 	void draw_picker(Canvas &canvas) const;
 	void draw_language(Canvas &canvas) const;
-	void update_news(uint16_t pressed);
-	void draw_news(Canvas &canvas, float seconds);
+	void draw_news(Canvas &canvas) const;
 	void list_notes();
 	void watch_news(float seconds);
 	void update_release(uint16_t pressed, Request &request);
@@ -397,6 +448,42 @@ private:
 	void draw_credits(Canvas &canvas, const Status &status) const;
 	void update_general(uint16_t pressed, Request &request);
 	void draw_general(Canvas &canvas);
+	void update_access(uint16_t pressed, Request &request);
+	void draw_access(Canvas &canvas);
+
+	// kids.cpp
+	size_t kids_games() const;
+	void ask_pin(const char *title, std::function<void(Request &, const std::string &)> run, const char *note = nullptr);
+	void create_pin(std::function<void(Request &)> then);
+	void set_kids(bool on, Request &request);
+	void leave_kids();
+	void update_pin(uint16_t pressed, Request &request);
+	void draw_pin(Canvas &canvas) const;
+	void update_kids(uint16_t pressed, Request &request);
+	void draw_kids(Canvas &canvas);
+
+	float passing_ = 0; // how long it has been, in seconds
+	struct PassingText {
+		std::vector<std::string> of;
+		bool veiled = false;
+		std::string text;
+		float width = 0;
+	};
+	void draw_passing(Canvas &canvas, const Box &place, uint32_t color, const PassingText &text) const;
+	PassingText passing_texts_[2]; // the covers' addresses and the servers', made again only when they change
+	// The console's temperatures and how much of its memory was in use, in the last three minutes.
+	static constexpr size_t SAMPLES = 90;
+	static constexpr float SAMPLE_SECONDS = 2;
+	std::array<std::array<float, 4>, SAMPLES> samples_ = {};
+	size_t sample_next_ = 0, sample_count_ = 0;
+	float sample_part_ = 0; // of the one that's to come
+	void follow_console(const Status &status, float seconds);
+	void draw_heat(Canvas &canvas, const Box &box, const Heat &heat) const;
+	void update_fan(uint16_t pressed, Request &request);
+	void draw_fan(Canvas &canvas, const Box &box, bool lit, Elastic &knob) const;
+	void draw_memory(Canvas &canvas, const Box &box, uint64_t used, uint64_t total) const;
+	void draw_alarm(Canvas &canvas, const char *title, const char *note) const;
+	void draw_drive(Canvas &canvas, const Box &box, const Drive &drive, bool failing) const;
 	void draw_network(Canvas &canvas, const Status &status);
 	void draw_system(Canvas &canvas, const Status &status) const;
 	std::string version_text(const std::string &running) const;
@@ -409,6 +496,11 @@ private:
 	void open_file_sheet();
 	void transfer(FileAction action, Request &request);
 	void copy_marked(Request &request);
+	// moving.cpp
+	void open_moving(const Game &game);
+	std::vector<const Drive *> moving_targets() const;
+	void update_moving(uint16_t pressed, Request &request);
+	void draw_moving(Canvas &canvas, float seconds);
 	void want_files(Request &request);
 	const Drive *hard_drive() const;
 	const Drive *place() const;
@@ -422,13 +514,20 @@ private:
 
 	// plugins.cpp
 	bool is_on(const Plugin &plugin) const;
-	void open_plugin_sheet(const PluginRow &row, bool details);
+	void open_plugin_sheet(const PluginRow &row);
 	// The one that Apps shows as this app, if it's one.
 	const PluginRow *plugin_of(const Game &app) const;
 	void list_plugin_apps();
 	Sheet about(const PluginRow &row) const;
 	void open_app_sheet(const PluginRow &row);
 	void open_plugin(const PluginRow &row, Request &request, const std::string &file = "");
+	// free_games.cpp
+	void draw_free_banner(Canvas &canvas, const Box &box, float share);
+	void update_free_games(uint16_t pressed, Request &request);
+	void draw_free_games(Canvas &canvas, float seconds);
+	const Game *on_drive(const FreeGame &game) const;
+	bool plays(const std::string &system) const;
+	size_t before_plugins() const { return free_games_.empty() ? 0 : 1; } // the free games' own banner
 	void update_plugins(uint16_t pressed, Request &request);
 	void draw_plugins(Canvas &canvas, float seconds);
 
@@ -506,14 +605,14 @@ private:
 	float message_left_ = 0;
 	std::map<std::string, CoversState> covers_states_;
 	bool covers_tried_ = false;
-	Elastic general_knobs_[8], ftp_knob_, off_knob_;
-	Elastic tile_ring_, line_ring_, panel_ring_; // where the focus is on its way to the one selected
-	Box ring_; // the tiles', now
-	struct Zoom {
-		size_t at = 0, left = 0;
-		float in = 1, out = 0; // from 0 to 1
-	} zoom_;
-	bool ring_placed_ = false;
+	std::optional<DriveHealth> drive_health_;
+	bool saves_taken_ = false;
+	SaveBackupStatus saves_;
+	int64_t now_ = 0;
+	Elastic general_knobs_[9], access_knobs_[4], ftp_knob_, assistants_knob_, saves_knob_, off_knob_;
+	Elastic line_ring_; // where the focus is on its way to the one selected
+	Lift cards_, panel_cards_;
+	bool cards_placed_ = false;
 	uint32_t frame_ = 0;
 	float seconds_ = 0; // since the last frame
 
@@ -524,16 +623,19 @@ private:
 	size_t theme_at_ = 0; // the last is to save this one
 	float look_scroll_ = 0;
 	std::optional<Theme> look_before_; // the one confirmed, while another is shown
-	size_t general_line_ = 0;
-	size_t news_line_ = 0; // the section at the top
-	float news_scroll_ = 0;
+	size_t general_line_ = 0, access_line_ = 0, kids_line_ = 0;
+	float kids_scroll_ = 0, kids_scroll_to_ = 0;
+	Lift kids_cards_;
+	std::optional<PinEntry> pin_;
+	int pin_wrong_ = 0;
+	float pin_waits_ = 0; // seconds until the next try
+	// The one chosen, while high contrast draws with another.
+	std::optional<Theme> own_look_;
+	const Theme &kept_look() const { return look_before_ ? *look_before_ : own_look_ ? *own_look_ : theme_; }
+	std::vector<size_t> focus() const;
+	Sound sound_of(uint16_t pressed, const std::vector<size_t> &before) const;
 	std::shared_ptr<const std::string> notes_text_;
 	std::vector<std::string> notes_; // of this version, in the language that's on
-	struct NewsLine {
-		std::string text;
-		bool heading;
-	};
-	std::vector<NewsLine> news_page_;
 	std::string news_waiting_, news_open_; // the version whose news are to be shown, and that are
 	bool news_on_all_ = false;
 	float quiet_ = 0; // seconds since a button was pressed
@@ -562,13 +664,23 @@ private:
 	std::map<std::string, std::vector<Game>> found_; // by the drive's root
 	std::string finding_;
 	Pane panes_[2];
+	std::string moving_; // the path of the game that's to go to another drive
+	size_t move_to_ = 0;
+	Tab moving_from_ = Home; // the tab it was asked in
 	int side_ = 0;
 	std::optional<FileProgress> progress_;
 	UpdateStatus update_;
 
 	std::vector<PluginRow> plugins_;
 	PluginStatus plugin_status_;
-	size_t plugin_ = 0;
+	size_t plugin_ = 0; // of the lines, the free games' first
+	std::vector<FreeGame> free_games_;
+	std::optional<ImTextureRef> free_picture_;
+	bool in_free_games_ = false;
+	size_t free_game_ = 0;
+	float free_scroll_ = 0;
+	QrCode code_; // of the chosen one's page
+	std::string code_of_;
 	float plugin_scroll_ = 0;
 
 	std::vector<GameServer> servers_;
@@ -598,6 +710,10 @@ private:
 	bool in_results_ = false;
 	size_t result_ = 0;
 	std::function<std::optional<ImTextureRef>(const Game &, Art)> art_;
+	std::function<std::optional<ImTextureRef>(const Game &)> blurred_art_;
+	// The games whose pictures are behind the showcase: one gives its place to the next.
+	std::optional<Game> backdrop_, backdrop_before_;
+	float backdrop_share_ = 1, backdrop_waits_ = 0;
 };
 
 } // namespace x360

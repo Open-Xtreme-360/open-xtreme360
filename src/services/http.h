@@ -35,4 +35,14 @@ struct StreamEnd {
 };
 using Pull = std::function<StreamEnd(const Stream &)>;
 
+// Something to send, read in pieces as they go.
+struct Send {
+	std::string url;
+	bool post = false; // rather than PUT
+	uint64_t bytes = 0;
+	std::function<size_t(char *to, size_t most)> give; // 0 at its end
+	const std::atomic<bool> *stop = nullptr;
+};
+using Push = std::function<HttpAnswer(const Send &)>;
+
 } // namespace x360

@@ -13,7 +13,9 @@
 
 #include "app/frame_times.h"
 #include "app/readings.h"
+#include "app/sound_player.h"
 #include "core/cover.h"
+#include "core/drive_health.h"
 #include "core/event_log.h"
 #include "core/files.h"
 #include "core/library_worker.h"
@@ -28,6 +30,7 @@
 #include "services/game_servers.h"
 #include "services/internet_clock.h"
 #include "services/plugin_store.h"
+#include "services/save_backup.h"
 #include "services/updater.h"
 #include "ui/interface.h"
 #include "xsdk/avatar.h"
@@ -83,6 +86,9 @@ private:
 	void change_game(const std::string &path, const std::function<void(Game &)> &change);
 	void take_results();
 	void measure_next();
+	void watch_drive_health();
+	std::optional<SaveOwner> save_owner() const;
+	void watch_saves(bool now = false);
 	void log(std::string text);
 	void event(std::string what);
 	void tell(const std::string &about, const std::string &what);
@@ -129,8 +135,12 @@ private:
 	void scan();
 	void new_password();
 	std::optional<ImTextureRef> art(const Game &game, Art kind);
+	std::optional<ImTextureRef> blurred_art(const Game &game);
+	struct CoverPicture;
+	static void free_picture(CoverPicture &picture);
 	void take_covers();
 	void take_author();
+	void take_free_games();
 	void take_cover(const Cover &loaded);
 	void watch_update();
 	void forget_cover(const std::string &path);
@@ -146,17 +156,20 @@ private:
 	Status status_;
 	FtpAccount account_;
 	std::optional<LibraryWorker> worker_;
-	std::vector<std::string> to_measure_; // folders whose size isn't known yet
+	std::vector<std::pair<Game, bool>> to_measure_; // and whether with what it installed, the last one first
 	std::shared_ptr<FtpServer> ftp_;
 	std::optional<FileRunner> runner_;
 	// What the disk's thread brings back. Its jobs hold on to it, as they may outlast a screen.
 	struct Brought {
 		Mailbox<Readings> readings;
 		Mailbox<Disc> disc;
+		Mailbox<DriveHealth> drive_health;
+		Mailbox<Image> free_games; // the picture of their banner
 		Mailbox<FoundAvatar> avatar;
 		Mailbox<std::pair<std::string, std::vector<FileEntry>>> folders[2];
 		Mailbox<std::pair<std::string, std::vector<Game>>> found;
 		Mailbox<std::vector<std::string>> images;
+		Mailbox<std::map<uint32_t, Achievements>> achievements; // of the profile signed in
 		Mailbox<std::vector<ThemeFile>> themes;
 		Mailbox<std::string> new_cover;
 		Mailbox<std::pair<XtremepadLink *, std::string>> resident; // and the time it left in PLAYED_FILE
@@ -168,9 +181,11 @@ private:
 		std::atomic<bool> closing = false;
 	};
 	std::shared_ptr<Brought> brought_ = std::make_shared<Brought>();
+	std::optional<Clock::time_point> health_asked_;
 	struct CoverPicture {
 		XsdkTexture texture = {};
-		bool ready = false;
+		XsdkTexture blur = {}; // goes along with it
+		bool ready = false, has_blur = false;
 		uint32_t used = 0; // the last frame that drew it
 	};
 	std::map<std::string, CoverPicture> art_[2]; // for each kind, by the game's path
@@ -179,6 +194,14 @@ private:
 	std::optional<PluginStore> store_;
 	std::optional<GameServers> servers_;
 	std::optional<Downloads> downloads_;
+	std::optional<SaveBackup> saves_;
+	std::string console_mark_;
+	std::vector<SavePlace> save_places_;
+	SaveBackupStatus::Problem saves_problem_ = SaveBackupStatus::None; // the last that was told
+	SaveOwner saves_of_; // who was last copied
+	std::optional<Clock::time_point> saves_from_; // when to copy next
+	uint32_t saves_changes_ = 0;
+	bool saves_taken_ = false;
 	uint32_t server_changes_ = 0, downloads_arrived_ = 0;
 	bool servers_asked_ = false, preparing_network_ = false;
 	std::shared_ptr<const Shelf> shelf_; // whose covers are being looked for
@@ -196,6 +219,11 @@ private:
 	bool noted_ = false;
 	uint32_t frame_ = 0;
 	bool reading_ = false, reading_disc_ = false;
+	std::optional<SoundPlayer> sounds_;
+	void start_sounds();
+	int fan_now_ = 0; // as it was last told; 0 is the console's own control
+	bool fan_rests_ = false; // it got too hot for the one chosen
+	void watch_fan();
 	std::vector<std::string> scanned_; // the drives with games, as they were when last looked through
 	std::vector<uint16_t> presses_; // from a computer, to come one after the other
 	std::optional<std::pair<Request, int>> leaving_; // what an assistant asked for that ends this, and the frames left
@@ -204,7 +232,8 @@ private:
 	uint32_t avatar_user_ = 0;
 	bool avatar_wanted_ = false, avatar_busy_ = false;
 	std::shared_ptr<DrawnAvatar> drawn_avatar_; // until the GPU is done
-	XsdkTexture avatar_picture_ = {}, author_picture_ = {};
+	XsdkTexture avatar_picture_ = {}, author_picture_ = {}, free_games_picture_ = {};
+	bool free_games_asked_ = false;
 	XtremepadLink *resident_ = nullptr; // the plugin's memory, once it's loaded
 	uint32_t pads_were_ = 0; // a bit for each player with a controller
 	std::string pad_names_[CONTROLLERS];

@@ -50,6 +50,11 @@ FTP**. To use the games on your computer, see [your own server](https://github.c
 
 Without another launcher, and after the first update, `BUT_Y` can be `Hdd:\Xtreme360\previous.xex`: the version before.
 
+## Your saves, on your computer
+
+With [your own server](https://github.com/Open-Xtreme-360/open-xtreme360-server/blob/main/docs/install.md) and `saves = on` in it, turn on **Settings > Network and FTP > Save
+backup**. It keeps the last three of each game, and **Restore save**, in the game's details, brings one back to the same console and profile.
+
 ## Updating and removing
 
 - **Update:** the launcher tells you when there's a new version. Press A in **Settings > System**.
@@ -66,6 +71,7 @@ Without another launcher, and after the first update, `BUT_Y` can be `Hdd:\Xtrem
 | Updates don't download | In Settings, General, turn on the date and time from the internet |
 | Games have no cover | Add an address in Settings, General, or press Y on the game to choose an image |
 | A game doesn't show | It must be in a folder of its own inside `Games` |
+| The hard drive ran out of space | Press Y on the game, then **Move to…**, with a USB drive connected |
 | Small or blurry picture | Choose 1080p or 720p in the Xbox settings, not 1080i |
 
 Anything else: [open an issue](https://github.com/Open-Xtreme-360/open-xtreme360/issues) with your console's model.

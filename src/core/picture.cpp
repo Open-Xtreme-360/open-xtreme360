@@ -208,6 +208,17 @@ std::optional<Image> make_square(Bytes file, int side)
 	return image;
 }
 
+std::optional<Image> make_plain(Bytes file)
+{
+	const Pixels pixels = decode(file, Art::Wide);
+	if (!pixels.data())
+		return std::nullopt;
+	const int width = pixels.width, height = pixels.height;
+	Image image = { width, height, std::vector<uint32_t>(static_cast<size_t>(width) * static_cast<size_t>(height)) };
+	draw(image, { pixels.data(), width, height }, 0, 0, static_cast<float>(width), static_cast<float>(height), 0, 0, width, height);
+	return image;
+}
+
 std::optional<Image> make_cover(Bytes file)
 {
 	const Pixels pixels = decode(file, Art::Cover);
@@ -306,6 +317,57 @@ Image half_of(const Image &image)
 		}
 	}
 	return half;
+}
+
+Image blurred(const std::vector<std::vector<uint16_t>> &levels, Art art)
+{
+	constexpr int LEVEL = 2, WIDTH = 64, HEIGHT = 36, REACH = 2, TIMES = 3; // three even blurs are nearly a round one
+	const ArtSize size = size_of(art);
+	const int width = size.width >> LEVEL, height = size.height >> LEVEL;
+	if (levels.size() <= LEVEL || levels[LEVEL].size() != static_cast<size_t>(width) * static_cast<size_t>(height) / 4)
+		return {};
+	std::vector<uint8_t> pixels(static_cast<size_t>(width) * static_cast<size_t>(height) * 4);
+	const uint16_t *block = levels[LEVEL].data();
+	for (int y = 0; y < height; y += 4) {
+		for (int x = 0; x < width; x += 4, block += 4) {
+			const auto a = from_565(block[0]), b = from_565(block[1]);
+			for (int i = 0; i < 16; i++) {
+				constexpr float OF_SECOND[] = { 0, 1, 1.0f / 3, 2.0f / 3 };
+				const float second = OF_SECOND[block[2 + i / 8] >> (2 * (i % 8)) & 3];
+				uint8_t *const p = &pixels[4 * (static_cast<size_t>(y + i / 4) * static_cast<size_t>(width) + static_cast<size_t>(x + i % 4))];
+				for (size_t c = 0; c < 3; c++)
+					p[c] = static_cast<uint8_t>(a[c] + (b[c] - a[c]) * second);
+				p[3] = 255;
+			}
+		}
+	}
+	Image image = { WIDTH, HEIGHT, std::vector<uint32_t>(static_cast<size_t>(WIDTH) * HEIGHT) };
+	// A cover's upper middle, where its picture is.
+	const float across = static_cast<float>(width), down = std::min(static_cast<float>(height), across * HEIGHT / WIDTH);
+	draw(image, { pixels.data(), width, height }, 0, (static_cast<float>(height) - down) * 0.5f, across, down, 0, 0, WIDTH, HEIGHT);
+	// Along the rows and then the columns, with what's at an edge going on past it.
+	const auto pass = [&](int count, int length, int next_line, int step) {
+		std::vector<uint32_t> line(static_cast<size_t>(length));
+		for (int i = 0; i < count; i++) {
+			uint32_t *const first = &image.pixels[static_cast<size_t>(i * next_line)];
+			for (int at = 0; at < length; at++)
+				line[static_cast<size_t>(at)] = first[at * step];
+			for (int at = 0; at < length; at++) {
+				uint32_t red = 0, green = 0, blue = 0;
+				for (int near = at - REACH; near <= at + REACH; near++) {
+					const uint32_t pixel = line[static_cast<size_t>(std::clamp(near, 0, length - 1))];
+					red += pixel >> 16 & 255, green += pixel >> 8 & 255, blue += pixel & 255;
+				}
+				constexpr uint32_t ALL = 2 * REACH + 1;
+				first[at * step] = 0xFF000000 | (red + ALL / 2) / ALL << 16 | (green + ALL / 2) / ALL << 8 | (blue + ALL / 2) / ALL;
+			}
+		}
+	};
+	for (int i = 0; i < TIMES; i++) {
+		pass(HEIGHT, WIDTH, WIDTH, 1);
+		pass(WIDTH, HEIGHT, 1, WIDTH);
+	}
+	return image;
 }
 
 } // namespace x360

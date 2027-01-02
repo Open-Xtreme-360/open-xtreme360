@@ -33,6 +33,23 @@ size_t on_body(char *data, size_t size, size_t count, void *user)
 	return length;
 }
 
+struct Sending {
+	const x360::Send &send;
+	std::string body = {};
+};
+
+size_t on_give(char *to, size_t size, size_t count, void *user) { return static_cast<Sending *>(user)->send.give(to, size * count); }
+
+size_t on_answer(char *data, size_t size, size_t count, void *user)
+{
+	constexpr size_t MOST = 4096;
+	Sending &sending = *static_cast<Sending *>(user);
+	if (sending.body.size() + size * count > MOST)
+		return 0;
+	sending.body.append(data, size * count);
+	return size * count;
+}
+
 struct Pouring {
 	CURL *curl;
 	const x360::Stream &stream;
@@ -169,5 +186,47 @@ x360::Pull open_pull()
 		if (result != CURLE_OK && result != CURLE_WRITE_ERROR && result != CURLE_ABORTED_BY_CALLBACK)
 			xsdk_log_write("download: from byte %llu: %s", static_cast<unsigned long long>(stream.from), error[0] ? error : curl_easy_strerror(result));
 		return { static_cast<int>(status), result == CURLE_OK };
+	};
+}
+
+x360::Push open_push()
+{
+	const std::shared_ptr<CURL> shared(open_curl(), [](CURL *curl) {
+		if (curl)
+			curl_easy_cleanup(curl);
+	});
+	return [shared](const x360::Send &send) -> x360::HttpAnswer {
+		CURL *const curl = shared.get();
+		if (!curl)
+			return {};
+		curl_easy_reset(curl);
+		Sending sending = { send };
+		char error[CURL_ERROR_SIZE] = "";
+		set_up(curl, send.url, "http,https", send.stop, error);
+		// What's sent can't be read again for another address, and it isn't for one that the user didn't choose.
+		curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
+		curl_easy_setopt(curl, CURLOPT_UPLOAD, 1L);
+		if (send.post)
+			curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "POST");
+		curl_easy_setopt(curl, CURLOPT_INFILESIZE_LARGE, static_cast<curl_off_t>(send.bytes));
+		curl_easy_setopt(curl, CURLOPT_READFUNCTION, on_give);
+		curl_easy_setopt(curl, CURLOPT_READDATA, &sending);
+		curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, on_answer);
+		curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sending);
+		// A computer whose disk is busy may take a while to answer that it kept it.
+		curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 120L);
+		// Without waiting for it to say that it may come.
+		const std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)> headers(curl_slist_append(nullptr, "Expect:"), curl_slist_free_all);
+		curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers.get());
+		const CURLcode result = curl_easy_perform(curl);
+		curl_easy_setopt(curl, CURLOPT_HTTPHEADER, nullptr);
+		long status = 0;
+		curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+		// One that refuses may close before all of it is sent.
+		if (result != CURLE_OK && status < 400) {
+			xsdk_log_write("upload: %s", error[0] ? error : curl_easy_strerror(result));
+			return {};
+		}
+		return { static_cast<int>(status), std::move(sending.body) };
 	};
 }
