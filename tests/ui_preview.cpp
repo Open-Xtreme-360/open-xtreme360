@@ -457,6 +457,10 @@ int main(int argc, char **argv)
 				shot(("look-" + std::to_string(i) + "-" + std::to_string(j)).c_str(), 0, 0, {}, 1920, look);
 			}
 		}
+		// For the READMEs, as it needs a second drive.
+		drives.push_back({ Drive::Usb, 1, "usb0:/", 128'000'000, 41'000'000 });
+		library[1].size_bytes = 1'281'908;
+		shot("look-move", 14, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT, BUTTON_Y, BUTTON_DOWN, BUTTON_DOWN, BUTTON_DOWN, BUTTON_A }, 1920, {}, { .layout = Layout::Covers });
 		library.clear();
 		status = usual;
 		drives = usual_drives;

@@ -357,7 +357,7 @@ std::string Interface::time_text(const Game &game) const
 
 std::string Interface::date_text(const Game &game, int64_t now) const
 {
-	return game.last_played ? day_text(game.last_played, now) : texts_.get("time_never");
+	return day_text(game.last_played, now);
 }
 
 std::string Interface::day_text(int64_t when, int64_t now) const
@@ -790,12 +790,12 @@ void Interface::draw_row(Canvas &canvas, const Box &box, const Game &game, bool 
 		canvas.fill(box, covered() ? raised() : theme_.accent, 1, small_radius());
 	cover(canvas, { box.x + 8, box.y + 5, art * 0.75f, art }, game, 6, 0, false);
 	const float name = box.x + 22 + art * 0.75f;
-	canvas.text(Font::TextSemiBold, BODY, name, middle, ink, game.name, Align::Left, box.x + 408 - name);
+	canvas.text(Font::TextSemiBold, BODY, name, middle, ink, game.name, Align::Left, box.x + 340 - name);
 	if (game.favorite) {
-		canvas.circle(box.x + 426, middle, 12, 0x161B19);
-		canvas.star(box.x + 426, middle, 8, STAR);
+		canvas.circle(box.x + 358, middle, 12, 0x161B19);
+		canvas.star(box.x + 358, middle, 8, STAR);
 	}
-	canvas.text(Font::Text, NOTE, box.x + 450, middle, ink, kind_text(game), Align::Left, game.server ? 150 : 60);
+	canvas.text(Font::Text, NOTE, box.x + 384, middle, ink, kind_text(game), Align::Left, game.server ? 150 : 92);
 	if (game.server) {
 		const Download *const download = coming(game);
 		canvas.text(Font::TextSemiBold, NOTE, box.x + 758, middle, ink, download ? download_text(*download) : texts_.get("download_get"), Align::Right, 220);
@@ -805,8 +805,8 @@ void Interface::draw_row(Canvas &canvas, const Box &box, const Game &game, bool 
 	const auto column = [&](SortOrder order, float right, const std::string &text) {
 		canvas.text(settings_.sort == order ? Font::TextSemiBold : Font::Text, NOTE, box.x + right, middle, ink, text, Align::Right);
 	};
-	column(SortOrder::PlayTime, 604, game.play_minutes ? time_text(game) : "");
-	column(SortOrder::LastPlayed, 700, game.last_played ? date_text(game, status.now) : "");
+	column(SortOrder::PlayTime, 578, game.play_minutes ? time_text(game) : "");
+	column(SortOrder::LastPlayed, 688, game.last_played ? date_text(game, status.now) : "");
 	column(SortOrder::Size, 852, game.size_bytes ? size_text(game) : "");
 	if (const Achievements *const found = achievements_in(game)) {
 		constexpr float END = 778, ICON = 0.7f;
