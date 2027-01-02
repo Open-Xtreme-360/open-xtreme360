@@ -190,6 +190,32 @@ const std::vector<ThemeFile> &own_themes()
 	return themes;
 }
 
+Theme safe_colors(Theme theme)
+{
+	constexpr float BLUES_FROM = 195, BLUES_TO = 245, FAINT = 0.12f;
+	const Hsv accent = hsv_of(theme.accent);
+	if (accent.saturation > FAINT && (accent.hue < BLUES_FROM || accent.hue > BLUES_TO))
+		theme.accent = SAFE_BLUE;
+	return theme;
+}
+
+Theme high_contrast(Theme theme)
+{
+	constexpr double ENOUGH = 7;
+	theme.background_top = theme.background_bottom = 0x000000;
+	theme.surface = 0x121212;
+	Hsv accent = hsv_of(theme.accent);
+	// Brighter first, and then paler, as a full blue isn't bright enough.
+	while (contrast(theme.accent, theme.surface) < ENOUGH && (accent.value < 1 || accent.saturation > 0)) {
+		if (accent.value < 1)
+			accent.value = std::min(1.0f, accent.value + 0.05f);
+		else
+			accent.saturation = std::max(0.0f, accent.saturation - 0.05f);
+		theme.accent = color_of(accent);
+	}
+	return theme;
+}
+
 Theme readable(Theme theme)
 {
 	constexpr double LIGHTEST = 0.08;

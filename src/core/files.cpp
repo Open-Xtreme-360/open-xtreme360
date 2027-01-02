@@ -18,6 +18,8 @@
 namespace x360 {
 namespace {
 
+ListFolder folder_lister = nullptr;
+
 // Large, as each read has the drive's head move, and more than one, so that one drive reads while the other writes.
 constexpr size_t BLOCK_BYTES = 1024 * 1024;
 constexpr size_t BLOCKS = 3;
@@ -89,8 +91,14 @@ void measure(const std::string &path, uint64_t &bytes, uint64_t &space)
 		return;
 	space += CLUSTER_BYTES;
 	if (S_ISDIR(info.st_mode)) {
-		for (const FileEntry &entry : list_entries(path))
-			measure(join_path(path, entry.name), bytes, space);
+		for (const FileEntry &entry : list_entries(path)) {
+			if (entry.folder) {
+				measure(join_path(path, entry.name), bytes, space);
+				continue;
+			}
+			bytes += entry.bytes;
+			space += CLUSTER_BYTES + entry.bytes;
+		}
 		return;
 	}
 	bytes += file_bytes(info.st_size);
@@ -99,10 +107,16 @@ void measure(const std::string &path, uint64_t &bytes, uint64_t &space)
 
 } // namespace
 
+void set_folder_lister(ListFolder lister) { folder_lister = lister; }
+
+bool delete_tree(const std::string &path) { return remove_tree(path); }
+bool make_path(const std::string &path) { return make_folders(path); }
+
 std::vector<FileEntry> list_entries(const std::string &folder)
 {
-	std::vector<FileEntry> entries;
-	DIR *const directory = opendir(folder.c_str());
+	std::optional<std::vector<FileEntry>> quick = folder_lister ? folder_lister(folder) : std::nullopt;
+	std::vector<FileEntry> entries = quick ? std::move(*quick) : std::vector<FileEntry>();
+	DIR *const directory = quick ? nullptr : opendir(folder.c_str());
 	while (const dirent *const found = directory ? readdir(directory) : nullptr) {
 		FileEntry entry = { .name = found->d_name };
 		struct stat info;
@@ -202,6 +216,16 @@ std::vector<FileItem> game_items(const Game &game, const std::string &hard_drive
 	return items;
 }
 
+std::vector<FileItem> items_to_drive(const Game &game, const std::string &root)
+{
+	std::vector<FileItem> items = game_files(game);
+	for (FileItem &item : items)
+		item.to = root + item.from.substr(item.from.find(":/") + 2);
+	// The one that opens it last: without it nothing shows.
+	std::reverse(items.begin(), items.end());
+	return items;
+}
+
 FileRunner::FileRunner(FileJob job, void (*on_start)())
 	: thread_([this, job = std::move(job), on_start] {
 		if (on_start)
@@ -266,23 +290,31 @@ FileError FileRunner::run(const FileJob &job)
 		if (uint64_t{ info.f_bavail } * info.f_frsize < space + SPARE_BYTES)
 			return FileError::NoSpace;
 	}
+	// Between drives nothing leaves its place until all of it is in the other, so that a game is never left in two halves.
+	const bool across = copies && job.action == FileAction::Move;
+	std::vector<std::string> placed;
+	const auto fail = [&](FileError error) {
+		for (const std::string &path : placed)
+			(void)remove_tree(path);
+		return error;
+	};
 	for (const FileItem &item : job.items) {
 		if (stopped())
-			return FileError::Cancelled;
+			return fail(FileError::Cancelled);
 		{
 			const std::lock_guard lock(mutex_);
 			name_ = name_of(has_source ? item.from : item.to);
 		}
 		if (has_target && !make_folders(parent_of(item.to)))
-			return FileError::Write;
+			return fail(FileError::Write);
 		FileError error = FileError::None;
 		switch (job.action) {
 		case FileAction::Copy: error = copy_all(item, job.verify); break;
 		case FileAction::Move:
 			if (copies) {
 				error = copy_all(item, job.verify);
-				if (error == FileError::None && !remove_tree(item.from))
-					error = FileError::Write;
+				if (error == FileError::None)
+					placed.push_back(item.to);
 				break;
 			}
 			[[fallthrough]];
@@ -291,10 +323,16 @@ FileError FileRunner::run(const FileJob &job)
 		case FileAction::MakeFolder: error = mkdir(item.to.c_str(), 0777) == 0 ? FileError::None : FileError::Write; break;
 		}
 		if (error != FileError::None)
-			return error;
+			return fail(error);
 		if (!copies)
 			done_.fetch_add(1, std::memory_order_relaxed);
 	}
+	bool gone = true;
+	// The one that opens it goes first, as it was the last to come.
+	for (auto item = job.items.rbegin(); across && item != job.items.rend(); ++item)
+		gone = remove_tree(item->from) && gone;
+	if (!gone)
+		return FileError::Write;
 	return FileError::None;
 }
 

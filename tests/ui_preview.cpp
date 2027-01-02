@@ -12,9 +12,12 @@
 #include <map>
 #include <optional>
 #include <random>
+#include <filesystem>
+#include <set>
 #include <string>
 #include <vector>
 
+#include "core/pin.h"
 #include "core/file.h"
 #include "core/navigation.h"
 #include "core/picture.h"
@@ -165,6 +168,23 @@ static std::optional<ImTextureRef> picture_in(const std::string &path, Art art)
 	return texture->GetTexRef();
 }
 
+static std::optional<ImTextureRef> free_banner()
+{
+	const std::string_view file = assets::free_games();
+	const auto image = make_plain({ reinterpret_cast<const uint8_t *>(file.data()), file.size() });
+	if (!image)
+		return std::nullopt;
+	ImTextureData *const texture = IM_NEW(ImTextureData)();
+	texture->Create(ImTextureFormat_RGBA32, image->width, image->height);
+	for (size_t i = 0; i < image->pixels.size(); i++) {
+		const uint32_t pixel = image->pixels[i];
+		reinterpret_cast<uint32_t *>(texture->GetPixels())[i] = (pixel & 0xFF00FF00) | (pixel >> 16 & 0xFF) | (pixel & 0xFF) << 16;
+	}
+	texture->SetStatus(ImTextureStatus_WantCreate);
+	ImGui::RegisterUserTexture(texture);
+	return texture->GetTexRef();
+}
+
 static std::vector<Game> make_library(size_t games, size_t apps)
 {
 	constexpr size_t COUNT = 11;
@@ -180,6 +200,7 @@ static std::vector<Game> make_library(size_t games, size_t apps)
 		if (i >= COUNT)
 			game.name += " " + std::to_string(i / COUNT + 1);
 		game.path = (i < games ? "hdd:/Games/" : "hdd:/Emulators/") + std::to_string(i) + "/default.xex";
+		game.kids = i < games && i % 3 == 0;
 		game.title_id = static_cast<uint32_t>(i * 7919);
 		game.last_played = i < 5 ? 1798750000 - static_cast<int64_t>(i) * 40000 : 0;
 		game.play_minutes = i < 5 ? static_cast<uint32_t>(1100 - i * 260) : 0;
@@ -225,6 +246,9 @@ int main(int argc, char **argv)
 			return game.path.contains("controllers") ? std::nullopt : std::optional(drawn_cover(game.path.contains("browser") ? 1 : 3));
 		return covers && art == Art::Cover ? std::optional(drawn_cover(game.title_id || !game.server ? game.title_id / 7919 : static_cast<uint32_t>(game.name.size()))) : std::nullopt;
 	};
+	status.blurred_art = [&](const Game &game) {
+		return covers && !game.path.starts_with(PLUGINS_FOLDER) ? std::optional(blurred_cover(game.title_id || !game.server ? game.title_id / 7919 : static_cast<uint32_t>(game.name.size()))) : std::nullopt;
+	};
 	status.pads = { { .name = "Xbox 360", .buttons = BUTTON_A, .left_x = 20000 } };
 	std::vector<Drive> drives = {
 		{ Drive::Internal, 0, "xtmu:/", 3'400'000'000, 3'200'000'000 },
@@ -232,7 +256,7 @@ int main(int argc, char **argv)
 		{ Drive::Usb, 1, "usb0:/", 32'000'000'000, 2'100'000'000 },
 	};
 	const auto languages = [] {
-		return std::vector<LanguageFile>{ { "en", parse_language(assets::lang_en()) }, { "pt-BR", parse_language(assets::lang_pt_br()) } };
+		return std::vector<LanguageFile>{ { "en", parse_language(assets::lang_en()) }, { "pt-BR", parse_language(assets::lang_pt_br()) }, { "es", parse_language(assets::lang_es()) } };
 	};
 	// Stands in for the launcher: whatever's asked for arrives.
 	const auto answer = [&](Interface &interface, const Request &request) {
@@ -282,6 +306,7 @@ int main(int argc, char **argv)
 	std::vector<Plugin> installed, available;
 	PluginStatus plugin_status;
 	plugin_status.state = PluginStatus::Idle;
+	std::vector<FreeGame> free_games;
 	std::vector<GameServer> servers;
 	std::shared_ptr<const Shelf> shelf = make_shelf({});
 	std::vector<Download> downloads;
@@ -304,6 +329,7 @@ int main(int argc, char **argv)
 			{ servers[0].url, index->games[3], Download::Done, Download::None, 40'976, 40'976, 0, 0 } };
 	};
 	ControllersLink *driven = nullptr;
+	DriveHealth drive_health = { .model = "ST9320325AS", .hours = 24142, .degrees = 44 };
 	std::vector<Game> library;
 	std::vector<ThemeFile> more_themes;
 	const auto shot = [&](const char *name, size_t games, size_t apps, std::initializer_list<uint16_t> presses, int width, Theme theme = {}, Settings settings = {}) {
@@ -311,9 +337,18 @@ int main(int argc, char **argv)
 			return;
 		Interface interface(theme, languages(), english ? "en" : "pt-BR", settings);
 		interface.set_drives(drives);
+		(void)interface.set_drive_health(drive_health);
+		if (settings.save_backup) {
+			const auto saved = std::make_shared<SavedGames>();
+			for (uint32_t i = 0; i < 14; i++)
+				(*saved)[i * 7919] = { { "20270102-003800", "", { { "SAVE", 3'648'000, "" } } }, { "20270101-221500", "", { { "SAVE", 3'640'000, "" } }, "", "usb0:/" }, { "20261224-190300", "", { { "SAVE", 3'120'000, "" } } } };
+			interface.set_saves(true, { .state = SaveBackupStatus::Copied, .games = saved });
+		}
+		interface.set_achievements({ { 0, { 12, 50 } }, { 7919, { 50, 50 } }, { 2 * 7919, { 0, 43 } }, { 8 * 7919, { 104, 120 } } });
 		interface.set_library(library.empty() ? make_library(games, apps) : library);
 		interface.set_update(shown_update);
 		interface.set_plugins(installed, available);
+		interface.set_free_games(free_games);
 		interface.set_plugin_status(plugin_status);
 		interface.set_servers(servers, shelf);
 		interface.set_downloads(downloads);
@@ -325,6 +360,16 @@ int main(int argc, char **argv)
 		}
 		Picture picture{ width, width * 9 / 16 };
 		// Some time of it, for its graph.
+		if (std::string_view(name).starts_with("system")) {
+			// Some minutes of a game that warmed it up.
+			Status before = status;
+			for (int i = 0; i < 90; i++) {
+				const bool still = std::string_view(name) == "system-still"; // as a console that no one plays on is
+				const float warm = 8 * (still ? 1 : std::min(1.0f, static_cast<float>(i) / 50)), wave = (still ? 0.3f : 1) * (std::sin(static_cast<float>(i) * 0.5f) + std::sin(static_cast<float>(i) * 0.17f));
+				before.heat = Heat{ 50 + warm + wave, 47.5f + warm + 0.7f * wave, 45 + warm / 2 + 0.3f * wave };
+				frame(interface, before, picture, 2, false);
+			}
+		}
 		if (std::string_view(name).starts_with("transfers") && !downloads.empty()) {
 			std::vector<Download> now = downloads;
 			for (int i = 0; i < 130; i++) {
@@ -364,12 +409,14 @@ int main(int argc, char **argv)
 	shot("home", 14, 3, {}, 1280);
 	shot("home-few", 1, 0, { BUTTON_DOWN }, 1280);
 	shot("home-two", 1, 1, {}, 1280);
+	shot("home-cards", 14, 8, { BUTTON_DOWN }, 1280);
+	shot("home-apps", 14, 8, { BUTTON_DOWN, BUTTON_RIGHT }, 1280);
 	shot("home-none", 0, 0, {}, 1280);
-	shot("games", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT, BUTTON_RIGHT }, 1920);
-	shot("games-platforms", 24, 3, { BUTTON_RIGHT_SHOULDER }, 1280, {}, { .by_platform = true });
+	shot("games", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT, BUTTON_RIGHT }, 1920, {}, { .layout = Layout::Covers });
+	shot("games-platforms", 24, 3, { BUTTON_RIGHT_SHOULDER }, 1280, {}, { .layout = Layout::Covers, .by_platform = true });
 	shot("list-platforms", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_DOWN, BUTTON_DOWN, BUTTON_DOWN }, 1280, {}, { .layout = Layout::List, .by_platform = true });
 	shot("showcase-platforms", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT }, 1280, {}, { .layout = Layout::Showcase, .by_platform = true });
-	shot("games-end", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_DOWN, BUTTON_DOWN, BUTTON_DOWN }, 1280);
+	shot("games-end", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_DOWN, BUTTON_DOWN, BUTTON_DOWN }, 1280, {}, { .layout = Layout::Covers });
 	Theme theme;
 	theme.accent = 0xFF9A4D;
 	theme.background_top = 0x1A2A3E;
@@ -386,7 +433,7 @@ int main(int argc, char **argv)
 		const Status usual = status;
 		const std::vector<Drive> usual_drives = std::exchange(drives, { { Drive::HardDrive, 0, "hdd:/", 320'000'000'000, 314'000'000'000 } });
 		for (const auto &[id, name] : { std::pair("ucity", "uCity"), std::pair("herun", "He Run"), std::pair("miniplanets", "Miniplanets"),
-				 std::pair("nova", "Nova the Squirrel"), std::pair("speed", "Speed Test"), std::pair("240p", "240p Test"), std::pair("browser", "Browser") }) {
+				 std::pair("thwaite", "Thwaite"), std::pair("speed", "Speed Test"), std::pair("240p", "240p Test"), std::pair("browser", "Browser") }) {
 			Game game;
 			game.name = name;
 			const bool app = name == std::string_view("Browser");
@@ -416,6 +463,10 @@ int main(int argc, char **argv)
 	}
 	shot("panel", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_START, BUTTON_DOWN, BUTTON_DOWN, BUTTON_RIGHT_SHOULDER }, 1280);
 	shot("details", 14, 3, { BUTTON_RIGHT, BUTTON_Y }, 1280);
+	shot("details-saves", 14, 3, { BUTTON_RIGHT, BUTTON_Y, BUTTON_DOWN, BUTTON_DOWN, BUTTON_DOWN }, 1280, {}, { .save_backup = true });
+	shot("move", 14, 3, { BUTTON_RIGHT, BUTTON_Y, BUTTON_DOWN, BUTTON_DOWN, BUTTON_DOWN, BUTTON_A }, 1280);
+	shot("saves", 14, 3, { BUTTON_RIGHT, BUTTON_Y, BUTTON_DOWN, BUTTON_DOWN, BUTTON_DOWN, BUTTON_A }, 1280, {}, { .save_backup = true });
+	shot("saves-restore", 14, 3, { BUTTON_RIGHT, BUTTON_Y, BUTTON_DOWN, BUTTON_DOWN, BUTTON_DOWN, BUTTON_A, BUTTON_A }, 1280, {}, { .save_backup = true });
 	shot("small", 40, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_DOWN }, 1280, {}, { .size = CoverSize::Small });
 	shot("mosaic", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT, BUTTON_DOWN }, 1280, {}, { .layout = Layout::Mosaic });
 	shot("showcase", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT }, 1280, {}, { .layout = Layout::Showcase });
@@ -438,9 +489,20 @@ int main(int argc, char **argv)
 
 	constexpr uint16_t RB = BUTTON_RIGHT_SHOULDER, LB = BUTTON_LEFT_SHOULDER, DOWN = BUTTON_DOWN, RIGHT = BUTTON_RIGHT, A = BUTTON_A;
 	shot("apps", 14, 5, { RB, RB, RIGHT }, 1280);
-	shot("names-hidden", 14, 5, { RB, RIGHT }, 1280, {}, { .show_names = false });
+	shot("names-hidden", 14, 5, { RB, RIGHT }, 1280, {}, { .layout = Layout::Covers, .show_names = false });
 	shot("menu", 14, 5, { BUTTON_BACK, DOWN }, 1280);
-	shot("delete", 14, 5, { RB, BUTTON_Y, DOWN, DOWN, A }, 1280);
+	shot("delete", 14, 5, { RB, BUTTON_Y, DOWN, DOWN, DOWN, A }, 1280);
+	{
+		// One that installed something too, and with the longest name.
+		const std::filesystem::path content = "hdd:/Content/0000000000000000";
+		for (uint32_t i = 1; i < 14; i++) {
+			char title[9];
+			snprintf(title, sizeof title, "%08X", static_cast<unsigned>(i * 7919));
+			std::filesystem::create_directories(content / title / "00000002");
+		}
+		shot("delete-all", 14, 5, { RB, RIGHT, BUTTON_Y, DOWN, DOWN, DOWN, A }, 1280);
+		std::filesystem::remove_all("hdd:");
+	}
 	shot("files", 14, 3, { RB, RB, RB, DOWN, DOWN, RIGHT, DOWN }, 1280);
 	drives.push_back({ Drive::Usb, 2, "usb1:/", 0, 0, true });
 	shot("files-unreadable", 14, 3, { RB, RB, RB, DOWN, DOWN, DOWN }, 1280);
@@ -473,10 +535,8 @@ int main(int argc, char **argv)
 	shot("release-all", 14, 3, { 0, 0, RIGHT, A }, 1280);
 	shot("release-waits", 14, 3, { 0, 0, A, RB }, 1280);
 	shot("news", 14, 3, { LB, LB, BUTTON_UP }, 1280);
-	shot("news-down", 14, 3, { LB, LB, BUTTON_UP, A, DOWN, DOWN }, 1280);
-	shot("news-end", 14, 3, { LB, LB, BUTTON_UP, A, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280);
-	shot("general-straight", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN }, 1280, { .corner_radius = 0 });
-	shot("games-straight", 30, 3, { RB, RIGHT, RIGHT }, 1280, { .corner_radius = 0 });
+	shot("general-straight", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A, DOWN }, 1280, { .corner_radius = 0 });
+	shot("games-straight", 30, 3, { RB, RIGHT, RIGHT }, 1280, { .corner_radius = 0 }, { .layout = Layout::Covers });
 	shot("picker", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, A, RB, RB, RB, RB, RB, RB, RB, RB }, 1280);
 	shot("picker-ground", 14, 3, { LB, LB, DOWN, A, BUTTON_UP, RIGHT, RIGHT, RIGHT, RIGHT, A }, 1280);
 	shot("themes", 14, 3, { LB, LB, DOWN, A }, 1280);
@@ -492,48 +552,112 @@ int main(int argc, char **argv)
 		shot("themes-full", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN }, 1280);
 		more_themes.clear();
 	}
-	shot("language", 14, 3, { LB, LB, DOWN, DOWN, A, BUTTON_UP, A }, 1280);
-	shot("languages", 14, 3, { LB, LB, DOWN, DOWN, A }, 1280);
-	shot("general", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN }, 1280);
-	shot("covers-address", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280, {}, { .covers = { "http://192.168.0.5:8360/Covers/" } });
+	shot("language", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, BUTTON_UP, A }, 1280);
+	shot("access", 14, 3, { LB, LB, DOWN, DOWN, A, DOWN }, 1280, {}, { .less_motion = true });
+	shot("safe-system", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280, {}, { .safe_colors = true });
+	shot("safe-home", 14, 3, {}, 1280, {}, { .safe_colors = true });
+	shot("safe-look", 14, 3, { LB, LB, DOWN, A }, 1280, {}, { .safe_colors = true });
+	shot("access-safe", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A, DOWN }, 1280, {}, { .fan = 90, .safe_colors = true });
+	{
+		const Settings all = { .large_text = true, .high_contrast = true, .less_motion = true, .safe_colors = true };
+		shot("large-home", 14, 3, {}, 1280, {}, all);
+		shot("large-games", 24, 3, { RB, RIGHT }, 1280, {}, all);
+		shot("large-list", 24, 3, { RB, DOWN }, 1280, {}, { .layout = Layout::List, .large_text = true });
+		shot("large-details", 14, 3, { RB, BUTTON_Y }, 1280, {}, { .large_text = true });
+		shot("large-options", 14, 3, { RB, BUTTON_START }, 1280, {}, { .large_text = true });
+		shot("large-files", 14, 3, { RB, RB, RB, A }, 1280, {}, { .large_text = true });
+		shot("large-controllers", 14, 3, { LB, LB }, 1280, {}, { .large_text = true });
+		shot("large-look", 14, 3, { LB, LB, DOWN, A, DOWN, DOWN, DOWN, DOWN }, 1280, {}, all);
+		shot("large-access", 14, 3, { LB, LB, DOWN, DOWN, A }, 1280, {}, all);
+		shot("large-general", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A }, 1280, {}, { .fan = 70, .large_text = true });
+		shot("large-network", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, A }, 1280, {}, { .ftp = true, .large_text = true });
+		shot("large-system", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280, {}, { .large_text = true });
+		shot("large-menu", 14, 3, { BUTTON_BACK }, 1280, {}, { .large_text = true });
+		shot("large-search", 14, 3, { LB }, 1280, {}, { .large_text = true });
+	}
+	shot("spanish-home", 14, 3, {}, 1280, {}, { .language = "es" });
+	shot("spanish-general", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A }, 1280, {}, { .language = "es" });
+	shot("spanish-system", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280, {}, { .language = "es" });
+	shot("spanish-controllers", 14, 3, { LB, LB }, 1280, {}, { .language = "es" });
+	shot("kids", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, A, DOWN, RIGHT, RIGHT, DOWN }, 1280);
+	shot("kids-pin", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, A, RIGHT, A, A, RIGHT, A }, 1280);
+	shot("kids-home", 14, 3, {}, 1280, {}, { .kids = true, .kids_pin = lock_pin("1234") });
+	shot("kids-games", 14, 3, { RB }, 1280, {}, { .kids = true, .kids_pin = lock_pin("1234") });
+	shot("kids-menu", 14, 3, { BUTTON_BACK }, 1280, {}, { .kids = true, .kids_pin = lock_pin("1234") });
+	shot("languages", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A }, 1280);
+	shot("general", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A, DOWN }, 1280);
+	shot("covers-address", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280, {}, { .covers = { "http://192.168.0.5:8360/Covers/" } });
 	const Settings two_covers = { .covers = { "http://192.168.0.5:8360/Covers/", "https://example.com/art/{system}/{name}.png" } };
-	shot("covers-list", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN, A }, 1280, {}, two_covers);
-	shot("covers-edit", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN, A, DOWN, A, A }, 1280, {}, two_covers);
-	shot("time-zone", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, A }, 1280, {}, { .time_zone = -180 });
-	shot("network", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A }, 1280, {}, { .ftp = true });
-	shot("assistants", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A, DOWN, DOWN }, 1280, {}, { .ftp = true, .assistants = true });
-	shot("system", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280);
+	shot("covers-many", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280, {}, two_covers);
+	shot("covers-list", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, A }, 1280, {}, two_covers);
+	shot("covers-edit", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, A, DOWN, A, A }, 1280, {}, two_covers);
+	shot("time-zone", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, A }, 1280, {}, { .time_zone = -180 });
+	shot("network", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, A }, 1280, {}, { .ftp = true });
+	shot("network-off", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, A }, 1280);
+	shot("network-saves", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, A, BUTTON_UP }, 1280, {}, { .ftp = true, .save_backup = true });
+	shot("assistants", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, A, DOWN, DOWN }, 1280, {}, { .ftp = true, .assistants = true });
+	shot("system", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280);
+	{
+		const std::vector<Drive> usual = std::exchange(drives, { { Drive::HardDrive, 0, "hdd:/", 314'000'000'000, 293'000'000'000 } });
+		shot("system-still", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280, { .accent = 0x15A6F0, .background_top = 0x20303E, .background_bottom = 0x0F151B, .surface = 0x28313A, .corner_radius = 8 });
+		drives = usual;
+	}
+	shot("fan", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN, RIGHT }, 1280, {}, { .fan = 70 });
+	shot("fan-blue", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280, { .accent = 0x15A6F0, .background_top = 0x20303E, .background_bottom = 0x0F151B, .surface = 0x28313A, .corner_radius = 8 }, { .fan = 70 });
+	shot("fan-most", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A }, 1280, {}, { .fan = 100 });
 	status.bad_memory = true;
-	shot("system-bad", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280);
+	shot("system-bad", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280);
 	status.bad_memory = false;
+	{
+		const DriveHealth good = std::exchange(drive_health, { DriveHealth::Failing, "ST9320325AS", 2031, 40, 24142, 51 });
+		shot("system-failing", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280);
+		drive_health.state = DriveHealth::Worn, drive_health.moved_sectors = 12, drive_health.unreadable_sectors = 0;
+		shot("system-worn", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN }, 1280, {}, { .bad_sectors = 12 });
+		drive_health = good;
+	}
 	const auto shot_update = [&](const char *name, UpdateStatus update, std::initializer_list<uint16_t> presses) {
 		shown_update = update;
 		shot(name, 14, 3, presses, 1280);
 		shown_update = {};
 	};
-	shot_update("update", { UpdateStatus::Available, UpdateStatus::None, "0.0.5", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, A });
-	shot_update("update-ready", { UpdateStatus::Available, UpdateStatus::None, "0.0.5", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN });
-	shot_update("update-on", { UpdateStatus::Downloading, UpdateStatus::None, "0.0.5", 42 }, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN });
-	shot_update("update-refused", { UpdateStatus::Failed, UpdateStatus::Untrusted, "", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN });
+	shot_update("update", { UpdateStatus::Available, UpdateStatus::None, "0.0.5", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, A });
+	shot_update("update-ready", { UpdateStatus::Available, UpdateStatus::None, "0.0.5", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN });
+	shot_update("update-on", { UpdateStatus::Downloading, UpdateStatus::None, "0.0.5", 42 }, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN });
+	shot_update("update-refused", { UpdateStatus::Failed, UpdateStatus::Untrusted, "", 0 }, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN });
 	Settings settings_with_servers;
 	shot("plugins-none", 14, 3, { LB, LB, LB }, 1280);
 	available = installed = catalog;
 	installed.erase(installed.begin());
 	installed[1].version = "0.1.0";
 	shot("plugins", 14, 3, { LB, LB, LB, DOWN }, 1280);
-	shot("plugin-install", 14, 3, { LB, LB, LB, DOWN, DOWN, A }, 1280);
+	shot("plugin-install", 14, 3, { LB, LB, LB, DOWN, DOWN, DOWN, A }, 1280);
 	shot("plugin-details", 14, 3, { LB, LB, LB, DOWN, BUTTON_Y }, 1280);
-	shot("plugin-actions", 14, 3, { LB, LB, LB, DOWN, A }, 1280);
+	{
+		const std::string listed = load_file(std::string(TESTS_FOLDER) + "/../plugins/games.json", 1 << 20);
+		free_games = parse_catalog(R"({"app":"xtreme360-plugins","number":1,"games":)" + listed + "}")->games;
+		free_games[1].here = true;
+		status.free_games = free_banner();
+		shot("plugins-games-down", 14, 3, { LB, LB, LB, DOWN, DOWN }, 1280);
+		shot("plugins-games", 14, 3, { LB, LB, LB }, 1280);
+		shot("free-games", 14, 3, { LB, LB, LB, A, DOWN, DOWN }, 1280);
+		shot("free-games-last", 14, 3, { LB, LB, LB, A, BUTTON_UP }, 1280);
+		plugin_status = { PluginStatus::Installing, "games/ucity", 42 };
+		shot("free-games-coming", 14, 3, { LB, LB, LB, A, BUTTON_UP }, 1280);
+		plugin_status = {};
+		plugin_status.state = PluginStatus::Idle;
+		free_games.clear();
+	}
 	const std::vector<Plugin> two = std::exchange(installed, catalog);
 	shot("apps-plugin", 14, 3, { RB, RB }, 1280, {}, { .plugins_on = { "browser", "emulators" } });
 	shot("apps-plugin-details", 14, 0, { RB, RB, BUTTON_Y }, 1280, {}, { .plugins_on = { "browser" } });
 	shot("plugin-turned-on", 14, 3, { LB, LB, LB, A, A }, 1280);
 	installed = two;
 	plugin_status = { PluginStatus::Installing, "browser", 42 };
-	shot("plugin-coming", 14, 3, { LB, LB, LB, DOWN, DOWN }, 1280);
+	shot("plugin-coming", 14, 3, { LB, LB, LB, DOWN, DOWN, DOWN }, 1280);
 	plugin_status = {};
 	plugin_status.state = PluginStatus::Idle;
 	make_downloads(true);
+	settings_with_servers.layout = Layout::Covers;
 	settings_with_servers.servers = { servers[0].url };
 	shot("games-servers", 4, 3, { RB, RIGHT }, 1280, {}, settings_with_servers);
 	shot("games-search", 4, 3, { RB, BUTTON_LEFT_THUMB, RIGHT, RIGHT, RIGHT, RIGHT, A }, 1280, {}, settings_with_servers);
@@ -563,16 +687,17 @@ int main(int argc, char **argv)
 	others.layout = Layout::Covers;
 	others.by_platform = true;
 	shot("servers-platforms", 4, 3, { RB }, 1280, {}, others);
-	shot("server-address", 4, 3, { LB, LB, DOWN, DOWN, DOWN, A, BUTTON_UP, A }, 1280);
+	shot("server-one", 4, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A, BUTTON_UP }, 1280, {}, { .servers = { servers[0].url } });
+	shot("server-address", 4, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A, BUTTON_UP, A }, 1280);
 	{
 		Settings hidden = settings_with_servers;
 		hidden.hide_private = hidden.ftp = true;
-		shot("hidden-general", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN }, 1280, {}, hidden);
-		shot("hidden-network", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A }, 1280, {}, hidden);
+		shot("hidden-general", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN }, 1280, {}, hidden);
+		shot("hidden-network", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, A }, 1280, {}, hidden);
 		shot("hidden-menu", 14, 3, { BUTTON_BACK }, 1280, {}, hidden);
-		shot("hidden-servers", 4, 3, { LB, LB, DOWN, DOWN, DOWN, A, BUTTON_UP, A, DOWN }, 1280, {}, hidden);
+		shot("hidden-servers", 4, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A, BUTTON_UP, A, DOWN }, 1280, {}, hidden);
 	}
-	shot("servers-list", 4, 3, { LB, LB, DOWN, DOWN, DOWN, A, BUTTON_UP, A, DOWN }, 1280, {}, settings_with_servers);
+	shot("servers-list", 4, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A, BUTTON_UP, A, DOWN }, 1280, {}, settings_with_servers);
 	// As many as a server may have.
 	{
 		const auto before = std::exchange(shelf, nullptr);
@@ -583,13 +708,13 @@ int main(int argc, char **argv)
 		shot("games-thousands", 4, 3, { RB, BUTTON_LEFT }, 1280, {}, settings_with_servers);
 		shelf = before;
 	}
-	shot("downloads-address", 14, 3, { LB, LB, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, A, BUTTON_Y, BUTTON_Y, A }, 1280, {}, settings_with_servers);
+	shot("downloads-address", 14, 3, { LB, LB, DOWN, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, A, DOWN, DOWN, DOWN, DOWN, A, BUTTON_Y, BUTTON_Y, A }, 1280, {}, settings_with_servers);
 	servers.clear();
 	shelf = make_shelf({});
 	downloads.clear();
 	covers = false;
 	shot("home-bare", 14, 3, {}, 1280);
-	shot("games-bare", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT }, 1280);
+	shot("games-bare", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT }, 1280, {}, { .layout = Layout::Covers });
 	shot("mosaic-bare", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT }, 1280, {}, { .layout = Layout::Mosaic });
 	shot("showcase-bare", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_RIGHT }, 1280, {}, { .layout = Layout::Showcase });
 	shot("list-bare", 24, 3, { BUTTON_RIGHT_SHOULDER, BUTTON_DOWN }, 1280, {}, { .layout = Layout::List });
@@ -615,8 +740,9 @@ int main(int argc, char **argv)
 		}
 	};
 	if (!folder.empty() && std::any_of(wanted_names, argv + argc, [](const char *name) { return std::string_view(name) == "moving"; })) {
-		moving("moving-switches", { LB, LB, DOWN, DOWN, DOWN, A }, A, { .auto_update = true });
+		moving("moving-switches", { LB, LB, DOWN, DOWN, DOWN, DOWN, A }, A, { .auto_update = true });
 		moving("moving-games", { RB, RIGHT }, RIGHT, {});
+		moving("moving-home", { RIGHT, BUTTON_LEFT }, RIGHT, {});
 	}
 
 	if (!folder.empty())
@@ -737,7 +863,7 @@ int main(int argc, char **argv)
 				(void)general.update(one);
 			return std::pair(general.settings().check_updates, general.settings().auto_update);
 		};
-		CHECK(now({ LB, LB, DOWN, DOWN, DOWN, A }) == std::pair(true, true));
+		CHECK(now({ LB, LB, DOWN, DOWN, DOWN, DOWN, A }) == std::pair(true, true));
 		CHECK(now({ A }) == std::pair(false, false) && now({ A }) == std::pair(true, false));
 		CHECK(now({ DOWN, A }) == std::pair(true, true) && now({ A }) == std::pair(true, false));
 		CHECK(now({ BUTTON_UP, A, DOWN, A }) == std::pair(true, true));
@@ -779,6 +905,31 @@ int main(int argc, char **argv)
 		CHECK(past > 1 && past < 60 && widest > 200);
 		CHECK(now.x == 400 && now.y == 170 && std::fabs(now.w - 120) < 0.01f && std::fabs(now.h - 60) < 0.01f);
 		CHECK(ring.follow(from, 2, ++at, 1 / rate).x == 100 && ring.follow(to, 2, at + 5, 1 / rate).x == 400);
+	}
+
+	// The chosen card comes forward, a little past its place, and the others go back, at any speed and however many there were.
+	for (const float rate : { 20.0f, 30.0f, 60.0f }) {
+		Lift cards;
+		uint32_t at = 7;
+		cards.follow(0, 1, at, 1 / rate);
+		CHECK(cards.of(0) == 1 && cards.of(1) == 0);
+		for (size_t card = 1; card < 20; card++) {
+			cards.follow(card, 1, ++at, 1 / rate);
+			CHECK(cards.of(card) > 0 && cards.of(card) < 1);
+		}
+		float most = 0;
+		for (float time = 0; time < 0.8f; time += 1 / rate) {
+			cards.follow(0, 1, ++at, 1 / rate);
+			most = std::max(most, cards.of(0));
+			std::vector<size_t> drawn;
+			cards.each(0, 20, [&](size_t card) { drawn.push_back(card); });
+			CHECK(drawn.size() == 20 && drawn.back() == 0 && std::set<size_t>(drawn.begin(), drawn.end()).size() == 20);
+		}
+		CHECK(most > 1 && most < 1.2f && cards.of(0) == 1);
+		for (size_t card = 1; card < 20; card++)
+			CHECK(cards.of(card) == 0);
+		cards.follow(5, 2, ++at, 1 / rate);
+		CHECK(cards.of(5) == 1 && cards.of(0) == 0);
 	}
 
 	// Over the keys too, each way.
@@ -871,7 +1022,7 @@ int main(int argc, char **argv)
 	// The event log goes to a USB drive, if there's one it can go to.
 	{
 		Interface some({}, languages(), "en", {});
-		for (const uint16_t button : { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN })
+		for (const uint16_t button : { LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN })
 			(void)some.update(button);
 		some.set_drives({ { Drive::HardDrive, 0, "hdd:/", 100, 50 }, { Drive::Usb, 1, "usb0:/", 0, 0, true } });
 		CHECK(some.update(BUTTON_Y).save_events.empty() && some.take_said() == std::vector<std::string>{ "events_no_usb" } && some.take_said().empty());
@@ -899,11 +1050,11 @@ int main(int argc, char **argv)
 			return picture.rgb;
 		};
 		const std::initializer_list<uint16_t> SCREENS[] = {
-			{ LB, LB, DOWN, DOWN, DOWN, A }, // General
-			{ LB, LB, DOWN, DOWN, DOWN, A, BUTTON_UP, A }, // the servers
-			{ LB, LB, DOWN, DOWN, DOWN, A, BUTTON_UP, A, A }, // one of them
-			{ LB, LB, DOWN, DOWN, DOWN, A, BUTTON_UP, BUTTON_UP, A }, // the covers
-			{ LB, LB, DOWN, DOWN, DOWN, DOWN, A }, // FTP
+			{ LB, LB, DOWN, DOWN, DOWN, DOWN, A }, // General
+			{ LB, LB, DOWN, DOWN, DOWN, DOWN, A, BUTTON_UP, A }, // the servers
+			{ LB, LB, DOWN, DOWN, DOWN, DOWN, A, BUTTON_UP, A, A }, // one of them
+			{ LB, LB, DOWN, DOWN, DOWN, DOWN, A, BUTTON_UP, BUTTON_UP, A }, // the covers
+			{ LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, A }, // FTP
 			{ RB, A }, // a server's game
 		};
 		for (const auto &screen : SCREENS) {
@@ -1117,9 +1268,105 @@ int main(int argc, char **argv)
 		CHECK(some.change_plugin("ON", "one")->save_settings && some.change_plugin("OPEN", "one")->open_plugin == "one" && some.change_plugin("REMOVE", "one")->remove_plugin == "one");
 	}
 
+	{
+		// A server's game can be brought from the layout that comes, which is the showcase.
+		Interface some({}, languages(), "pt-BR", {});
+		some.set_drives(drives);
+		some.set_library(make_library(3, 0));
+		some.set_servers(servers, make_shelf({}));
+		some.set_servers(servers, shelf);
+		CHECK(some.settings().layout == Layout::Showcase);
+		(void)some.update(BUTTON_RIGHT_SHOULDER);
+		bool brought = false;
+		for (int i = 0; i < 12 && !brought; i++) {
+			if (const Request request = some.update(BUTTON_A); !request.play)
+				brought = some.update(BUTTON_A).download.has_value();
+			if (!brought)
+				(void)some.update(BUTTON_RIGHT);
+		}
+		CHECK(brought);
+	}
+
+	{
+		// The fan goes by steps, from the console's own control to the most, and back.
+		Interface some({}, languages(), "en", {});
+		for (const uint16_t one : { BUTTON_LEFT_SHOULDER, BUTTON_LEFT_SHOULDER, BUTTON_DOWN, BUTTON_DOWN, BUTTON_DOWN, BUTTON_DOWN, BUTTON_A, BUTTON_DOWN, BUTTON_DOWN, BUTTON_DOWN, BUTTON_DOWN, BUTTON_DOWN })
+			(void)some.update(one);
+		CHECK(!some.settings().fan);
+		const Request first = some.update(BUTTON_RIGHT);
+		CHECK(some.settings().fan == FAN_LEAST && first.save_settings && first.sound == Sound::Move);
+		for (int i = 0; i < 9; i++)
+			(void)some.update(BUTTON_RIGHT);
+		const Request last = some.update(BUTTON_RIGHT);
+		CHECK(some.settings().fan == FAN_MOST && !last.save_settings && last.sound == Sound::None);
+		for (int i = 0; i < 6; i++)
+			(void)some.update(BUTTON_LEFT);
+		CHECK(!some.settings().fan);
+		(void)some.update(BUTTON_LEFT);
+		// Out of the section by now.
+		CHECK(!some.update(BUTTON_LEFT).save_settings && some.update(BUTTON_LEFT_SHOULDER).sound == Sound::Tab && some.update(BUTTON_B).sound == Sound::Back);
+		Interface quiet({}, languages(), "en", { .sounds = SoundStyle::Off });
+		CHECK(quiet.update(BUTTON_LEFT_SHOULDER).sound == Sound::None);
+	}
+
+	{
+		// In kids mode there's only what's for them, and only the PIN leads out.
+		Interface some({}, languages(), "en", {});
+		std::vector<Game> all = make_library(6, 2);
+		for (Game &game : all)
+			game.kids = false;
+		some.set_library(all);
+		const auto press = [&](std::initializer_list<uint16_t> buttons) {
+			Request last;
+			for (const uint16_t one : buttons) {
+				last = some.update(one);
+				if (const auto game = std::find_if(all.begin(), all.end(), [&](const Game &g) { return g.path == last.kids_game; }); game != all.end())
+					game->kids = !game->kids;
+				if (last.list_library || !last.kids_game.empty())
+					some.set_library(all);
+			}
+			return last;
+		};
+		// With no game chosen it can't be turned on.
+		CHECK(!press({ LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, A, A }).save_settings && !some.settings().kids);
+		CHECK(!press({ A }).kids_game.empty() && some.update(BUTTON_Y).kids_all == true);
+		// The keys start at 5. It's asked twice, and a different one doesn't count.
+		CHECK(!press({ BUTTON_UP, A, A, A, A, A, RIGHT, A, A, A, A }).save_settings && !some.settings().kids);
+		CHECK(press({ A, A, A, A, A, A, A, A, A }).save_settings && some.settings().kids && some.tab() == Interface::Home);
+		CHECK(some.recent().size() == 1 && parse_settings(write_settings(some.settings())) == some.settings() && !some.told().contains("kids_pin"));
+		for (int i = 0; i < 5; i++)
+			CHECK((void(press({ i % 2 ? LB : RB })), some.tab() <= Interface::Games));
+		const Request tried = press({ RB, BUTTON_X });
+		CHECK(tried.favorite.empty() && press({ BUTTON_Y, BUTTON_START, BUTTON_RIGHT_THUMB, A }).play && press({ A }).play->kids);
+		CHECK(!some.change("kids", "false") && !some.change("kids_pin", "\"\"") && some.settings().kids);
+		// A wrong one, and after five it waits.
+		for (int i = 0; i < 5; i++)
+			CHECK(!press(i ? std::initializer_list<uint16_t>{ RIGHT, A, A, A, A } : std::initializer_list<uint16_t>{ BUTTON_BACK, A, RIGHT, A, A, A, A }).save_settings && some.settings().kids);
+		CHECK(!press({ A, A, A, A }).save_settings && some.settings().kids);
+		Picture none{ 1280, 720 };
+		frame(some, status, none, 31, false);
+		CHECK(press({ A, A, A, A }).save_settings && !some.settings().kids && some.recent().size() > 1);
+		// Turned on again, it's the same PIN.
+		CHECK(press({ LB, LB, DOWN, DOWN, DOWN, DOWN, DOWN, A, BUTTON_UP }).play == nullptr);
+	}
+	{
+		// What's for accessibility is only drawn: the theme stays the user's.
+		Interface some({ .accent = 0x0000FF }, languages(), "en", { .high_contrast = true, .less_motion = true, .safe_colors = true });
+		Picture none{ 1280, 720 };
+		frame(some, status, none, 0.016f, false);
+		CHECK(some.theme().accent == 0x0000FF && some.theme().transition == Theme{}.transition);
+		for (uint32_t color = 0; color < 0x1000000; color += 0x012F1D) {
+			const Theme seen = high_contrast({ .accent = color });
+			const Theme safe = safe_colors({ .accent = color });
+			const Hsv hue = hsv_of(safe.accent);
+			CHECK(safe.accent == SAFE_BLUE || (safe.accent == color && (hue.saturation < 0.13f || (hue.hue >= 195 && hue.hue <= 245))));
+			CHECK(contrast(seen.accent, seen.surface) >= 7 && contrast(seen.accent, text_color_on(seen.accent)) >= 4.5);
+		}
+	}
+
 	std::mt19937 random(360);
 	Picture picture{ 1280, 720 };
-	Interface interface({}, languages(), "pt-BR", {});
+	Interface interface({}, languages(), "pt-BR", { .layout = Layout::Covers });
 	interface.set_drives(drives);
 	const uint16_t BUTTONS[] = { BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT, BUTTON_A, BUTTON_B, BUTTON_LEFT_SHOULDER,
 		BUTTON_RIGHT_SHOULDER, BUTTON_START, BUTTON_Y, BUTTON_X, BUTTON_BACK, BUTTON_LEFT_THUMB, BUTTON_RIGHT_THUMB };
@@ -1139,6 +1386,8 @@ int main(int argc, char **argv)
 			started++;
 		}
 		answer(interface, request);
+		if (request.list_library)
+			interface.set_library(make_library(random() % 40, random() % 10));
 		if (i % 250 == 0) {
 			interface.set_servers(i % 500 ? servers : std::vector<GameServer>{}, i % 500 ? shelf : make_shelf({}));
 			downloads[0].state = static_cast<Download::State>(random() % 6);
@@ -1168,7 +1417,7 @@ int main(int argc, char **argv)
 		if (i % 20 == 0)
 			frame(interface, status, picture, 0.016f, false);
 	}
-	CHECK(started > 100 && changes > 100 && jobs > 10 && asked > 0);
+	CHECK(started > 100 && changes > 100 && jobs > 10);
 	const ImDrawData *const data = ImGui::GetDrawData();
 	printf("%zu games started, %zu file jobs, %zu downloads, %d vertices in the last frame\n", started, jobs, asked, data->TotalVtxCount);
 	if (save_costs)

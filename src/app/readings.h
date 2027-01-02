@@ -16,6 +16,10 @@ struct Readings {
 	std::optional<Memory> memory;
 };
 
+// The hard drive as the launcher sees it, "hdd:/". In a test build game:/dev-root may name a folder to take its place, so that a
+// copy of the launcher can be tried, or photographed, with none of the user's games.
+const std::string &hard_drive();
+
 Readings read_console(bool internal_memory, bool system_partition);
 
 } // namespace x360

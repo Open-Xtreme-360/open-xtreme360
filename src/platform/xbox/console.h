@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "core/files.h"
+
 // What the launcher needs from the console beyond xsdk's own calls. Each logs why it failed.
 
 struct Temperatures {
@@ -13,6 +15,9 @@ struct Temperatures {
 
 // Nothing if the reply isn't plausible, so a wrong value never shows.
 std::optional<Temperatures> read_temperatures();
+
+// Both fans, in percent; 0 gives them back to the console's own control. It stays so after the launcher ends.
+void set_fan(int percent);
 
 enum class Disc { Unknown, None, Inside, Open }; // Open while the tray moves too
 
@@ -59,10 +64,19 @@ std::vector<Profile> list_profiles();
 bool sign_in(uint64_t profile, uint32_t user = 0);
 // The first one signed in; nothing if no one is.
 std::optional<Profile> signed_in();
+struct PlayedTitle {
+	uint32_t id, achievements, unlocked;
+};
+// What the profile signed in on a controller has played, and its achievements in each. Reads the disks.
+std::vector<PlayedTitle> played_titles(uint32_t user);
 
 // Gives a controller the first player's place, and its own to the one that was there, if any. False if the console isn't the one
 // this was written for.
 bool put_pad_first(uint32_t user);
+
+// As list_entries() has it, for the hard drive, whose own listing tells the sizes too: asking for them one by one takes it
+// minutes with thousands of files. Nothing for any other drive.
+std::optional<std::vector<x360::FileEntry>> list_hard_drive(const std::string &folder);
 
 enum class Firmware { Restart, PowerOff };
 // Doesn't return unless it failed.
@@ -79,6 +93,11 @@ struct Memory {
 	uint64_t total, used;
 };
 std::optional<Memory> read_memory();
+
+// 16 digits that are always the same for this console, whatever its drive, and say nothing else of it. Empty if it can't be told.
+std::string console_mark();
+// The same for one of its drives, told apart by its size.
+std::string drive_mark(const std::string &console, uint64_t bytes);
 
 // Loads a plugin, which stays after this title ends. Empty if it loaded, else the reason.
 std::string load_plugin(const char *file_name, const char *device_path);

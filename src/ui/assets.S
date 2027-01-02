@@ -17,8 +17,10 @@ asset_\name\()_end:
 	asset logos, "assets/fonts/Logos.ttf"
 	asset update_key, "keys/update.pub.pem"
 	asset certificates, "third_party/mbedtls-xenon/programs/xsdk/cacert.pem"
+	asset free_games, "assets/pictures/free-games.png"
 	asset lang_en, "lang/en.json"
 	asset lang_pt_br, "lang/pt-BR.json"
+	asset lang_es, "lang/es.json"
 #ifdef __ELF__
 #ifndef XSDK_ASSETS
 	.section .note.GNU-stack, "", %progbits

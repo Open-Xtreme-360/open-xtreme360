@@ -6,9 +6,11 @@
 #include <chrono>
 #include <cstdio>
 #include <fcntl.h>
+#include <map>
 #include <memory>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <unordered_map>
 #include <utility>
 
 #include "core/file.h"
@@ -34,6 +36,34 @@ std::optional<uint64_t> size_of(const std::string &path)
 	struct stat info;
 	return stat(path.c_str(), &info) ? std::nullopt : std::optional(file_bytes(info.st_size));
 }
+
+// The sizes of files, each folder read whole the first time.
+class Sizes {
+public:
+	std::optional<uint64_t> of(const std::string &path)
+	{
+		const size_t slash = path.rfind('/');
+		const auto [folder, is_new] = folders_.try_emplace(path.substr(0, slash));
+		if (is_new) {
+			for (const FileEntry &entry : list_entries(folder->first)) {
+				if (!entry.folder)
+					folder->second[small(entry.name)] = entry.bytes;
+			}
+		}
+		const auto file = folder->second.find(small(path.substr(slash + 1)));
+		return file == folder->second.end() ? std::nullopt : std::optional(file->second);
+	}
+
+private:
+	// The console's disk takes a name in any case as the same.
+	static std::string small(std::string name)
+	{
+		std::transform(name.begin(), name.end(), name.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
+		return name;
+	}
+
+	std::map<std::string, std::unordered_map<std::string, uint64_t>> folders_;
+};
 
 struct OpenFile {
 	explicit OpenFile(int opened) : file(opened) {}
@@ -129,6 +159,22 @@ void Downloads::add(const std::string &server, const ServerGame &game)
 		unsaved_ = true;
 	}
 	wake_.notify_one();
+}
+
+void Downloads::hold(bool held)
+{
+	{
+		const std::lock_guard lock(mutex_);
+		if (held_ == held)
+			return;
+		held_ = held;
+		if (Item *const item = held ? find(current_) : nullptr; item && item->shown.state == Download::Running) {
+			item->shown.state = Download::Waiting;
+			item->shown.speed = 0;
+			stop_ = true;
+		}
+	}
+	wake_.notify_all();
 }
 
 void Downloads::pause(const std::string &id)
@@ -241,7 +287,7 @@ void Downloads::run()
 			continue;
 		}
 		const auto next = std::find_if(items_.begin(), items_.end(), [](const Item &item) { return item.shown.state == Download::Waiting; });
-		if (next == items_.end()) {
+		if (next == items_.end() || held_) {
 			wake_.wait(lock);
 			continue;
 		}
@@ -321,16 +367,24 @@ Download::Error Downloads::bring(const Download &download)
 		return Download::Server;
 	make_folders(folder + "/");
 
+	// Looked at only once, and a folder at a time: a game may have thousands of files, and the disk takes long with each.
+	struct Found {
+		bool placed = false;
+		std::optional<uint64_t> part;
+	};
+	std::vector<Found> found;
+	Sizes sizes;
+	found.reserve(files->size());
 	uint64_t total = 0, here = 0;
 	for (const ServerFile &file : *files) {
+		if (stop_)
+			return Download::Network;
 		total += file.bytes;
-		if (const auto size = size_of(settings_.drive + file.path)) {
-			if (*size != file.bytes)
-				return Download::Exists;
-			here += file.bytes;
-		} else {
-			here += size_of(folder + "/" + file.path).value_or(0);
-		}
+		const auto size = sizes.of(settings_.drive + file.path);
+		if (size && *size != file.bytes)
+			return Download::Exists;
+		found.push_back({ size.has_value(), size ? std::nullopt : sizes.of(folder + "/" + file.path) });
+		here += size ? file.bytes : found.back().part.value_or(0);
 	}
 	if (settings_.free_bytes && settings_.free_bytes(settings_.drive) < total - std::min(here, total) + SPARE_BYTES)
 		return Download::NoSpace;
@@ -344,8 +398,11 @@ Download::Error Downloads::bring(const Download &download)
 			item->shown.error = Download::None;
 		}
 	}
-	for (const ServerFile &file : *files) {
-		if (size_of(settings_.drive + file.path)) {
+	for (size_t i = 0; i < files->size(); i++) {
+		const ServerFile &file = (*files)[i];
+		if (stop_)
+			return Download::Network;
+		if (found[i].placed || found[i].part == file.bytes) {
 			const std::lock_guard lock(mutex_);
 			if (Item *const item = find(download.game.id))
 				item->shown.done += file.bytes;
@@ -430,11 +487,17 @@ Download::Error Downloads::bring_file(const Download &download, const ServerFile
 
 Download::Error Downloads::place(const std::vector<ServerFile> &files, const std::string &folder)
 {
+	std::string made;
 	for (const ServerFile &file : files) {
+		if (stop_)
+			return Download::Network;
 		const std::string from = folder + "/" + file.path, to = settings_.drive + file.path;
 		if (!size_of(from) && size_of(to)) // it got there before the console was turned off
 			continue;
-		make_folders(to);
+		if (const std::string parent = to.substr(0, to.rfind('/')); parent != made) {
+			make_folders(to);
+			made = parent;
+		}
 		if (rename(from.c_str(), to.c_str()))
 			return Download::Storage;
 	}

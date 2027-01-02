@@ -40,11 +40,17 @@ void Interface::build_index()
 		{ "look_corners", "tema theme", Look },
 		{ "look_shadow", "tema theme", Look },
 		{ "look_themes", "tema theme cor color aparencia json ubuntu zorin", Look },
-		{ "settings_language", "english portugues idioma language", Tongue },
+		{ "access_large", "acessibilidade accesibilidad accessibility letra fonte font tamanho", Access },
+		{ "access_contrast", "acessibilidade accesibilidad accessibility visao vision", Access },
+		{ "access_still", "acessibilidade accesibilidad accessibility animacao transicao enjoo animation", Access },
+		{ "access_colors", "acessibilidade accesibilidad accessibility daltonismo daltonico deuteranopia protanopia tritanopia", Access },
+		{ "settings_kids", "crianca infantil filhos pais senha pin bloquear ninos children parental lock", Kids },
+		{ "settings_language", "espanol english portugues idioma language", Tongue },
 		{ "option_update_check", "atualizacao atualizar update version", General },
 		{ "option_auto_update", "atualizacao atualizar automatico update automatic", General },
 		{ "option_set_clock", "relogio data hora fuso clock date", General },
 		{ "option_hide_private", "privacidade gravar video tutorial endereco senha ip privacy record streamer address password", General },
+		{ "option_sounds", "som audio efeitos volume sound effects", General },
 		{ "option_time_zone", "relogio data hora clock", General },
 		{ "option_covers", "capa imagem servidor endereco cover art image server address", General },
 		{ "option_servers", "jogos downloads baixar endereco games address", General },
@@ -52,6 +58,7 @@ void Interface::build_index()
 		{ "ftp_password", "ftp", Network },
 		{ "assistants", "mcp ia ai claude assistente assistant", Network },
 		{ "system_heat", "cpu gpu", System },
+		{ "fan", "cooler ventilador velocidade barulho temperatura speed noise cooling", General },
 		{ "system_check", "defeito saves interna internal", System },
 		{ "events_save", "erro problema defeito relatar bug issue log registro report usb pendrive", System },
 		{ "system_storage", "hd disco disk memoria memory", System },
@@ -181,7 +188,7 @@ void Interface::draw_keys(Canvas &canvas, float x, float y, const Keyboard &keyb
 		// An address is typed as it's shown.
 		if (key < 26 && !(name_ && name_->address))
 			name[0] = static_cast<char>(name[0] - 32);
-		canvas.text(Font::DisplayBold, key < Keyboard::SPACE ? 22 : key == Keyboard::CLEAR ? 30 : 18, box.x + box.w / 2, box.y + H / 2,
+		canvas.text(Font::DisplayBold, key < Keyboard::SPACE ? HEAD : key == Keyboard::CLEAR ? TITLE : NOTE, box.x + box.w / 2, box.y + H / 2,
 			here ? text_color_on(theme_.accent) : strong ? INK : KEY_EDGE, name, Align::Center);
 	}
 }
@@ -189,18 +196,17 @@ void Interface::draw_keys(Canvas &canvas, float x, float y, const Keyboard &keyb
 void Interface::draw_search(Canvas &canvas)
 {
 	const Box field = { LEFT, 116, 392, 62 };
-	canvas.shadow(field, radius(), theme_.shadow);
 	canvas.fill(field, theme_.surface, 1, radius());
 	float x = field.x + 22;
-	x += canvas.text(Font::DisplayBold, 25, x, field.y + 31, INK, query_, Align::Left, field.w - 60);
+	x += canvas.text(Font::DisplayBold, HEAD, x, field.y + 31, INK, query_, Align::Left, field.w - 60);
 	canvas.fill({ x + 1, field.y + 15, 3, 32 }, theme_.accent);
 	// The rest of the first result, if it starts with what's typed.
 	const std::string first = !query_.empty() && !results_.empty() ? entries_[results_[0]].name : "";
 	const bool ascii = first.size() > query_.size() && std::none_of(first.begin(), first.begin() + static_cast<ptrdiff_t>(query_.size()), [](char c) { return c & 0x80; });
 	if (query_.empty())
-		canvas.text(Font::Text, 25, x + 6, field.y + 31, TAB_DIM, texts_.get("search_placeholder"));
+		canvas.text(Font::Text, HEAD, x + 6, field.y + 31, TAB_DIM, texts_.get("search_placeholder"));
 	else if (ascii && std::equal(query_.begin(), query_.end(), first.begin(), [](char a, char b) { return a == (b >= 'A' && b <= 'Z' ? b + 32 : b); }))
-		canvas.text(Font::Text, 25, x + 6, field.y + 31, TAB_DIM, first.substr(query_.size()), Align::Left, field.x + field.w - x - 24);
+		canvas.text(Font::Text, HEAD, x + 6, field.y + 31, TAB_DIM, first.substr(query_.size()), Align::Left, field.x + field.w - x - 24);
 	draw_keys(canvas, LEFT, 196, keyboard_, !in_results_ && !covered(), leads_);
 
 	const size_t count = std::min(results_.size(), SHOWN);
@@ -208,7 +214,7 @@ void Interface::draw_search(Canvas &canvas)
 		: results_.empty()					 ? texts_.get("search_none", { query_ })
 		: results_.size() > SHOWN			 ? texts_.get("search_many", { std::to_string(SHOWN), std::to_string(results_.size()) })
 											 : texts_.get("search_count", { std::to_string(results_.size()) });
-	canvas.text(Font::Text, 19, RESULTS + 6, 148, DIM, title, Align::Left, RIGHT - RESULTS);
+	canvas.text(Font::Text, BODY, RESULTS + 6, 148, DIM, title, Align::Left, RIGHT - RESULTS);
 	for (size_t i = 0; i < count; i++) {
 		const Result &result = entries_[results_[i]];
 		const Box row = { RESULTS, 194 + static_cast<float>(i) * RESULT_ROW, RIGHT - RESULTS, 66 };
@@ -225,8 +231,8 @@ void Interface::draw_search(Canvas &canvas)
 			canvas.fill(icon, raised(), 1, small_radius());
 			canvas.path_outline(ICON_SETTING, { icon.x + 11, icon.y + 11, 1.08f, 1.08f }, INK, 2);
 		}
-		canvas.text(Font::TextSemiBold, 21, row.x + 78, middle, ink, result.name, Align::Left, 400);
-		canvas.text(Font::Text, 18, row.x + row.w - 18, middle, lit ? ink : DIM, result.where, Align::Right, 230);
+		canvas.text(Font::TextSemiBold, BODY, row.x + 78, middle, ink, result.name, Align::Left, 400);
+		canvas.text(Font::Text, NOTE, row.x + row.w - 18, middle, lit ? ink : DIM, result.where, Align::Right, 230);
 	}
 }
 

@@ -25,6 +25,25 @@ std::optional<ImTextureRef> Launcher::art(const Game &game, Art kind)
 	return picture.ready ? std::optional(ImTextureRef(static_cast<ImTextureID>(reinterpret_cast<intptr_t>(&picture.texture)))) : std::nullopt;
 }
 
+// The wide one's, or the cover's if there's none.
+std::optional<ImTextureRef> Launcher::blurred_art(const Game &game)
+{
+	for (const Art kind : { Art::Wide, Art::Cover }) {
+		if (!art(game, kind))
+			continue;
+		if (CoverPicture &picture = art_[static_cast<int>(kind)][game.path]; picture.has_blur)
+			return ImTextureRef(static_cast<ImTextureID>(reinterpret_cast<intptr_t>(&picture.blur)));
+	}
+	return std::nullopt;
+}
+
+void Launcher::free_picture(CoverPicture &picture)
+{
+	xsdk_texture_free(&picture.texture);
+	if (picture.has_blur)
+		xsdk_texture_free(&picture.blur);
+}
+
 void Launcher::take_author()
 {
 	const auto image = cover_loader_ ? cover_loader_->take_brought() : std::nullopt;
@@ -35,10 +54,23 @@ void Launcher::take_author()
 	status_.author = ImTextureRef(static_cast<ImTextureID>(reinterpret_cast<intptr_t>(&author_picture_)));
 }
 
+void Launcher::take_free_games()
+{
+	const auto image = brought_->free_games.take();
+	if (!image)
+		return;
+	const auto width = static_cast<uint32_t>(image->width), height = static_cast<uint32_t>(image->height);
+	if (status_.free_games || !NT_SUCCESS(xsdk_texture_create(&free_games_picture_, XSDK_FORMAT_A8R8G8B8, width, height, 1, true)))
+		return;
+	xsdk_texture_upload(&free_games_picture_, 0, image->pixels.data(), width * 4);
+	status_.free_games = ImTextureRef(static_cast<ImTextureID>(reinterpret_cast<intptr_t>(&free_games_picture_)));
+}
+
 // As many as fit in a part of the frame.
 void Launcher::take_covers()
 {
 	take_author();
+	take_free_games();
 	constexpr float ROOM_MS = 4;
 	const Clock::time_point began = Clock::now();
 	while (const auto tried = cover_loader_ ? cover_loader_->take_tried() : std::nullopt) {
@@ -86,6 +118,13 @@ void Launcher::take_cover(const Cover &loaded)
 	const auto fill = [&] {
 		for (uint32_t level = 0; level < levels; level++)
 			xsdk_texture_upload(&texture, level, loaded.levels[level].data(), (width >> level) / 4 * 8);
+		const Image &blur = loaded.blur;
+		const uint32_t across = static_cast<uint32_t>(blur.width);
+		CoverPicture &picture = at->second;
+		if (!picture.has_blur && !blur.pixels.empty())
+			picture.has_blur = NT_SUCCESS(xsdk_texture_create(&picture.blur, XSDK_FORMAT_A8R8G8B8, across, static_cast<uint32_t>(blur.height), 1, true));
+		if (picture.has_blur && !blur.pixels.empty())
+			xsdk_texture_upload(&picture.blur, 0, blur.pixels.data(), across * 4);
 	};
 	// Its image changed since it was made ready.
 	if (at->second.ready)
@@ -100,7 +139,7 @@ void Launcher::take_cover(const Cover &loaded)
 			pictures.erase(at); // to ask for it again
 			return;
 		}
-		xsdk_texture_free(&oldest->second.texture);
+		free_picture(oldest->second);
 		pictures.erase(oldest);
 	}
 	if (!NT_SUCCESS(xsdk_texture_create(&texture, XSDK_FORMAT_DXT1, width, static_cast<uint32_t>(size.height), levels, true)))
@@ -117,7 +156,7 @@ void Launcher::forget_cover(const std::string &path)
 			continue;
 		if (at->second.ready) {
 			(void)xsdk_gpu_wait(xsdk_gpu_fence(), BEGIN_TIMEOUT_MS);
-			xsdk_texture_free(&at->second.texture);
+			free_picture(at->second);
 		}
 		pictures.erase(at);
 	}

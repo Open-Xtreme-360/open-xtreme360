@@ -53,6 +53,8 @@ public:
 	void pause(const std::string &id);
 	void resume(const std::string &id); // after a pause or a failure
 	void remove(const std::string &id); // and what came of it, if it isn't done
+	// While something else needs the network and the disk. What was coming waits, and goes on from where it was.
+	void hold(bool held);
 
 	std::vector<Download> list() const;
 	// Goes up with each game that gets to its place.
@@ -79,7 +81,7 @@ private:
 	std::condition_variable wake_;
 	std::vector<Item> items_;
 	std::string current_;
-	bool ending_ = false, unsaved_ = false;
+	bool ending_ = false, unsaved_ = false, held_ = false;
 	std::atomic<bool> stop_ = false; // what's running
 	std::atomic<uint32_t> arrived_ = 0;
 	uint64_t progress_ = 0;          // bytes that came since the last time it had to try again

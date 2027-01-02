@@ -1,7 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/readings.h"
 
+#include "core/file.h"
+
 namespace x360 {
+
+const std::string &hard_drive()
+{
+#ifdef XTREME360_DEV
+	static const std::string other = load_file("game:/dev-root", 300), root = other.empty() ? "hdd:/" : other;
+#else
+	static const std::string root = "hdd:/";
+#endif
+	return root;
+}
 
 Readings read_console(bool internal_memory, bool system_partition)
 {
@@ -21,7 +33,7 @@ Readings read_console(bool internal_memory, bool system_partition)
 	};
 	if (internal_memory)
 		add(Drive::Internal, 0, "xtmu:/", "\\??\\xtmu:\\");
-	add(Drive::HardDrive, 0, "hdd:/", "\\Device\\Harddisk0\\Partition1\\");
+	add(Drive::HardDrive, 0, hard_drive().c_str(), "\\Device\\Harddisk0\\Partition1\\");
 	add(Drive::Usb, 1, "usb0:/", "\\Device\\Mass0\\");
 	add(Drive::Usb, 2, "usb1:/", "\\Device\\Mass1\\");
 	add(Drive::Usb, 3, "usb2:/", "\\Device\\Mass2\\");

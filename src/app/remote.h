@@ -26,6 +26,7 @@ struct Remote {
 
 	// Only in test builds.
 	std::atomic<bool> shot = false;
+	std::atomic<bool> stuck = false; // as if something never ended, to try turning off all the same
 	std::atomic<int> check = 0; // 1 for the internal memory, 2 for the hard drive
 	Mailbox<std::vector<uint16_t>> presses;
 	Mailbox<std::string> play; // part of a game's path, or a plug-in's id

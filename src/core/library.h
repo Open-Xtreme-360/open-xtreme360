@@ -26,6 +26,7 @@ struct Game {
 	int64_t last_played = 0;   // seconds since 1970; 0 is never
 	uint32_t play_minutes = 0; // 0 is never
 	bool favorite = false;
+	bool kids = false; // one of those kids mode shows
 	uint16_t server = 0; // of a game that isn't here yet, the one of the user's servers that has it, from 1
 };
 
@@ -55,6 +56,13 @@ std::string rom_name(const std::string &file);
 
 // What a folder's files take, those of its folders included. 0 if it can't be read or stop was set.
 uint64_t folder_bytes(const std::string &folder, const std::atomic<bool> *stop = nullptr);
+
+// The folders of its drive's Content with what a game installed: discs, add-ons and updates. Never its saves, nor a game that's
+// there itself.
+std::vector<std::string> installed_folders(const Game &game);
+
+// What a game takes of its drive, with what it installed or not. A package's own size has to be known already. 0 if it can't be read or stop was set.
+uint64_t game_bytes(const Game &game, bool installed, const std::atomic<bool> *stop = nullptr);
 
 // The games in any folder of a drive, down to a few levels, with their sizes. A stop leaves only part of them.
 std::vector<Game> find_games(const std::string &drive, const std::atomic<bool> *stop = nullptr);

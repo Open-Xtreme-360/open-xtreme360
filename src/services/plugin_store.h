@@ -31,6 +31,7 @@ struct PluginSettings {
 	std::string public_key;
 	Fetch fetch;
 	void (*on_thread)() = nullptr;
+	std::string games_folder = {}; // where the free games go, such as "hdd:/Roms"
 };
 
 // Installs and removes plug-ins, on a thread of its own. Only what the signed catalog lists is ever downloaded, and a
@@ -44,7 +45,8 @@ public:
 
 	// Done in order.
 	void look();
-	void install(const std::string &id); // or update
+	void install(const std::string &id); // or update; with FREE_GAME before it, a game
+	void check_games(); // whether each is still on the drive
 	void remove(const std::string &id);
 
 	PluginStatus status() const;
@@ -52,6 +54,8 @@ public:
 	uint32_t changes() const { return changes_.load(std::memory_order_acquire); }
 	std::vector<Plugin> installed() const;
 	std::vector<Plugin> available() const; // those for this launcher, whether or not they're installed
+
+	std::vector<FreeGame> games() const;
 
 private:
 	struct Job {
@@ -66,6 +70,9 @@ private:
 	bool take_catalog(const std::string &text, const std::string &signature);
 	UpdateStatus::Error bring_catalog();
 	UpdateStatus::Error bring(const std::string &id);
+	UpdateStatus::Error bring_game(const std::string &id);
+	void read_games();
+	std::string game_path(const FreeGame &game) const { return settings_.games_folder + "/" + game.path(); }
 	UpdateStatus::Error drop(const std::string &id);
 	std::string path(const std::string &name) const { return settings_.folder + "/" + name; }
 
@@ -75,6 +82,7 @@ private:
 	std::vector<Job> jobs_;
 	PluginStatus status_;
 	std::vector<Plugin> installed_, available_;
+	std::vector<FreeGame> games_;
 	uint32_t number_ = 0; // the catalog's
 	uint64_t bytes_ = 0, before_ = 0; // of what's being installed, and of its files that came
 	std::atomic<uint64_t> received_ = 0;

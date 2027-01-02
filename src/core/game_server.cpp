@@ -72,6 +72,7 @@ std::optional<ServerIndex> parse_server(std::string_view text)
 	ServerIndex index;
 	index.name = text_of(json.get(), "name").substr(0, TEXT_MAX);
 	index.streaming = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(json.get(), "streaming"));
+	index.saves = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(json.get(), "saves"));
 	const cJSON *item;
 	cJSON_ArrayForEach(item, games) {
 		const double bytes = number_of(item, "size");

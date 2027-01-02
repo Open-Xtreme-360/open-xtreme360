@@ -101,6 +101,7 @@ void PluginStore::post(Job job)
 
 void PluginStore::look() { post({ PluginStatus::Looking, "" }); }
 void PluginStore::install(const std::string &id) { post({ PluginStatus::Installing, id }); }
+void PluginStore::check_games() { post({ PluginStatus::Looking, FREE_GAME }); }
 void PluginStore::remove(const std::string &id) { post({ PluginStatus::Removing, id }); }
 
 PluginStatus PluginStore::status() const
@@ -124,6 +125,12 @@ std::vector<Plugin> PluginStore::available() const
 	return available_;
 }
 
+std::vector<FreeGame> PluginStore::games() const
+{
+	const std::lock_guard lock(mutex_);
+	return games_;
+}
+
 void PluginStore::run()
 {
 	if (settings_.on_thread)
@@ -138,10 +145,19 @@ void PluginStore::run()
 			return;
 		const Job job = jobs_.front();
 		lock.unlock();
-		const UpdateStatus::Error error = job.kind == PluginStatus::Looking ? bring_catalog()
+		if (job.kind == PluginStatus::Looking && !job.id.empty()) {
+			read_games();
+			lock.lock();
+			jobs_.erase(jobs_.begin());
+			continue;
+		}
+		const bool game = job.id.starts_with(FREE_GAME);
+		const UpdateStatus::Error error = game ? bring_game(job.id.substr(sizeof FREE_GAME - 1)) : job.kind == PluginStatus::Looking ? bring_catalog()
 			: job.kind == PluginStatus::Installing ? bring(job.id)
 												   : drop(job.id);
-		if (job.kind != PluginStatus::Looking)
+		if (game || job.kind == PluginStatus::Looking)
+			read_games();
+		else
 			read_installed();
 		lock.lock();
 		jobs_.erase(jobs_.begin());
@@ -149,6 +165,22 @@ void PluginStore::run()
 		if (job.kind == PluginStatus::Looking && error == UpdateStatus::None && !std::exchange(status_.looked, true))
 			changes_++; // the catalog's own may have been seen before this
 	}
+}
+
+void PluginStore::read_games()
+{
+	// Only this thread changes them.
+	std::vector<FreeGame> found = games();
+	bool other = false;
+	for (FreeGame &game : found) {
+		const bool here = is_there(game_path(game));
+		other |= std::exchange(game.here, here) != here;
+	}
+	if (!other)
+		return;
+	const std::lock_guard lock(mutex_);
+	games_ = std::move(found);
+	changes_++;
 }
 
 void PluginStore::read_installed()
@@ -190,9 +222,12 @@ bool PluginStore::take_catalog(const std::string &text, const std::string &signa
 	if (!catalog || catalog->number < number_ || !running)
 		return false;
 	std::erase_if(catalog->plugins, [&](const Plugin &plugin) { return *parse_version(plugin.launcher) > *running; });
+	for (FreeGame &game : catalog->games)
+		game.here = !settings_.games_folder.empty() && is_there(game_path(game));
 	const std::lock_guard lock(mutex_);
 	number_ = catalog->number;
 	available_ = std::move(catalog->plugins);
+	games_ = std::move(catalog->games);
 	changes_++;
 	return true;
 }
@@ -255,6 +290,30 @@ UpdateStatus::Error PluginStore::bring(const std::string &id)
 	if (!save_file(part + DESCRIPTION, plugin.json))
 		return fail(UpdateStatus::Storage);
 	return take_place(part, folder) ? UpdateStatus::None : UpdateStatus::Storage;
+}
+
+// From its author's address, and it's only kept if it's the one that was signed.
+UpdateStatus::Error PluginStore::bring_game(const std::string &id)
+{
+	const std::vector<FreeGame> all = games();
+	const auto game = std::find_if(all.begin(), all.end(), [&](const FreeGame &one) { return one.id == id; });
+	if (game == all.end() || settings_.games_folder.empty())
+		return UpdateStatus::Untrusted;
+	const std::string to = game_path(*game);
+	if (is_there(to))
+		return UpdateStatus::None; // whatever has its name is the user's
+	{
+		const std::lock_guard lock(mutex_);
+		bytes_ = game->file.bytes;
+		before_ = 0;
+		received_ = 0;
+	}
+	const HttpAnswer answer = settings_.fetch({ game->url, static_cast<size_t>(game->file.bytes), &stop_, &received_ });
+	if (answer.status != OK || stop_)
+		return network_error();
+	if (answer.body.size() != game->file.bytes || sha256(answer.body) != game->file.sha256)
+		return UpdateStatus::Untrusted;
+	return make_path(settings_.games_folder + "/" + game->system) && save_file(to, answer.body) ? UpdateStatus::None : UpdateStatus::Storage;
 }
 
 UpdateStatus::Error PluginStore::drop(const std::string &id)

@@ -58,11 +58,11 @@ void LibraryWorker::save_text(std::string path, std::string text, Rewrite rewrit
 	wake_.notify_one();
 }
 
-void LibraryWorker::measure(std::string game_path)
+void LibraryWorker::measure(Game game, bool installed)
 {
 	{
 		const std::lock_guard lock(mutex_);
-		to_measure_ = std::move(game_path);
+		to_measure_.emplace(std::move(game), installed);
 	}
 	wake_.notify_one();
 }
@@ -88,7 +88,7 @@ void LibraryWorker::run(void (*on_start)())
 		on_start();
 	std::unique_lock lock(mutex_);
 	for (;;) {
-		wake_.wait(lock, [this] { return stop_ || to_save_ || to_scan_ || !jobs_.empty() || !texts_.empty() || !to_measure_.empty(); });
+		wake_.wait(lock, [this] { return stop_ || to_save_ || to_scan_ || !jobs_.empty() || !texts_.empty() || to_measure_; });
 		if (!jobs_.empty()) {
 			const std::vector<std::function<void()>> jobs = std::exchange(jobs_, {});
 			lock.unlock();
@@ -110,13 +110,13 @@ void LibraryWorker::run(void (*on_start)())
 			lock.lock();
 		} else if (stop_) {
 			return;
-		} else if (!to_measure_.empty()) {
-			const std::string path = std::exchange(to_measure_, {});
+		} else if (to_measure_) {
+			const auto [game, installed] = *std::exchange(to_measure_, std::nullopt);
 			lock.unlock();
-			const uint64_t bytes = folder_bytes(path.substr(0, path.rfind('/')), &stop_);
+			const uint64_t bytes = game_bytes(game, installed, &stop_);
 			lock.lock();
 			if (!stop_)
-				measured_.emplace(path, bytes);
+				measured_.emplace(game.path, bytes);
 		} else {
 			const LibraryRoots roots = *std::exchange(to_scan_, std::nullopt);
 			lock.unlock();

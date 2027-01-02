@@ -8,3 +8,5 @@ x360::HttpAnswer https_get(const x360::Get &get);
 x360::HttpAnswer web_get(const x360::Get &get);
 // For one thread. It keeps the connection from one file to the next.
 x360::Pull open_pull();
+// The same, to send.
+x360::Push open_push();

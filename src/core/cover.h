@@ -32,6 +32,7 @@ struct Cover {
 	std::string path; // the game's
 	Art art = Art::Cover;
 	Levels levels; // empty if it has none
+	Image blur = {}; // of it, as blurred() makes it
 	int milliseconds = 0; // what it took
 	bool dropped = false; // so many came after it that it wasn't looked for: to ask for again if it's in sight
 };

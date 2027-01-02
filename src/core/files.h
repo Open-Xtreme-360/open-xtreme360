@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstdint>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -19,8 +20,15 @@ struct FileEntry {
 
 // What a folder holds, the folders first and each by name. Paths are such as "hdd:/Games", a drive's ending in "/".
 std::vector<FileEntry> list_entries(const std::string &folder);
+// A faster way to what it holds, in any order, for where asking for each file's size takes long. Nothing if it isn't for that folder.
+using ListFolder = std::optional<std::vector<FileEntry>> (*)(const std::string &folder);
+void set_folder_lister(ListFolder lister);
 // The folder's and the name's path, whether or not the folder is a drive.
 std::string join_path(const std::string &folder, std::string_view name);
+// A folder with all it has, or a file. False if something of it stays.
+bool delete_tree(const std::string &path);
+// Makes the folder and those it's in.
+bool make_path(const std::string &path);
 // What only the console or the launcher itself may change: a drive, profiles, DashLaunch and the launcher's folder.
 bool is_protected(const std::string &path);
 // Whether every one of the console's file systems takes it as a name.
@@ -36,6 +44,8 @@ struct FileItem {
 // The items that take a game to a hard drive, in the order that leaves no half game in sight. Folders go to Games,
 // or to Apps if app, and packages to Content.
 std::vector<FileItem> game_items(const Game &game, const std::string &hard_drive, bool app);
+// Those that take it to another drive, to the same folders it has on its own.
+std::vector<FileItem> items_to_drive(const Game &game, const std::string &root);
 // The items that delete a game.
 std::vector<FileItem> game_files(const Game &game);
 

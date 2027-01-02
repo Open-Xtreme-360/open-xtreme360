@@ -5,6 +5,7 @@
 #include <cJSON.h>
 #include <memory>
 
+#include "core/files.h"
 #include "services/updater.h"
 
 namespace x360 {
@@ -114,6 +115,28 @@ std::optional<Plugin> read_plugin(const cJSON *json)
 	return plugin;
 }
 
+std::optional<FreeGame> read_free_game(const cJSON *json)
+{
+	constexpr size_t TEXT_MAX = 64, ADDRESS_MAX = 300;
+	FreeGame game = { text_of(json, "id"), text_of(json, "name"), text_of(json, "author"), text_of(json, "license"), text_of(json, "source"), text_of(json, "system"),
+		texts_of(json, "note"), { text_of(json, "file"), text_of(json, "sha256"), 0 }, text_of(json, "url") };
+	const double bytes = cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(json, "size"));
+	// Who made it, under what license and where it's from are always told.
+	for (const std::string *const text : { &game.name, &game.author, &game.license }) {
+		if (text->empty() || text->size() > TEXT_MAX)
+			return std::nullopt;
+	}
+	for (const std::string *const address : { &game.source, &game.url }) {
+		if (!address->starts_with("https://") || address->size() > ADDRESS_MAX)
+			return std::nullopt;
+	}
+	if (!is_id(game.id) || game.notes.empty() || !is_file_name(game.system) || !is_file_name(game.file.name) || game.file.name.size() > NAME_MAX_FATX
+		|| game.file.sha256.size() != 64 || !(bytes >= 1 && bytes <= static_cast<double>(FILE_BYTES_MAX)))
+		return std::nullopt;
+	game.file.bytes = static_cast<uint64_t>(bytes);
+	return game;
+}
+
 const std::string &in_language(const std::map<std::string, std::string> &texts, const std::string &language)
 {
 	const auto found = texts.find(language);
@@ -150,6 +173,8 @@ bool Plugin::can_open(std::string_view file_name) const
 const std::string &Plugin::name(const std::string &language) const { return in_language(names, language); }
 const std::string &Plugin::note(const std::string &language) const { return in_language(notes, language); }
 
+const std::string &FreeGame::note(const std::string &language) const { return in_language(notes, language); }
+
 const std::vector<std::string> &Plugin::how_to_use(const std::string &language) const
 {
 	static const std::vector<std::string> NONE;
@@ -177,13 +202,17 @@ std::optional<Catalog> parse_catalog(std::string_view text)
 	// The name, so that nothing else signed with the same key passes for it.
 	if (text_of(json.get(), "app") != "xtreme360-plugins" || !(number >= 1 && number <= UINT32_MAX))
 		return std::nullopt;
-	Catalog catalog = { static_cast<uint32_t>(number), {} };
+	Catalog catalog = { static_cast<uint32_t>(number), {}, {} };
 	const cJSON *item;
 	cJSON_ArrayForEach(item, cJSON_GetObjectItemCaseSensitive(json.get(), "plugins")) {
 		// One from the future, that this launcher doesn't understand, doesn't hide the others.
 		auto plugin = read_plugin(item);
 		if (plugin && plugin->url.starts_with("https://") && plugin->url.ends_with('/'))
 			catalog.plugins.push_back(std::move(*plugin));
+	}
+	cJSON_ArrayForEach(item, cJSON_GetObjectItemCaseSensitive(json.get(), "games")) {
+		if (auto game = read_free_game(item))
+			catalog.games.push_back(std::move(*game));
 	}
 	return catalog;
 }

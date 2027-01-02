@@ -27,6 +27,7 @@ struct ServerGame {
 struct ServerIndex {
 	std::string name;
 	std::vector<ServerGame> games;
+	bool saves = false; // whether it keeps copies of the console's saves
 	bool streaming = false; // whether its Xbox 360 games may be played from there: only if it says so
 	bool operator==(const ServerIndex &) const = default;
 };

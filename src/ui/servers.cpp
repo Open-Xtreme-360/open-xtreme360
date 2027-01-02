@@ -123,7 +123,7 @@ const Download *Interface::coming(const Game &game) const
 void Interface::follow_downloads(float seconds)
 {
 	constexpr float LASTS = 2.2f;
-	sheen_ = std::fmod(sheen_ + seconds / LASTS, 1.0f);
+	sheen_ = still ? 0 : std::fmod(sheen_ + seconds / LASTS, 1.0f);
 	for (auto &[id, share] : filled_) {
 		if (const Download *const download = download_of(id))
 			share += (share_of(*download) - share) * (1 - std::exp(-5 * seconds));
@@ -328,7 +328,8 @@ std::string Interface::download_text(const Download &download) const
 {
 	static constexpr const char *ERRORS[] = { "download_wait", "download_network", "download_space", "download_exists", "download_damaged", "download_storage", "download_server" };
 	switch (download.state) {
-	case Download::Waiting: return texts_.get("download_wait");
+	case Download::Waiting:
+		return texts_.get(saves_.state == SaveBackupStatus::Copying || saves_.state == SaveBackupStatus::Restoring ? "download_saves_first" : "download_wait");
 	case Download::Running: return download.speed ? speed_text(download.speed) : texts_.get("download_starting");
 	case Download::Retrying: return texts_.get("download_retry", { std::to_string(std::max(1, download.retry_in)) });
 	case Download::Paused: return texts_.get("download_paused");
@@ -350,8 +351,17 @@ void Interface::draw_offer(Canvas &canvas, const Box &box, const Game &game, boo
 	constexpr float HEIGHT = 36;
 	const Box strip = { box.x, box.y + box.h - HEIGHT, box.w, HEIGHT };
 	canvas.fill(strip, DARK, 0.82f, to_the_end ? std::min(radius(), HEIGHT / 2) : 0, ImDrawFlags_RoundCornersBottom);
-	canvas.text(Font::DisplayBold, 18, strip.x + 12, strip.y + HEIGHT / 2, INK, std::to_string(static_cast<int>(share_of(*download) * 100)) + "%");
-	canvas.text(Font::Text, 15, strip.x + strip.w - 12, strip.y + HEIGHT / 2, download->state == Download::Failed ? STAR : DIM, download_text(*download), Align::Right, strip.w - 72);
+	// Alone on a narrow cover, and always so for a speed, whose width changes.
+	constexpr uint32_t LONG_SPEED = 888'000'000;
+	const std::string part = std::to_string(static_cast<int>(share_of(*download) * 100)) + "%", text = download_text(*download);
+	const bool running = download->state == Download::Running, failed = download->state == Download::Failed;
+	const float room = strip.w - 72, middle = strip.y + HEIGHT / 2;
+	if (Canvas::text_width(Font::Text, NOTE, running ? speed_text(LONG_SPEED) : text) > room) {
+		canvas.text(Font::DisplayBold, NOTE, strip.x + strip.w / 2, middle, failed ? STAR : INK, part, Align::Center);
+		return;
+	}
+	canvas.text(Font::DisplayBold, NOTE, strip.x + 12, middle, INK, part);
+	canvas.text(Font::Text, NOTE, strip.x + strip.w - 12, middle, failed ? STAR : DIM, text, Align::Right, room);
 }
 
 void Interface::ask_search()
@@ -380,22 +390,22 @@ void Interface::draw_search_bar(Canvas &canvas, const Box &box, float end) const
 	canvas.ring(box.x + 26, middle - 2, 7, DIM, 2.2f);
 	canvas.line({ { box.x + 31, middle + 3 }, { box.x + 37, middle + 9 } }, DIM, 2.4f);
 	const std::string count = texts_.get(games_.shown.size() == 1 ? "games_count_one" : "games_count", { std::to_string(games_.shown.size()) });
-	const float counted = canvas.text(Font::Text, 17, box.x + box.w - 18, middle, DIM, count, Align::Right);
-	const float typed = canvas.text(Font::Text, 20, box.x + 50, middle, looking_for_.empty() ? TAB_DIM : INK, looking_for_.empty() && !typing ? texts_.get("games_search") : looking_for_,
+	const float counted = canvas.text(Font::Text, NOTE, box.x + box.w - 18, middle, DIM, count, Align::Right);
+	const float typed = canvas.text(Font::Text, BODY, box.x + 50, middle, looking_for_.empty() ? TAB_DIM : INK, looking_for_.empty() && !typing ? texts_.get("games_search") : looking_for_,
 		Align::Left, box.w - 84 - counted);
 	if (typing) {
 		canvas.fill({ box.x + 53 + (looking_for_.empty() ? 0 : typed), middle - 13, 2, 26 }, theme_.accent);
 		return;
 	}
 	// What opens the keyboard, and what's wrong with a server.
-	const float label = canvas.text(Font::Text, 18, end, middle, DIM, texts_.get("games_keyboard"), Align::Right);
+	const float label = canvas.text(Font::Text, NOTE, end, middle, DIM, texts_.get("games_keyboard"), Align::Right);
 	const Box key = { end - label - 48, middle - 13, 38, 26 };
 	canvas.outline(key, EDGE, 8, 2);
-	canvas.text(Font::TextSemiBold, 14, key.x + key.w / 2, middle, INK, "LS", Align::Center);
+	canvas.text(Font::TextSemiBold, CAP, key.x + key.w / 2, middle, INK, "LS", Align::Center);
 	static constexpr const char *STATES[] = { "server_looking", "server_games", "server_unreachable", "server_refused", "server_wrong" };
 	const auto worst = std::max_element(servers_.begin(), servers_.end(), [](const GameServer &a, const GameServer &b) { return rank(a.state) < rank(b.state); });
 	if (worst != servers_.end() && worst->state != GameServer::Ready)
-		canvas.text(Font::Text, 17, key.x - 20, middle, worst->state == GameServer::Looking ? DIM : STAR, texts_.get(STATES[worst->state]), Align::Right, key.x - box.x - box.w - 40);
+		canvas.text(Font::Text, NOTE, key.x - 20, middle, worst->state == GameServer::Looking ? DIM : STAR, texts_.get(STATES[worst->state]), Align::Right, key.x - box.x - box.w - 40);
 }
 
 int Interface::rank(GameServer::State state) { return state == GameServer::Ready ? 0 : state == GameServer::Looking ? 1 : 2; }

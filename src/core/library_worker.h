@@ -38,9 +38,9 @@ public:
 	void post(std::function<void()> job);
 	// Another file of the user's, as save_kept() does; of several to one path, only the newest.
 	void save_text(std::string path, std::string text, Rewrite rewrite = nullptr);
-	// Adds up the folder a game is in. Only the newest is measured if several wait.
-	void measure(std::string game_path);
-	// The game's path and its folder's size, 0 if it couldn't be read, once.
+	// Adds up what a game takes, as game_bytes() does. Only the newest is measured if several wait.
+	void measure(Game game, bool installed);
+	// The game's path and its size, 0 if it couldn't be read, once.
 	std::optional<std::pair<std::string, uint64_t>> take_measure();
 	// Once for each scan that ended. Costs next to nothing while there's none, so every frame can ask.
 	std::optional<std::vector<Game>> take_scan();
@@ -57,7 +57,7 @@ private:
 	std::optional<SavedLibrary> to_save_;
 	std::map<std::string, std::pair<std::string, Rewrite>> texts_;
 	std::vector<std::function<void()>> jobs_;
-	std::string to_measure_;
+	std::optional<std::pair<Game, bool>> to_measure_;
 	std::optional<std::pair<std::string, uint64_t>> measured_;
 	std::vector<Game> found_;
 	std::atomic<bool> ready_ = false;

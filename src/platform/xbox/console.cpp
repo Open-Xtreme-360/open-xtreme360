@@ -5,6 +5,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <dirent.h>
 #include <initializer_list>
 #include <map>
 #include <string>
@@ -13,6 +14,7 @@
 #include <utility>
 
 #include "play/network_link.h"
+#include "services/updater.h"
 #include "xsdk/kernel.h"
 #include "xsdk/log.h"
 #include "xsdk/xam.h"
@@ -26,6 +28,9 @@ constexpr uint32_t ORDINAL_SET_SYSTEM_TIME = 0xF9;
 constexpr uint32_t ORDINAL_USER_LOGON = 0x20B;
 constexpr uint32_t ORDINAL_PROFILE_CREATE_ENUMERATOR = 0x231;
 constexpr uint32_t ORDINAL_PROFILE_ENUMERATE = 0x232;
+constexpr uint32_t ORDINAL_ENUMERATE = 0x250;
+constexpr uint32_t ORDINAL_TITLES_PLAYED_CREATE_ENUMERATOR = 0x2F3;
+constexpr uint32_t ORDINAL_GET_CONSOLE_ID = 0x246;
 constexpr uint32_t ORDINAL_XEX_LOAD_IMAGE = 0x199;
 constexpr uint32_t ORDINAL_CONTENT_OPEN_FILE = 0x269;
 constexpr uint32_t ORDINAL_INPUT_CAPABILITIES_EX = 0x2AD;
@@ -113,6 +118,22 @@ std::optional<Temperatures> read_temperatures()
 			return std::nullopt;
 	}
 	return Temperatures{ values[0], values[1], values[2], values[3] };
+}
+
+void set_fan(int percent)
+{
+	constexpr uint8_t PROCESSOR_FAN = 0x94, GRAPHICS_FAN = 0x89, AUTOMATIC = 0x7F, MANUAL = 0x80;
+	constexpr int LEAST = 45; // under it a fan may not turn
+	const uint8_t speed = percent < LEAST ? AUTOMATIC : static_cast<uint8_t>(std::min(percent, 100) | MANUAL);
+	using SendMessage = void (*)(const void *request, void *reply);
+	static const auto send = find_export<SendMessage>("xboxkrnl.exe", ORDINAL_SEND_SMC_MESSAGE);
+	if (!send)
+		return;
+	for (const uint8_t fan : { PROCESSOR_FAN, GRAPHICS_FAN }) {
+		alignas(16) const uint8_t request[16] = { fan, speed };
+		send(request, nullptr);
+	}
+	xsdk_log_write("fan: %d%%", percent);
 }
 
 Disc read_disc()
@@ -319,6 +340,47 @@ std::optional<Profile> signed_in()
 	return std::nullopt;
 }
 
+std::vector<PlayedTitle> played_titles(uint32_t user)
+{
+	// Both as Xenia's xam_user.cc and xam_enum.cc have them.
+	using CreateEnumerator = uint32_t (*)(uint32_t title, uint32_t user, uint64_t profile, uint32_t from, uint32_t count, uint32_t *bytes, HANDLE *enumerator);
+	using Enumerate = uint32_t (*)(HANDLE enumerator, uint32_t flags, void *buffer, uint32_t bytes, uint32_t *count, void *overlapped);
+	constexpr uint32_t AT_ONCE = 16, TITLES_MAX = 2000, ENTRY_LEAST = 12;
+	static const auto create = find_export<CreateEnumerator>("xam.xex", ORDINAL_TITLES_PLAYED_CREATE_ENUMERATOR);
+	static const auto enumerate = find_export<Enumerate>("xam.xex", ORDINAL_ENUMERATE);
+	std::vector<PlayedTitle> titles;
+	uint32_t bytes = 0;
+	HANDLE enumerator = 0;
+	const uint32_t created = create && enumerate ? create(0, user, 0, 0, AT_ONCE, &bytes, &enumerator) : ~0u;
+	if (created != ERROR_SUCCESS || bytes / AT_ONCE < ENTRY_LEAST) {
+		xsdk_log_write("profile: listing what it played gave 0x%08X, %u bytes", static_cast<unsigned>(created), static_cast<unsigned>(bytes));
+		if (created == ERROR_SUCCESS)
+			(void)NtClose(enumerator);
+		return titles;
+	}
+	// In words, as the entries hold some.
+	std::vector<uint64_t> buffer((bytes + 7) / 8);
+	const auto *const data = reinterpret_cast<const uint8_t *>(buffer.data());
+	const size_t entry = bytes / AT_ONCE;
+	uint32_t count = 0, result = ERROR_SUCCESS;
+	while (titles.size() < TITLES_MAX) {
+		count = 0;
+		result = enumerate(enumerator, 0, buffer.data(), bytes, &count, nullptr);
+		if (result != ERROR_SUCCESS || count == 0)
+			break;
+		for (uint32_t i = 0; i < std::min(count, AT_ONCE); i++) {
+			// The title's ID, how many achievements it has and how many of them the profile has.
+			PlayedTitle title;
+			memcpy(&title, data + i * entry, sizeof title);
+			if (title.id && title.achievements && title.unlocked <= title.achievements)
+				titles.push_back(title);
+		}
+	}
+	(void)NtClose(enumerator);
+	xsdk_log_write("profile: %u titles with achievements, and the list ended with 0x%08X", static_cast<unsigned>(titles.size()), static_cast<unsigned>(result));
+	return titles;
+}
+
 bool put_pad_first(uint32_t user)
 {
 	// What XamDeviceRemap runs, found by reading XAM in memory: the function itself refuses when a place is empty, as the first is
@@ -341,6 +403,49 @@ bool put_pad_first(uint32_t user)
 	std::swap(from[0], from[user]);
 	call(reinterpret_cast<Remap>(REMAP), nullptr, PROCESSOR, from, nullptr);
 	return true;
+}
+
+extern "C" HANDLE xsdk_file_handle(int fd); // xsdk's own, in its src/file_private.h
+
+std::optional<std::vector<x360::FileEntry>> list_hard_drive(const std::string &folder)
+{
+	constexpr size_t NAME_MOST = 256;
+	constexpr auto NO_MORE = static_cast<NTSTATUS>(0x80000006), NO_SUCH = static_cast<NTSTATUS>(0xC000000F);
+	static const ANSI_STRING ALL = ansi("*");
+	if (!folder.starts_with("hdd:/"))
+		return std::nullopt;
+	std::vector<x360::FileEntry> entries;
+	DIR *const directory = opendir(folder.c_str());
+	if (!directory)
+		return entries;
+	const HANDLE handle = xsdk_file_handle(dirfd(directory));
+	uint64_t buffer[(sizeof(FILE_DIRECTORY_INFORMATION) + NAME_MOST + 7) / 8];
+	bool first = true, whole = false;
+	while (handle) {
+		memset(buffer, 0, sizeof buffer);
+		IO_STATUS_BLOCK io;
+		const NTSTATUS status = NtQueryDirectoryFile(handle, 0, nullptr, nullptr, &io, reinterpret_cast<FILE_DIRECTORY_INFORMATION *>(buffer), sizeof buffer,
+			first ? &ALL : nullptr, first);
+		first = false;
+		if (!NT_SUCCESS(status)) {
+			whole = status == NO_MORE || status == NO_SUCH;
+			break;
+		}
+		for (size_t at = 0;;) {
+			const auto *const one = reinterpret_cast<const FILE_DIRECTORY_INFORMATION *>(reinterpret_cast<const char *>(buffer) + at);
+			if (at + sizeof *one + one->file_name_length > sizeof buffer)
+				break;
+			const std::string name(one->file_name, one->file_name_length);
+			const bool inside = one->attributes & FILE_ATTRIBUTE_DIRECTORY;
+			if (!name.empty() && name != "." && name != "..")
+				entries.push_back({ name, inside, inside ? 0 : one->end_of_file });
+			if (!one->next_entry_offset)
+				break;
+			at += one->next_entry_offset;
+		}
+	}
+	(void)closedir(directory);
+	return whole ? std::optional(std::move(entries)) : std::nullopt;
 }
 
 void leave_to_firmware(Firmware action)
@@ -411,4 +516,29 @@ std::string load_plugin(const char *file_name, const char *device_path)
 	*type = old_type;
 	xsdk_log_write("console: XexLoadImage(%s): 0x%08X", device_path, static_cast<unsigned>(status));
 	return NT_SUCCESS(status) ? std::string() : text("XexLoadImage falhou: 0x%08X", static_cast<unsigned>(status));
+}
+
+static std::string mark_of(const std::string &text)
+{
+	constexpr size_t DIGITS = 16;
+	std::string mark = x360::sha256(text).substr(0, DIGITS);
+	std::transform(mark.begin(), mark.end(), mark.begin(), [](char c) { return c >= 'a' ? static_cast<char>(c - 'a' + 'A') : c; });
+	return mark;
+}
+
+std::string drive_mark(const std::string &console, uint64_t bytes) { return mark_of(console + " drive " + std::to_string(bytes)); }
+
+std::string console_mark()
+{
+	// Five bytes, and then the same as twelve digits.
+	using GetConsoleId = NTSTATUS (*)(uint8_t *id, char *digits);
+	constexpr size_t ID_BYTES = 5;
+	static const auto get = find_export<GetConsoleId>("xboxkrnl.exe", ORDINAL_GET_CONSOLE_ID);
+	uint8_t id[16] = {};
+	const NTSTATUS status = get ? get(id, nullptr) : -1;
+	if (!NT_SUCCESS(status) || std::all_of(id, id + ID_BYTES, [](uint8_t byte) { return byte == 0; })) {
+		xsdk_log_write("console: its ID: 0x%08X", static_cast<unsigned>(status));
+		return "";
+	}
+	return mark_of("xtreme360 saves of " + std::string(reinterpret_cast<const char *>(id), ID_BYTES));
 }

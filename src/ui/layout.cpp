@@ -14,7 +14,7 @@ constexpr float LEFT = 64, TOP = 104, WIDTH = 1152, HEIGHT = 520;
 void place_covers(Placement &placement, size_t size, size_t count, bool names)
 {
 	constexpr size_t COLUMNS[] = { 9, 7, 5 };
-	constexpr float GAP = 18;
+	constexpr float GAP = 26;
 	const size_t columns = COLUMNS[size];
 	const float w = (WIDTH - GAP * static_cast<float>(columns - 1)) / static_cast<float>(columns);
 	placement.label = size && names ? 52 : 0;
@@ -27,7 +27,7 @@ void place_covers(Placement &placement, size_t size, size_t count, bool names)
 void place_mosaic(Placement &placement, size_t size, size_t count, bool names)
 {
 	constexpr size_t COLUMNS[] = { 8, 6, 4 }, ROWS[] = { 4, 3, 2 };
-	constexpr float GAP = 14;
+	constexpr float GAP = 24;
 	const size_t columns = COLUMNS[size], rows = ROWS[size];
 	const float w = (WIDTH - GAP * static_cast<float>(columns - 1)) / static_cast<float>(columns);
 	const float h = (HEIGHT - GAP * static_cast<float>(rows - 1)) / static_cast<float>(rows);
@@ -58,7 +58,7 @@ void place_mosaic(Placement &placement, size_t size, size_t count, bool names)
 void place_showcase(Placement &placement, size_t size, size_t count)
 {
 	constexpr float WIDTHS[] = { 82, 96, 114 };
-	constexpr float GAP = 14;
+	constexpr float GAP = 22;
 	const float w = WIDTHS[size], h = w * 4 / 3;
 	placement.sideways = true;
 	for (size_t i = 0; i < count; i++)
@@ -120,7 +120,7 @@ Placement place_apps(bool list, size_t count)
 {
 	constexpr size_t COLUMNS = 3;
 	const size_t columns = list ? 1 : COLUMNS;
-	const float gap = list ? 12 : 16, h = list ? 92 : 236;
+	const float gap = list ? 16 : 24, h = list ? 92 : 236;
 	const float w = (WIDTH - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
 	Placement placement;
 	placement.view = { LEFT, TOP + 12, WIDTH, HEIGHT - 12 };

@@ -214,24 +214,26 @@ void Interface::outline_look(Canvas &canvas, const Box &box, float corner, uint3
 // The themes, and under them what makes one's own, on a page that goes down.
 void Interface::draw_look(Canvas &canvas, float seconds)
 {
-	constexpr float VALUES = 516, TOP = 190, HEADING = 50, LINES_HEIGHT = 384; // the heading ends at the top
-	constexpr Box VIEW = { INSIDE - 8, TOP - 10, INSIDE_WIDTH + 16, 438 };
+	constexpr float VALUES = 516, TOP = 190, HEADING = 50, TITLE_Y = 150;
+	constexpr Box VIEW = { INSIDE - 8, 126, INSIDE_WIDTH + 16, 492 };
 	const bool focused = inside_ && !covered();
-	const Theme &kept = look_before_ ? *look_before_ : theme_;
-	canvas.text(Font::DisplayExtraBold, 30, INSIDE, 150, INK, texts_.get("look_title"));
-	canvas.text(Font::Text, 17, INSIDE + INSIDE_WIDTH, 152, DIM, texts_.get(themes_.size() < THEMES_MAX ? "themes_note" : "themes_full"), Align::Right);
+	const Theme &kept = kept_look();
 	canvas.clip(VIEW);
-	const float top = TOP - look_scroll_, heading = draw_themes(canvas, top), all = heading - top + HEADING + LINES_HEIGHT, last = std::max(0.0f, all - VIEW.h);
+	// Each part's title goes along with it, and is at the top when it's its turn.
+	const float top = TOP - look_scroll_, heading = draw_themes(canvas, top), last = heading + 14 - top + TOP - TITLE_Y, all = VIEW.h + last;
+	canvas.text(Font::DisplayExtraBold, TITLE, INSIDE, TITLE_Y - look_scroll_, INK, texts_.get("look_themes"));
+	if (themes_.size() >= THEMES_MAX)
+		canvas.text(Font::Text, NOTE, INSIDE + INSIDE_WIDTH, TITLE_Y + 2 - look_scroll_, DIM, texts_.get("themes_full"), Align::Right);
+	canvas.text(Font::DisplayExtraBold, TITLE, INSIDE, heading + 14, INK, texts_.get("look_own_title"));
 	approach(look_scroll_, look_line_ == Themes ? 0 : last, seconds);
-	canvas.text(Font::DisplayBold, 23, INSIDE, heading + 14, INK, texts_.get("look_own_title"));
-	const auto label = [&](float y, const char *key) { canvas.text(Font::Text, 20, INSIDE, y, INK, texts_.get(key)); };
+	const auto label = [&](float y, const char *key) { canvas.text(Font::Text, BODY, INSIDE, y, INK, texts_.get(key)); };
 	const float first = heading + HEADING + 22;
 	const float LINES_Y[] = { 0, first, first + 56, first + 109, first + 162, first + 215, first + 252 };
 	const auto word = [&](const auto &list, size_t line, size_t at) {
 		float x = VALUES, width = 0;
 		for (size_t i = 0; i <= at; i++) {
 			x += i ? width + 10 : 0;
-			width = Canvas::text_width(Font::Text, 20, texts_.get(list[i].name)) + 44;
+			width = Canvas::text_width(Font::Text, BODY, texts_.get(list[i].name)) + 44;
 		}
 		return Box{ x, LINES_Y[line] - 21, width, 42 };
 	};
@@ -275,7 +277,7 @@ void Interface::draw_look(Canvas &canvas, float seconds)
 	const auto words = [&](size_t line, const auto &list) {
 		for (size_t i = 0; i < std::size(list); i++) {
 			const Box box = place(line, i);
-			canvas.text(Font::Text, 20, box.x + box.w / 2, LINES_Y[line], is_chosen(line, i) ? text_color_on(theme_.accent) : INK, texts_.get(list[i].name), Align::Center);
+			canvas.text(Font::Text, BODY, box.x + box.w / 2, LINES_Y[line], is_chosen(line, i) ? text_color_on(theme_.accent) : INK, texts_.get(list[i].name), Align::Center);
 		}
 	};
 	words(Corners, CORNERS);
@@ -297,7 +299,7 @@ void Interface::draw_look(Canvas &canvas, float seconds)
 			pen(box.x + 61, box.y + 23, INK);
 		else
 			canvas.outline(box, INK, corner, 1, 0.12f);
-		canvas.text(Font::Text, 18, box.x, box.y + 64, INK, texts_.get(own ? "look_own" : GROUNDS[i].name), Align::Left, 122);
+		canvas.text(Font::Text, NOTE, box.x, box.y + 64, INK, texts_.get(own ? "look_own" : GROUNDS[i].name), Align::Left, 122);
 	}
 	for (const size_t line : { Accent, Ground })
 		outline(place(line, chosen(kept, line)), corner_of(line), EDGE);
@@ -305,7 +307,7 @@ void Interface::draw_look(Canvas &canvas, float seconds)
 		outline(now, corner_of(look_line_), theme_.accent);
 	canvas.unclip();
 	if (last > 0) {
-		const Box track = { INSIDE + INSIDE_WIDTH + 14, TOP, 4, VIEW.h - 26 };
+		const Box track = { INSIDE + INSIDE_WIDTH + 14, VIEW.y + 16, 4, VIEW.h - 32 };
 		const float part = track.h * VIEW.h / all;
 		canvas.fill({ track.x, track.y + (track.h - part) * look_scroll_ / last, track.w, part }, focused ? theme_.accent : HINT, 1, 2);
 	}
@@ -316,7 +318,7 @@ void Interface::draw_picker(Canvas &canvas) const
 	draw_side(canvas, 1);
 	constexpr float X = 1280 - PANEL + 32, W = PANEL - 64;
 	const Hsv &color = picker_->color;
-	canvas.text(Font::DisplayExtraBold, 30, X, 54, INK, texts_.get(picker_->background ? "picker_ground" : "look_own"));
+	canvas.text(Font::DisplayExtraBold, TITLE, X, 54, INK, texts_.get(picker_->background ? "picker_ground" : "look_own"));
 	const Box square = { X, 98, W, 300 };
 	canvas.tones(square, color_of({ color.hue, 1, 1 }), radius());
 	if (picker_->background)
@@ -334,19 +336,19 @@ void Interface::draw_picker(Canvas &canvas) const
 	for (const bool right : { false, true }) {
 		const Box key = { right ? X + W - 38 : X, 424, 38, 28 };
 		canvas.outline(key, KEY_EDGE, 8, 2);
-		canvas.text(Font::TextSemiBold, 15, key.x + 19, 438, DIM, right ? "RB" : "LB", Align::Center);
+		canvas.text(Font::TextSemiBold, CAP, key.x + 19, 438, DIM, right ? "RB" : "LB", Align::Center);
 	}
 	const Box sample = { X, 480, 86, 86 };
 	canvas.fill(sample, shown, 1, radius());
 	canvas.outline(sample, EDGE, radius(), 1.5f);
-	canvas.text(Font::DisplayExtraBold, 26, sample.x + 43, sample.y + 43, picker_->background ? INK : text_color_on(shown), "Aa", Align::Center);
+	canvas.text(Font::DisplayExtraBold, HEAD, sample.x + 43, sample.y + 43, picker_->background ? INK : text_color_on(shown), "Aa", Align::Center);
 	char hex[8], rgb[32];
 	snprintf(hex, sizeof hex, "#%06X", static_cast<unsigned>(shown));
 	snprintf(rgb, sizeof rgb, "R %u  G %u  B %u", static_cast<unsigned>(shown >> 16), static_cast<unsigned>(shown >> 8 & 0xFF), static_cast<unsigned>(shown & 0xFF));
-	canvas.text(Font::DisplayBold, 27, X + 104, 508, INK, hex);
-	canvas.text(Font::Text, 18, X + 104, 541, DIM, rgb);
+	canvas.text(Font::DisplayBold, HEAD, X + 104, 508, INK, hex);
+	canvas.text(Font::Text, NOTE, X + 104, 541, DIM, rgb);
 	const bool weak = contrast(theme_.accent, theme_.surface) < 3;
-	canvas.paragraph(Font::Text, 17, X, 598, weak ? STAR : DIM, texts_.get(weak ? "picker_weak" : picker_->background ? "picker_dark" : "picker_used"), W, 2);
+	canvas.paragraph(Font::Text, NOTE, X, 598, weak ? STAR : DIM, texts_.get(weak ? "picker_weak" : picker_->background ? "picker_dark" : "picker_used"), W, 2);
 }
 
 } // namespace x360

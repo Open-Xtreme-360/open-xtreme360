@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <set>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -14,6 +15,7 @@
 #include "imgui.h"
 #include "imgui_impl_xsdk.h"
 #include "platform/xbox/console.h"
+#include "platform/xbox/hard_drive.h"
 #include "platform/xbox/https.h"
 #include "ui/assets.h"
 #include "ui/canvas.h"
@@ -33,10 +35,11 @@ namespace {
 constexpr char ACCOUNT_FILE[] = "game:/ftp.json";
 constexpr char LIBRARY_FILE[] = "game:/library.json";
 constexpr char PROFILE_FILE[] = "game:/profile.txt";
-constexpr char DOWNLOADS_FOLDER[] = "hdd:/Xtreme360/downloads"; // where the games go too, wherever this is
+constexpr char DOWNLOADS_FOLDER[] = "Xtreme360/downloads"; // where the games go too, wherever this is
 constexpr char CATALOG_URL[] = "https://raw.githubusercontent.com/Open-Xtreme-360/open-xtreme360/main/plugins/catalog.json";
 constexpr char PROGRAM_FILE[] = "game:/default.xex", PREVIOUS_FILE[] = "game:/previous.xex";
 constexpr char RELEASES_URL[] = "https://api.github.com/repos/Open-Xtreme-360/open-xtreme360/releases?per_page=10";
+constexpr char FREE_GAMES_FOLDER[] = "Roms";
 constexpr char INTERNAL_FOLDER[] = "xtmu:/Xtreme360";
 constexpr char INTERNAL_CHECK[] = "xtmu:/Xtreme360/check";
 constexpr char HARD_DRIVE_CHECK[] = "hdd:/Xtreme360/check";
@@ -57,13 +60,22 @@ std::string rewrite_account(const std::string &text)
 
 std::vector<LanguageFile> languages()
 {
-	return { { "en", parse_language(assets::lang_en()) }, { "pt-BR", parse_language(assets::lang_pt_br()) } };
+	return { { "en", parse_language(assets::lang_en()) }, { "pt-BR", parse_language(assets::lang_pt_br()) }, { "es", parse_language(assets::lang_es()) } };
+}
+
+static const char *consoles_language()
+{
+	switch (xsdk_system_language()) {
+	case XSDK_LANGUAGE_PORTUGUESE: return "pt-BR";
+	case XSDK_LANGUAGE_SPANISH: return "es";
+	default: return "en";
+	}
 }
 
 Launcher::Launcher() : Launcher(load_kept(THEME_FILE, KEPT_BYTES_MAX), load_kept(SETTINGS_FILE, KEPT_BYTES_MAX)) {}
 
 Launcher::Launcher(const KeptFile &theme, const KeptFile &settings)
-	: interface_(parse_theme(theme.text), languages(), xsdk_system_language() == XSDK_LANGUAGE_PORTUGUESE ? "pt-BR" : "en",
+	: interface_(parse_theme(theme.text), languages(), consoles_language(),
 		  parse_settings(settings.text))
 {
 	const KeptFile library = load_kept(LIBRARY_FILE, LIBRARY_BYTES_MAX), account = load_kept(ACCOUNT_FILE, KEPT_BYTES_MAX);
@@ -78,6 +90,7 @@ Launcher::Launcher(const KeptFile &theme, const KeptFile &settings)
 	bad_memory_ = internal_memory_ && has_bad_storage(INTERNAL_CHECK);
 	status_.version = XTREME360_VERSION;
 	status_.art = [this](const Game &game, Art kind) { return art(game, kind); };
+	status_.blurred_art = [this](const Game &game) { return blurred_art(game); };
 	const auto known = parse_ftp_account(account.text);
 	if (known)
 		account_ = *known;
@@ -202,15 +215,25 @@ void Launcher::start_threads()
 	const bool usual = std::string_view(ExLoadedImageName ? ExLoadedImageName : "").ends_with("\\default.xex");
 	updater_.emplace(UpdateSettings{ XTREME360_VERSION, RELEASES_URL, std::string(assets::update_key()), PROGRAM_FILE,
 		usual ? PREVIOUS_FILE : "", https_get, [] { (void)xsdk_thread_move(INTERNET_THREAD); } });
-	store_.emplace(PluginSettings{ PLUGINS_FOLDER, XTREME360_VERSION, CATALOG_URL, std::string(assets::update_key()), https_get,
-		[] { (void)xsdk_thread_move(INTERNET_THREAD); } });
+	std::string catalog = CATALOG_URL, key(assets::update_key());
+	Fetch fetch = https_get;
+#ifdef XTREME360_DEV
+	// A catalog that isn't published yet, to try it: its address, and the key it's signed with beside it.
+	if (const std::string other = load_file("game:/dev-catalog", 300); !other.empty()) {
+		catalog = other;
+		key = load_file("game:/dev-catalog.pem", 4096);
+		fetch = web_get;
+	}
+#endif
+	store_.emplace(PluginSettings{ PLUGINS_FOLDER, XTREME360_VERSION, catalog, key, fetch,
+		[] { (void)xsdk_thread_move(INTERNET_THREAD); }, hard_drive() + FREE_GAMES_FOLDER });
 	plugin_changes_ = 0;
 	servers_.emplace(web_get, [] { (void)xsdk_thread_move(INTERNET_THREAD); });
 	server_changes_ = downloads_arrived_ = 0;
 	servers_asked_ = false;
 	DownloadSettings downloads;
-	downloads.drive = "hdd:/";
-	downloads.folder = DOWNLOADS_FOLDER;
+	downloads.drive = hard_drive();
+	downloads.folder = hard_drive() + DOWNLOADS_FOLDER;
 	downloads.pull = open_pull();
 	downloads.fetch = web_get;
 	downloads.free_bytes = [](const std::string &) {
@@ -219,7 +242,12 @@ void Launcher::start_threads()
 	};
 	downloads.on_thread = [] { (void)xsdk_thread_move(INTERNET_THREAD); };
 	downloads_.emplace(std::move(downloads));
+	saves_.emplace(SaveBackup::Settings{ web_get, open_pull(), open_push(), [] { (void)xsdk_thread_move(INTERNET_THREAD); } });
+	saves_of_ = {};
+	saves_from_.reset();
+	saves_changes_ = 0;
 	worker_.emplace(LIBRARY_FILE, [] { (void)xsdk_thread_move(DISK_THREAD); });
+	start_sounds();
 	start_ftp();
 }
 
@@ -227,15 +255,47 @@ void Launcher::start_threads()
 void Launcher::stop_threads()
 {
 	brought_->closing = true;
+#ifdef XTREME360_DEV
+	while (remote.stuck)
+		std::this_thread::sleep_for(std::chrono::seconds(1));
+#endif
+	sounds_.reset();
 	cover_loader_.reset();
 	updater_.reset();
 	store_.reset();
 	servers_.reset();
 	downloads_.reset();
+	saves_.reset();
 	runner_.reset();
 	worker_.reset();
 	checker_.reset();
 	ftp_.reset();
+	if (fan_now_ && fan_now_ < FAN_IN_GAMES)
+		set_fan(fan_now_ = 0);
+}
+
+void Launcher::start_sounds()
+{
+	if (interface_.settings().sounds == SoundStyle::Off)
+		sounds_.reset();
+	else if (!sounds_)
+		sounds_.emplace(SPARE_THREAD);
+}
+
+// Tells the fan what's chosen, unless it's too hot for that or there's no telling.
+void Launcher::watch_fan()
+{
+	const bool rested = fan_rests_;
+	const int chosen = interface_.settings().fan;
+	const Heat heat = status_.heat.value_or(Heat{});
+	const int wanted = status_.heat ? fan_for(chosen, std::max({ heat.cpu, heat.gpu, heat.memory }), fan_rests_) : 0;
+	if (fan_rests_ && !rested)
+		interface_.say("fan_hot");
+	if (wanted == fan_now_)
+		return;
+	fan_now_ = wanted;
+	tell("The fan:", wanted ? std::to_string(wanted) + "%" : "the console's own control");
+	worker_->post([wanted] { set_fan(wanted); });
 }
 
 // Shows a change to one game at once and saves it.
@@ -295,7 +355,7 @@ void Launcher::measure_next()
 		worker_->save(library_);
 		return;
 	}
-	worker_->measure(std::move(to_measure_.back()));
+	worker_->measure(std::move(to_measure_.back().first), to_measure_.back().second);
 	to_measure_.pop_back();
 }
 
@@ -307,10 +367,14 @@ void Launcher::take_results()
 		interface_.set_library(library_.games);
 		worker_->save(library_);
 		to_measure_.clear();
+		// All of them each time, as a folder may have changed since. What a title installed goes with only one of its discs.
+		std::set<std::pair<std::string, uint32_t>> titles;
 		for (const Game &game : library_.games) {
-			if (!game.size_bytes)
-				to_measure_.push_back(game.path);
+			if (game.kind != GameKind::Rom || !game.size_bytes)
+				to_measure_.emplace_back(game, titles.emplace(game.path.substr(0, game.path.find('/')), game.title_id).second);
 		}
+		// Those with no size yet first.
+		std::stable_partition(to_measure_.begin(), to_measure_.end(), [](const auto &one) { return one.first.size_bytes != 0; });
 		if (!to_measure_.empty())
 			measure_next();
 		std::vector<Game> all = library_.games;
@@ -322,13 +386,24 @@ void Launcher::take_results()
 	}
 	if (const auto measured = worker_->take_measure()) {
 		const auto game = std::find_if(library_.games.begin(), library_.games.end(), [&](const Game &g) { return g.path == measured->first; });
-		if (game != library_.games.end())
+		if (game != library_.games.end() && measured->second)
 			game->size_bytes = measured->second;
 		measure_next();
 	}
 	if (auto readings = brought_->readings.take()) {
 		reading_ = false;
 		interface_.set_drives(readings->drives);
+		save_places_.clear();
+		for (const Drive &drive : readings->drives) {
+			// What tells a drive apart from another in the same port is its size.
+			if (drive.kind != Drive::System && !drive.unreadable && !console_mark_.empty())
+				save_places_.push_back({ drive.root, drive.kind == Drive::HardDrive ? console_mark_ : drive_mark(console_mark_, drive.kind == Drive::Internal ? 0 : drive.total_bytes) });
+		}
+		// Two of the same size can't be told apart, so only the first is copied.
+		for (size_t i = 0; i < save_places_.size(); i++) {
+			const auto same = [&, mark = save_places_[i].mark](const SavePlace &one) { return &one != &save_places_[i] && one.mark == mark; };
+			save_places_.erase(std::remove_if(save_places_.begin() + static_cast<std::ptrdiff_t>(i) + 1, save_places_.end(), same), save_places_.end());
+		}
 		std::vector<std::string> roots;
 		for (const Drive &drive : readings->drives) {
 			if (drive.kind != Drive::Internal && drive.kind != Drive::System && !drive.unreadable)
@@ -341,6 +416,7 @@ void Launcher::take_results()
 				scan();
 		}
 		status_.heat = readings->heat;
+		watch_fan();
 		if (readings->memory) {
 			status_.memory_total = readings->memory->total;
 			status_.memory_used = readings->memory->used;
@@ -351,12 +427,21 @@ void Launcher::take_results()
 		constexpr DiscDrive SHOWN[] = { DiscDrive::Empty, DiscDrive::Disc, DiscDrive::Open };
 		status_.disc = *disc == Disc::Unknown ? std::nullopt : std::optional(SHOWN[static_cast<int>(*disc) - 1]);
 	}
+	if (const auto health = brought_->drive_health.take()) {
+		constexpr const char *STATES[] = { "good", "worn", "about to fail" };
+		tell("The hard drive:", std::string(STATES[health->state]) + ", " + std::to_string(health->moved_sectors) + " sectors moved, "
+			+ std::to_string(health->unreadable_sectors) + " unreadable");
+		if (interface_.set_drive_health(*health))
+			save_settings();
+	}
 	for (int side = 0; side < 2; side++) {
 		if (auto folder = brought_->folders[side].take())
 			interface_.set_folder(side, folder->first, std::move(folder->second));
 	}
 	if (auto found = brought_->found.take())
 		interface_.set_found(found->first, std::move(found->second));
+	if (auto achievements = brought_->achievements.take())
+		interface_.set_achievements(std::move(*achievements));
 	if (const auto images = brought_->images.take())
 		interface_.set_images(*images);
 	if (auto themes = brought_->themes.take())
@@ -396,6 +481,82 @@ void Launcher::take_results()
 	}
 }
 
+// The profile signed in, on the first server that takes saves.
+std::optional<SaveOwner> Launcher::save_owner() const
+{
+	if (!avatar_of_ || save_places_.empty())
+		return std::nullopt;
+	for (const GameServer &server : servers_->list()) {
+		if (server.state == GameServer::Ready && server.index && server.index->saves)
+			return SaveOwner{ server.url, save_places_, avatar_of_ };
+	}
+	return std::nullopt;
+}
+
+// Each time it opens, which is after each game, and when the profile or the server is another. What failed is tried again.
+void Launcher::watch_saves(bool now)
+{
+	constexpr std::chrono::seconds FIRST(8), AGAIN(60), LATER(5 * 60);
+	// They go before the games: they're small, and can't be had again.
+	downloads_->hold(saves_->busy());
+	if (console_mark_.empty())
+		console_mark_ = console_mark();
+	if (!interface_.settings().save_backup)
+		return;
+	const auto owner = save_owner();
+	const SaveBackupStatus status = saves_->status();
+	if (saves_->changes() != saves_changes_ || owner.has_value() != saves_taken_) {
+		saves_changes_ = saves_->changes();
+		saves_taken_ = owner.has_value();
+		interface_.set_saves(saves_taken_, status);
+		const bool failed = status.state == SaveBackupStatus::Failed;
+		if (status.state == SaveBackupStatus::Copied && status.sent)
+			event("Saves: " + std::to_string(status.sent) + " games copied to the server");
+		else if (status.state == SaveBackupStatus::Restored)
+			event("Saves: one was restored");
+		else if (failed && status.problem != saves_problem_)
+			event("Saves: it failed, problem " + std::to_string(status.problem));
+		if (failed || status.state == SaveBackupStatus::Copied)
+			saves_problem_ = status.problem;
+	}
+	if (!owner)
+		return;
+	if (*owner != saves_of_) {
+		saves_of_ = *owner;
+		saves_from_ = Clock::now() + FIRST;
+	} else if (status.state == SaveBackupStatus::Failed && !saves_from_ && !saves_->busy()) {
+		// What someone has to see to isn't worth asking often.
+		const bool theirs = status.problem == SaveBackupStatus::Refused || status.problem == SaveBackupStatus::NoSpace;
+		saves_from_ = Clock::now() + (theirs ? LATER : AGAIN);
+	}
+	if (now || (saves_from_ && Clock::now() >= *saves_from_)) {
+		saves_from_.reset();
+		downloads_->hold(true);
+		saves_->back_up(*owner);
+	}
+}
+
+// Some time after it opens, when the disk has less to do, and then seldom: it only changes along weeks.
+void Launcher::watch_drive_health()
+{
+	constexpr std::chrono::seconds FIRST(20), AGAIN(30 * 60);
+	const auto now = Clock::now();
+	if (!health_asked_)
+		health_asked_ = now - AGAIN + FIRST;
+	if (now - *health_asked_ < AGAIN)
+		return;
+	health_asked_ = now;
+	worker_->post([brought = brought_] {
+		if (brought->closing)
+			return;
+		std::string why;
+		if (const auto health = read_drive_health(&why))
+			brought->drive_health.put(*health);
+		else
+			xsdk_log_write("hard drive: %s", why.c_str());
+	});
+}
+
 // Once a second, as none of it changes faster.
 void Launcher::refresh_status()
 {
@@ -430,6 +591,8 @@ void Launcher::refresh_status()
 		remote.status = text + covers_json(covers) + "}";
 	}
 	status_.checking_memory = checker_ && checking_internal_;
+	watch_drive_health();
+	watch_saves();
 	if (!reading_ && (scanned_.empty() || now % READINGS_SECONDS == 0)) {
 		reading_ = true;
 		worker_->post([brought = brought_, internal = internal_memory_, system = interface_.settings().system_partitions && mount_system_partition()] {
@@ -464,8 +627,17 @@ void Launcher::refresh_profile()
 	// The same one may have changed clothes.
 	avatar_wanted_ = profile.has_value();
 	avatar_user_ = profile ? profile->user : 0;
-	if (!profile)
+	if (!profile) {
+		brought_->achievements.put({});
 		return;
+	}
+	worker_->post([brought = brought_, user = profile->user] {
+		std::map<uint32_t, Achievements> achievements;
+		for (const PlayedTitle &title : played_titles(user)) {
+			achievements[title.id] = { title.unlocked, title.achievements };
+		}
+		brought->achievements.put(std::move(achievements));
+	});
 	char id[17];
 	snprintf(id, sizeof id, "%016llX", static_cast<unsigned long long>(profile->id));
 	if (id == profile_id_)
@@ -549,6 +721,14 @@ bool Launcher::run()
 		const Request request = interface_.update(pressed);
 #ifdef XTREME360_DEV
 		if (const auto wanted = remote.play.take()) {
+			// "xex:" and the path of a program, which may be another copy of this one.
+			if (wanted->starts_with("xex:")) {
+				stop_threads();
+				leave_residents();
+				(void)launch_xex(wanted->substr(4));
+				start_threads();
+				continue;
+			}
 			const auto found = std::find_if(library_.games.begin(), library_.games.end(), [&](const Game &game) { return game.path.contains(*wanted); });
 			// "net:" and part of a path, for one that's played from its server.
 			for (size_t i = 0; wanted->starts_with("net:") && shelf_ && i < shelf_->games.size(); i++) {
@@ -567,7 +747,7 @@ bool Launcher::run()
 #endif
 		if (const auto wanted = remote.open.take()) {
 			const auto found = std::find_if(library_.games.begin(), library_.games.end(), [&](const Game &game) { return game.path == *wanted; });
-			if (found != library_.games.end() && !interface_.held_by_downloads(found->name)) {
+			if (found != library_.games.end() && (!interface_.settings().kids || found->kids) && !interface_.held_by_downloads(found->name)) {
 				const Game game = *found;
 				start(game);
 				last = Clock::now();

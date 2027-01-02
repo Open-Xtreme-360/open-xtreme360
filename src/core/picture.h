@@ -30,9 +30,13 @@ std::optional<Image> make_wide(Bytes file);
 std::optional<Image> make_cover(Bytes file);
 // The middle of it, as a square.
 std::optional<Image> make_square(Bytes file, int side);
+// As it is.
+std::optional<Image> make_plain(Bytes file);
 // Half as wide and high, each pixel from four; the clear ones don't darken the edges.
 Image half_of(const Image &image);
 // DXT1's words, 4 for each block of 4 by 4 pixels, for the image and each half of it.
 std::vector<std::vector<uint16_t>> compress(const Image &image, int levels);
+// Made of compress()'s levels: a small blurred picture, sixteen by nine, to go behind a whole screen. Empty without them.
+Image blurred(const std::vector<std::vector<uint16_t>> &levels, Art art);
 
 } // namespace x360

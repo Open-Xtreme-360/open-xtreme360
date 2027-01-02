@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <unistd.h>
 
+#include "ui/assets.h"
 #include "core/file.h"
 #include "core/playtime.h"
 #include "platform/xbox/console.h"
@@ -198,6 +199,15 @@ void Launcher::watch_plugins()
 	plugins_ = store_->installed();
 	plugins_read_ = true;
 	interface_.set_plugins(plugins_, store_->available());
+	std::vector<FreeGame> games = store_->games();
+	if (!games.empty() && !std::exchange(free_games_asked_, true)) {
+		worker_->post([brought = brought_] {
+			const std::string_view file = assets::free_games();
+			if (auto picture = make_plain({ reinterpret_cast<const uint8_t *>(file.data()), file.size() }))
+				brought->free_games.put(std::move(*picture));
+		});
+	}
+	interface_.set_free_games(std::move(games));
 	if (interface_.settings().auto_update && store_->status().looked && !std::exchange(plugins_updated_, true)) {
 		for (const std::string &id : interface_.plugins_to_update())
 			store_->install(id);

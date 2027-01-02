@@ -15,7 +15,9 @@ X360_ASSET(text_semi_bold)
 X360_ASSET(logos)
 X360_ASSET(update_key)
 X360_ASSET(certificates)
+X360_ASSET(free_games)
 X360_ASSET(lang_en)
 X360_ASSET(lang_pt_br)
+X360_ASSET(lang_es)
 
 } // namespace x360::assets

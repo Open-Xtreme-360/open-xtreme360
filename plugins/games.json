@@ -1,0 +1,121 @@
+[
+	{
+		"id": "adjustris",
+		"name": "Adjustris",
+		"author": "Dave VanEe",
+		"license": "CC0 1.0",
+		"source": "https://github.com/tbsp/Adjustris",
+		"system": "Game Boy",
+		"note": {
+			"en": "Blocks fall as you would expect, but here you also draw your own pieces.",
+			"pt-BR": "Os blocos caem como você espera, mas aqui você também desenha as suas peças.",
+			"es": "Los bloques caen como esperas, pero aquí también dibujas tus propias piezas."
+		},
+		"file": "Adjustris.gb",
+		"size": 32768,
+		"sha256": "b6c8affe6d906419cfc99ff459718f33a1868af03254a2f65cea2a9430394712",
+		"url": "https://github.com/tbsp/Adjustris/releases/download/v1.1/adjustris.gb"
+	},
+	{
+		"id": "dragons-castle",
+		"name": "Dragon's Castle",
+		"author": "Javier Degirolmo (Sik)",
+		"license": "zlib",
+		"source": "https://github.com/sikthehedgehog/dragon",
+		"system": "Mega Drive",
+		"note": {
+			"en": "Merlina, a young witch, goes into the castle to get rid of the dragon that scares her town. A platformer.",
+			"pt-BR": "Merlina, uma jovem bruxa, entra no castelo para acabar com o dragão que assusta a cidade. Jogo de plataforma.",
+			"es": "Merlina, una joven bruja, entra en el castillo para acabar con el dragón que asusta a su pueblo. Juego de plataformas."
+		},
+		"file": "Dragon's Castle.md",
+		"size": 175708,
+		"sha256": "c44c1d349ac7835b9a410ef3f58e9800897726c72be646208cf62dc9c8e0b975",
+		"url": "https://raw.githubusercontent.com/sikthehedgehog/dragon/72ef51b648ee1e5bd1a7e9c6731b95f16cce7f28/witch.bin"
+	},
+	{
+		"id": "libbet",
+		"name": "Libbet and the Magic Floor",
+		"author": "Damian Yerrick, Martin Korth",
+		"license": "zlib",
+		"source": "https://github.com/pinobatch/libbet",
+		"system": "Game Boy",
+		"note": {
+			"en": "Roll Libbet, the boulder girl, over the floor tiles and leave a track on nearly all of them before the exit. A puzzle.",
+			"pt-BR": "Role Libbet, a garota pedra, pelo piso e deixe rastro em quase tudo antes da saída. Um quebra-cabeça.",
+			"es": "Haz rodar a Libbet, la chica roca, por el suelo y deja huella en casi todo antes de la salida. Un rompecabezas."
+		},
+		"file": "Libbet and the Magic Floor.gb",
+		"size": 32768,
+		"sha256": "3607412031c8287cf878299ce96e581e85b852dde703806343b95576fa3ff1a9",
+		"url": "https://github.com/pinobatch/libbet/releases/download/v0.08/libbet.gb"
+	},
+	{
+		"id": "miniplanets",
+		"name": "Miniplanets",
+		"author": "Javier Degirolmo (Sik)",
+		"license": "zlib",
+		"source": "https://github.com/sikthehedgehog/miniplanets",
+		"system": "Mega Drive",
+		"note": {
+			"en": "Run and jump around small 3D planets to save Qisha's children.",
+			"pt-BR": "Corra e pule em volta de pequenos planetas 3D para salvar os filhos de Qisha.",
+			"es": "Corre y salta alrededor de pequeños planetas 3D para salvar a los hijos de Qisha."
+		},
+		"file": "Miniplanets.md",
+		"size": 524288,
+		"sha256": "e8aee1b9fedca87b638a7624709d7f6e1a2aff8a5222083346d1cd63963acbe7",
+		"url": "https://raw.githubusercontent.com/sikthehedgehog/miniplanets/0ac9c395289cc5d0837c96d45e61a27300e8eebc/Miniplanets%20REMIX%20Ver%20(REV04).bin"
+	},
+	{
+		"id": "petris",
+		"name": "Petris",
+		"author": "bbbbbr",
+		"license": "CC BY-NC-SA 4.0",
+		"source": "https://github.com/bbbbbr/Petris",
+		"system": "Game Boy",
+		"note": {
+			"en": "Build pets of all shapes and sizes with the falling pieces. A puzzle with several modes.",
+			"pt-BR": "Monte bichinhos de todas as formas e tamanhos com as peças que caem. Um quebra-cabeça com vários modos.",
+			"es": "Arma mascotas de todas las formas y tamaños con las piezas que caen. Un rompecabezas con varios modos."
+		},
+		"file": "Petris.gbc",
+		"size": 32768,
+		"sha256": "444ef0e9943e16371534d980684fe8ad5a83aa63533741baf8e366582d62a38b",
+		"url": "https://raw.githubusercontent.com/bbbbbr/Petris/8e702a9d331f4b87419ace041a82f42706f30ad1/rom/Petris.gbc"
+	},
+	{
+		"id": "thwaite",
+		"name": "Thwaite",
+		"author": "Damian Yerrick",
+		"license": "GPL-3.0-or-later",
+		"source": "https://github.com/pinobatch/thwaite-nes",
+		"system": "NES",
+		"note": {
+			"en": "Missiles are falling from the sky. Shoot them down with your fireworks.",
+			"pt-BR": "Mísseis caem do céu. Derrube todos com seus fogos de artifício.",
+			"es": "Caen misiles del cielo. Derríbalos con tus fuegos artificiales."
+		},
+		"file": "Thwaite.nes",
+		"size": 24592,
+		"sha256": "a2df24d9c9f72e56c2fdc4c703becc47a5700ad0158da8208247635ebeb3779c",
+		"url": "https://github.com/pinobatch/thwaite-nes/releases/download/v0.04/thwaite.nes"
+	},
+	{
+		"id": "ucity",
+		"name": "uCity",
+		"author": "Antonio Niño Díaz",
+		"license": "GPL-3.0-or-later, CC BY-SA 4.0",
+		"source": "https://codeberg.org/SkyLyrac/ucity",
+		"system": "Game Boy",
+		"note": {
+			"en": "Build and run your own city. It keeps up to 16 of them.",
+			"pt-BR": "Construa e cuide da sua própria cidade. Guarda até 16 delas.",
+			"es": "Construye y dirige tu propia ciudad. Guarda hasta 16."
+		},
+		"file": "uCity.gbc",
+		"size": 131072,
+		"sha256": "9422ee2ca7b7ea1d46b58b2a429fff3f354dfd3e732dee1e7ae6220f148ce6e0",
+		"url": "https://codeberg.org/SkyLyrac/ucity/releases/download/v1.3/ucity.gbc"
+	}
+]

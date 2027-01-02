@@ -49,10 +49,27 @@ inline constexpr char PLUGINS_FOLDER[] = "game:/plugins";
 // Stands for a plug-in where its pictures are asked for: cover.png and background.png in its folder, as beside a game.
 Game plugin_face(const Plugin &plugin);
 
-// The plug-ins that can be installed from the launcher, as the project publishes and signs them.
+// A game its author lets everyone have, for one of the consoles the emulators play. It comes from the author's own address.
+struct FreeGame {
+	std::string id, name, author, license;
+	std::string source; // the author's page
+	std::string system; // such as "Game Boy", which is also its folder in Roms
+	std::map<std::string, std::string> notes; // by language, always in "en"
+	PluginFile file;
+	std::string url; // the file's
+	bool here = false; // on the hard drive
+
+	const std::string &note(const std::string &language) const;
+	std::string path() const { return system + "/" + file.name; } // in Roms
+};
+// Before its id, where a plug-in's is asked for, as no plug-in's has a slash.
+inline constexpr char FREE_GAME[] = "games/";
+
+// The plug-ins and the games that can be installed from the launcher, as the project publishes and signs them.
 struct Catalog {
 	uint32_t number = 0; // goes up with each change, so that an old one can't come back
 	std::vector<Plugin> plugins;
+	std::vector<FreeGame> games;
 };
 std::optional<Catalog> parse_catalog(std::string_view json);
 

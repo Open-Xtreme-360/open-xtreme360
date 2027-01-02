@@ -6,6 +6,7 @@
 #include <cstdint>
 
 #include "ui/layout.h"
+#include "ui/motion.h"
 
 namespace x360 {
 
@@ -14,7 +15,7 @@ public:
 	// Once a frame. At once to where it's going if that's in another place, or if it wasn't drawn in the last frame.
 	const Box &follow(const Box &target, int place, uint32_t frame, float seconds)
 	{
-		const bool stays = drawn_ && place == place_ && frame == frame_ + 1;
+		const bool stays = drawn_ && !still && place == place_ && frame == frame_ + 1;
 		place_ = place;
 		frame_ = frame;
 		drawn_ = true;

@@ -1,0 +1,48 @@
+{
+	"version":	2,
+	"news_seen":	"0.0.4",
+	"save_backup":	true,
+	"bad_sectors":	12,
+	"games":	{
+		"layout":	"list",
+		"size":	"large",
+		"sort":	"play_time",
+		"reversed":	true,
+		"favorites_first":	true,
+		"show_names":	false,
+		"by_platform":	true,
+		"shown":	"here"
+	},
+	"home":	{
+		"side":	"most_played"
+	},
+	"apps":	{
+		"list":	true,
+		"sort":	"play_time"
+	},
+	"files":	{
+		"by_folder":	true,
+		"by_name":	true,
+		"system_partitions":	true
+	},
+	"covers":	"http://192.168.0.5/covers/",
+	"more_covers":	["https://192.168.0.5/{system}/{name}.png"],
+	"servers":	["http://192.168.0.5:8360/"],
+	"plugins_on":	["browser", "emulators"],
+	"language":	"pt-BR",
+	"ftp":	true,
+	"check_updates":	false,
+	"auto_update":	true,
+	"hide_private":	true,
+	"set_clock":	false,
+	"assistants":	true,
+	"sounds":	"off",
+	"fan":	70,
+	"large_text":	true,
+	"high_contrast":	true,
+	"less_motion":	true,
+	"safe_colors":	true,
+	"kids":	true,
+	"kids_pin":	"0123abcdaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+	"time_zone":	-180
+}
